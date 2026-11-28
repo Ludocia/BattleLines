@@ -4,7 +4,7 @@
 
    1. <a id="1.1"></a>This standard operating procedure (SOP) sets out how the rulebook, `rules.md`, is kept in step with the game, so that the rules players read on the live site always describe the game the site plays.
 
-   2. <a id="1.2"></a>`rules.md` is published as the Rules page of the live site, https://darozak.github.io/BattleLines/rules.html, every time `main` is published.
+   2. <a id="1.2"></a>`rules.md` is published as the Rules page of the live site, https://ludocia.github.io/BattleLines/rules.html, every time `main` is published.
 
 2. # <a id="2"></a>Roles and responsibilities
 

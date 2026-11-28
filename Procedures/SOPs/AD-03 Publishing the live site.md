@@ -2,7 +2,7 @@
 
 1. # <a id="1"></a>Purpose
 
-   1. <a id="1.1"></a>This standard operating procedure (SOP) sets out how a change on `main` reaches the live game at [https://darozak.github.io/BattleLines/](https://darozak.github.io/BattleLines/): automatically, through the **Deploy to GitHub Pages** workflow. It also covers setting publishing up, publishing by hand, what to do when a publish fails, and how to pause publishing.
+   1. <a id="1.1"></a>This standard operating procedure (SOP) sets out how a change on `main` reaches the live game at [https://ludocia.github.io/BattleLines/](https://ludocia.github.io/BattleLines/): automatically, through the **Deploy to GitHub Pages** workflow. It also covers setting publishing up, publishing by hand, what to do when a publish fails, and how to pause publishing.
 
 2. # <a id="2"></a>Roles and responsibilities
 
@@ -18,7 +18,7 @@
 
    2. <a id="3.2"></a>The repository's Pages settings (**Settings → Pages**, Source: **GitHub Actions**) and the `github-pages` environment, which records each publish.
 
-   3. <a id="3.3"></a>To check the live site from a Claude session, a cloud environment whose network allows `darozak.github.io` (the "BattleLines" environment does).
+   3. <a id="3.3"></a>To check the live site from a Claude session, a cloud environment whose network allows `ludocia.github.io` (the "BattleLines" environment does).
 
 4. # <a id="4"></a>General guidelines
 
@@ -40,7 +40,7 @@
 
       2. <a id="5.1.2"></a>In **Settings → Pages**, set **Source** to **GitHub Actions**.
 
-      3. <a id="5.1.3"></a>Run the workflow (**Actions → Deploy to GitHub Pages → Run workflow**) and check that the site opens at [https://darozak.github.io/BattleLines/](https://darozak.github.io/BattleLines/).
+      3. <a id="5.1.3"></a>Run the workflow (**Actions → Deploy to GitHub Pages → Run workflow**) and check that the site opens at [https://ludocia.github.io/BattleLines/](https://ludocia.github.io/BattleLines/).
 
    2. <a id="5.2"></a>Publishing a change:
 

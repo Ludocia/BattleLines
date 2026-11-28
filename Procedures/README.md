@@ -1,6 +1,6 @@
 # Battle Lines standard operating procedures
 
-These standard operating procedures (SOPs) say how the project lead, contributors and Claude work together to maintain the repository, track issues, change and test the game, and publish it to the live site at [https://darozak.github.io/BattleLines/](https://darozak.github.io/BattleLines/). They are adapted from the [Ex Machinis procedures](https://github.com/Darwin-River/Ex-Machinis/tree/main/Procedures).
+These standard operating procedures (SOPs) say how the project lead, contributors and Claude work together to maintain the repository, track issues, change and test the game, and publish it to the live site at [https://ludocia.github.io/BattleLines/](https://ludocia.github.io/BattleLines/). They are adapted from the [Ex Machinis procedures](https://github.com/Darwin-River/Ex-Machinis/tree/main/Procedures).
 
 - **SOPs** are in [SOPs/](SOPs/). Each says who does what, and in what order.
 - **Attachments** are in [Attachments/](Attachments/): machine instructions (M) that Claude follows, templates (T), and appendices (A).

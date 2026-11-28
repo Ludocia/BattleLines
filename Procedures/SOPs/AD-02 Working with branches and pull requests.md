@@ -2,7 +2,7 @@
 
 1. # <a id="1"></a>Purpose
 
-   1. <a id="1.1"></a>This standard operating procedure (SOP) sets out how changes reach the game. Claude works on its session branch and merges it straight into `main` when the project lead says so; contributors from outside the project open pull requests, which the project lead squash-merges. The live site at [https://darozak.github.io/BattleLines/](https://darozak.github.io/BattleLines/) is published from `main`, so every merge is a release and this is also the release procedure.
+   1. <a id="1.1"></a>This standard operating procedure (SOP) sets out how changes reach the game. Claude works on its session branch and merges it straight into `main` when the project lead says so; contributors from outside the project open pull requests, which the project lead squash-merges. The live site at [https://ludocia.github.io/BattleLines/](https://ludocia.github.io/BattleLines/) is published from `main`, so every merge is a release and this is also the release procedure.
 
 2. # <a id="2"></a>Roles and responsibilities
 
@@ -14,7 +14,7 @@
 
 3. # <a id="3"></a>Required resources
 
-   1. <a id="3.1"></a>Write access to the [darozak/BattleLines](https://github.com/darozak/BattleLines) repository, or a fork of it for contributors without write access.
+   1. <a id="3.1"></a>Write access to the [Ludocia/BattleLines](https://github.com/Ludocia/BattleLines) repository, or a fork of it for contributors without write access.
 
    2. <a id="3.2"></a>The CI workflows in `.github/workflows/`: `tests.yml`, which builds and tests every pull request and must pass, and `pages.yml`, which tests, builds and publishes every push to `main`.
 
