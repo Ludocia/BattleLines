@@ -24,8 +24,63 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='50,4 90,27 90,73 50,96 10,73 10,27' fill='%233b3a2f'/%3E%3C/svg%3E">
 </head>
 <body>
-  <header class="top"><a href="./" class="brand">BATTLE LINES</a><div class="header-actions" id="header-actions"></div><nav class="topnav"><a href="./">Play</a><a href="rules.html">Rules</a></nav></header>
-  <main class="wide" id="app"><noscript>Battle Lines needs JavaScript.</noscript></main>
+  <header class="top"><a href="./" class="brand">BATTLE LINES</a><div class="header-actions" id="header-actions"></div><nav class="topnav"><a href="./#new">New game</a><a href="rules.html">Rules</a></nav></header>
+  <main class="wide" id="app">
+    <!-- The landing page (#68): shown with no game link. The script keeps it for the site root, shows the
+         setup form at #new and a game at any other link. It is plain HTML so it shows before the script loads. -->
+    <div class="landing">
+      <section class="landing-hero">
+        <h1>Battle Lines</h1>
+        <p class="lede">A correspondence wargame for two to four players, fought on a hex map in your browser.</p>
+        <p>There is nothing to install and no account to make: the whole game travels in a link. Take your turn,
+          send the link to the next player by email or message, and they take theirs. A battle fits around
+          everyone's day, one turn at a time.</p>
+        <p class="cta"><a class="button" href="#new">Start a new game</a> <a class="button secondary" href="rules.html">Read the rules</a></p>
+        <noscript><p class="error">Battle Lines needs JavaScript to play.</p></noscript>
+      </section>
+
+      <section id="recent-games" hidden></section>
+
+      <section class="card">
+        <h2>How a game goes</h2>
+        <ol class="steps">
+          <li><strong>Set up.</strong> Choose an era (the Napoleonic Wars or the Second World War), a map, a
+            scenario, the number of rounds and the players. Every choice has a sensible default, so you can start
+            straight away.</li>
+          <li><strong>Deploy.</strong> Each player in turn picks an army, buys units up to the point limit and
+            places them in their starting zone, then passes the link on.</li>
+          <li><strong>Give orders.</strong> On your turn, move your units across woods, hills, rivers and roads,
+            turn them to face the enemy, and pick the targets they attack or fire at.</li>
+          <li><strong>See the result before you commit.</strong> The page shows exactly what your orders will do,
+            every attack with its tally, before you end your turn.</li>
+          <li><strong>Pass it on.</strong> Ending your turn gives you the link for the next player, with buttons to
+            copy, email or share it. They open it, see what happened and play their turn.</li>
+          <li><strong>Win.</strong> Score points by holding objectives and breaking the enemy. After the last round,
+            the player with the most points wins.</li>
+        </ol>
+      </section>
+
+      <section class="card">
+        <h2>What makes it different</h2>
+        <ul class="features">
+          <li><strong>No dice.</strong> Combat is a tally of modifiers (strength, flank and rear, high ground,
+            cover), so the same orders always give the same result. Victory comes from manoeuvre, not luck.</li>
+          <li><strong>Nothing hidden.</strong> Every player sees the whole battlefield, as in chess.</li>
+          <li><strong>Ground that matters.</strong> Hills, woods, marshes, rivers and roads change how fast troops
+            move, what they can see and how well they fight. Every unit faces a hexside, and its flanks and rear
+            are vulnerable.</li>
+          <li><strong>Armies with character.</strong> Each era has its own armies, and each army its own units,
+            each with a datasheet of move, sight, strength, fire, range and morale.</li>
+          <li><strong>No sign-up, no tracking.</strong> The game lives in the link after the <code>#</code>, which
+            browsers never send to the web server.</li>
+        </ul>
+        <p class="cta"><a class="button" href="#new">Start a new game</a></p>
+      </section>
+
+      <p class="hint landing-foot">Battle Lines is free and open source. The rules and unit values are still being
+        playtested. <a href="https://github.com/Ludocia/BattleLines">Follow or contribute on GitHub</a>.</p>
+    </div>
+  </main>
   <script type="module" src="src/client/main.js"></script>
 </body>
 </html>

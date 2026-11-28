@@ -253,3 +253,26 @@ svg .ticon { pointer-events: none; }
 /* Game name with a button for another random name (#54) */
 .name-row { display: flex; gap: 6px; align-items: center; }
 .name-row input { flex: 1; }
+
+/* The landing page (#68), at the site root */
+.landing { max-width: 760px; margin: 0 auto; }
+.landing-hero { background: var(--header); color: var(--bg); border-radius: 6px; padding: 28px 28px 24px; margin: 8px 0 16px;
+  background-image: linear-gradient(90deg, var(--header) 45%, #3b3a2fcc), url(og-image.jpg); background-size: cover; background-position: right center; }
+.landing-hero h1 { font-size: 40px; letter-spacing: 4px; text-transform: uppercase; margin: 0 0 8px; }
+.landing-hero p { max-width: 34em; }
+.landing-hero .lede { font-size: 20px; margin: 0 0 8px; }
+.landing .cta { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 4px; }
+.landing a.button { background: var(--accent); color: var(--accent-ink); }
+.landing a.button.secondary { background: #e7e0d0; color: var(--ink); }
+.landing .steps, .landing .features { padding-left: 22px; margin: 8px 0; }
+.landing .steps li, .landing .features li { margin: 8px 0; }
+.landing-foot { text-align: center; margin: 8px 0 24px; }
+.landing-foot a { color: var(--accent); }
+@media (max-width: 600px) {
+  .landing-hero { padding: 20px 16px; }
+  .landing-hero h1 { font-size: 30px; letter-spacing: 2px; }
+  .landing-hero .lede { font-size: 18px; }
+  .landing .cta a.button { flex: 1; text-align: center; }
+}
+.landing .card h2 { margin-top: 4px; }
+.hero a { color: var(--accent); }

@@ -1,6 +1,7 @@
 // Battle Lines in the browser, no server: the whole game travels in the link's #fragment.
 //
-//   (no link)   set up a new game (era, map size, points, players), or reopen a recent one
+//   (no link)   the landing page (#68), written in index.html: what the game is, how it goes, recent games
+//   #new        set up a new game (era, map size, points, players)
 //   game link   see the battlefield; on turn 0 the player whose turn it is picks an army and
 //               places units; after that they give orders. Either way, finishing produces the
 //               link for the next player.
@@ -17,6 +18,8 @@ import { randomBattleName, randomPlayerName } from '../shared/names.js';
 import type { GameEvent, GameState } from '../shared/types.js';
 
 const app = document.getElementById('app')!;
+/** The landing page, as index.html has it, kept to show again whenever there is no game link. */
+const landingHtml = app.innerHTML;
 
 // ---------------------------------------------------------------- header actions (#40)
 // Each screen marks its main buttons with data-major. The header, which stays in view, shows a copy of
@@ -247,17 +250,35 @@ function reportSections(link: GameLink, turns: TurnRecord[]): BoardContext['repo
 
 // ---------------------------------------------------------------- screens
 
-function homeScreen(): void {
-  const games = Object.values(store.get<Record<string, SavedGame>>(GAMES_KEY) ?? {}).sort((a, b) => b.updated - a.updated);
+const recentGames = (): SavedGame[] => Object.values(store.get<Record<string, SavedGame>>(GAMES_KEY) ?? {}).sort((a, b) => b.updated - a.updated);
+
+/** The landing page (#68), with the games this browser remembers. */
+function landingScreen(): void {
+  window.onbeforeunload = null;
+  document.querySelectorAll('dialog.bl-dialog').forEach((d) => d.remove());
+  app.innerHTML = landingHtml;
+  const games = recentGames();
+  const recent = document.getElementById('recent-games');
+  if (!recent || !games.length) return;
+  recent.className = 'card';
+  recent.innerHTML = `<h2>Your recent games</h2><p class="hint">Remembered by this browser only.</p>
+    <table class="roster"><tr><th>Game</th><th>Status</th><th>Last opened</th></tr>
+    ${games.map((g) => `<tr><td><a href="#${esc(g.hash)}">${esc(g.name)}</a></td><td>${esc(g.status)}</td>
+      <td>${esc(new Date(g.updated).toLocaleDateString())}</td></tr>`).join('')}</table>`;
+  recent.hidden = false;
+}
+
+/** The setup form for a new game, at #new. */
+function setupScreen(): void {
   const eraOptions = Object.values(ERAS).map((e) => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('');
   const sizeOptions = Object.values(MAP_SIZES).map((m) => `<option value="${esc(m.id)}" ${m.id === 'medium' ? 'selected' : ''}>${esc(m.name)} (${m.cols}×${m.rows})</option>`).join('');
   const scenarioOptions = Object.values(SCENARIOS).map((sc) => `<option value="${esc(sc.id)}">${esc(sc.name)}</option>`).join('');
   const pointOptions = POINT_LIMITS.map((n) => `<option value="${n}" ${n === 150 ? 'selected' : ''}>${n} points</option>`).join('');
   page(`
-    <section class="hero"><h1>Correspondence warfare, one link at a time.</h1>
-      <p>Battle Lines runs entirely in your browser. The whole game travels in a link: take your turn,
-      then send the new link to the next player by email or message.</p></section>
-    <section class="card"><h2>Start a new game</h2>
+    <section class="hero"><h1>Start a new game</h1>
+      <p>Choose the battle and name the players, then create the game and send the link to the first player.
+      <a href="./">What is Battle Lines?</a></p></section>
+    <section class="card">
       <form id="create" class="form">
         <label>Game name <span class="name-row"><input name="gameName" maxlength="60" value="${esc(randomBattleName(Object.values(ERAS)[0].id))}">
           <button type="button" class="secondary small-btn" id="new-name" title="Another name" aria-label="Another name">🎲</button></span></label>
@@ -276,10 +297,6 @@ function homeScreen(): void {
         <p class="error" hidden></p>
         <button type="submit" data-major>Create game</button>
       </form></section>
-    ${games.length ? `<section class="card"><h2>Your recent games</h2><p class="hint">Remembered by this browser only.</p>
-      <table class="roster"><tr><th>Game</th><th>Status</th><th>Last opened</th></tr>
-      ${games.map((g) => `<tr><td><a href="#${esc(g.hash)}">${esc(g.name)}</a></td><td>${esc(g.status)}</td>
-        <td>${esc(new Date(g.updated).toLocaleDateString())}</td></tr>`).join('')}</table></section>` : ''}
 `);
 
   const form = document.getElementById('create') as HTMLFormElement;
@@ -520,7 +537,8 @@ function finalScreen(game: Game): void {
 
 async function route(): Promise<void> {
   const hash = location.hash.slice(1);
-  if (!hash) return homeScreen();
+  if (!hash) return landingScreen();
+  if (hash === 'new') return setupScreen();
   try {
     gameScreen(await readGame(hash), hash);
   } catch (err) {

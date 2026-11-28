@@ -14,7 +14,8 @@ The main button for each step (Create game, Deploy, Finish deployment, End turn)
 at the top of the page, so you never need to scroll to find it. The map has the whole screen: the game,
 round, scenario and scores are in a slim bar above it, and the **Report** button shows what has happened.
 
-1. **Set up.** Open the site and choose the era, the map size, the point limit, the scenario, the
+1. **Set up.** Open the site, which starts with a short page about the game and the games your browser
+   remembers, and press **Start a new game**. Choose the era, the map size, the point limit, the scenario, the
    number of rounds and the number of players, and name the players. Every choice starts with a sensible default, including random names that suit the era: battles such as "Combat of Beaumont-le-Val" or "Assault on Hill 213", and commanders such as "Colonel Ashby" or "Captain Sokolov" (🎲 draws another), so you can press Create game straight away. The game puts the players in a random order.
 2. **Deploy (turn 0).** Each player in turn picks one of the era's armies (no two players can pick the
    same one), then chooses units from it and places them in their starting zone, up to the point limit,
@@ -126,7 +127,7 @@ pull requests are tested by `.github/workflows/tests.yml`. See [AD-03](Procedure
   - `game.ts`: set up a game, deploy, end a turn, read a link, check the other players' turns by replay.
   - `types.ts`: data shapes.
 - `src/client/`: the web page. `main.ts`: screens (set up, deploy, play a turn, send the link). `board.ts`: the map (orders are given on it), unit info boxes and deployment. `terrain-art.ts`: terrain icons and the elevation colours.
-- `public/`: `index.html` and `style.css`.
+- `public/`: `index.html` (which also holds the landing page, shown when there is no game link) and `style.css`.
 - `src/rules/`: the tables in `rules.md` that are generated from the game data.
 - `scripts/`: site assembly (including the Rules page, built from `rules.md`), a small local web server, and `update-rules.mjs`.
 - `test/`: engine tests, link/game tests (round trips, damaged links, replay checks, link sizes), and a check that `rules.md` is up to date.

@@ -114,6 +114,10 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   turning the unit clears its attack order). There are
   no unit tables or orders boxes, to keep the screen clear (#34). Selecting a unit doesn't open its info
   box; it shows when the mouse is over the unit's starting hex (#41).
+- The site root is a landing page (#68): what the game is, how a game goes, and the games this browser
+  remembers. It is plain HTML in `public/index.html`, so it shows before the script loads and link previews
+  and search engines can read it; `main.ts` keeps a copy to show again whenever there is no game link. The
+  setup form is at `#new`; any other `#…` is a game link, so game links are unchanged.
 - The header stays at the top of the screen and carries each screen's main buttons (#40). A screen marks
   its main buttons with `data-major`; `main.ts` shows a copy of each in the header, and pressing a copy
   presses the original, so the screens keep their own logic.
