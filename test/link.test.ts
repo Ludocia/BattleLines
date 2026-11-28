@@ -188,7 +188,8 @@ test('scenarios travel in the link: scenario, rounds and objectives are kept (#3
 test('random era-appropriate battle and player names (#54, #55)', () => {
   for (const era of ['napoleonic', 'ww2']) {
     const names = Array.from({ length: 300 }, () => randomBattleName(era));
-    assert.ok(new Set(names).size > 200, `${era}: a wide range of battle names`);
+    // Random names: 150 is well below the lowest seen in 20,000 trials (185 for ww2), so chance can't fail it (#69).
+    assert.ok(new Set(names).size > 150, `${era}: a wide range of battle names`);
     assert.ok(!names.some((n) => n.includes("s's ")), 'possessives read naturally');
     const commanders = Array.from({ length: 200 }, () => randomPlayerName(era));
     assert.ok(new Set(commanders).size > 60, `${era}: a wide range of commanders`);
