@@ -20,7 +20,7 @@
 
       2. <a id="3.4.2"></a>For a change to the web page or to how the game plays, play at least one turn for each player in a browser, as in DV-01 §5.3, against the live site.
 
-      3. <a id="3.4.3"></a>If the session's network can't reach `darozak.github.io`, say so; do not report the site as checked.
+      3. <a id="3.4.3"></a>If the session's network can't reach `ludocia.github.io`, say so; do not report the site as checked.
 
    5. <a id="3.5"></a>Tell the project lead the commit is live, with a link to the run and what was checked.
 

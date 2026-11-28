@@ -1,6 +1,6 @@
 # Battle Lines
 
-**Play now: [darozak.github.io/BattleLines](https://darozak.github.io/BattleLines/)** · **[Read the rules](https://darozak.github.io/BattleLines/rules.html)**
+**Play now: [ludocia.github.io/BattleLines](https://ludocia.github.io/BattleLines/)** · **[Read the rules](https://ludocia.github.io/BattleLines/rules.html)**
 
 Battle Lines is a free correspondence wargame for two to four players, played on a hex map in your
 web browser. There is nothing to install, no account to create and no server: the whole game travels
@@ -44,7 +44,7 @@ round, scenario and scores are in a slim bar above it, and the **Report** button
 5. **Pass it on.** The next player opens the link, sees a report of every turn since they last moved,
    and plays their turn. Each link starts with whose turn it is, for example `…/#Deploy-Cara/…` or `…/#Round3-Bob/…`.
 6. **Win.** The scenario decides how points are scored: **Hold the Field**, **King of the Hill**,
-   **Annihilation**, **Capture the Flags** or **Decisive Ground** (see the [rules](https://darozak.github.io/BattleLines/rules.html#9-scenarios-scoring-and-the-end-of-the-battle)).
+   **Annihilation**, **Capture the Flags** or **Decisive Ground** (see the [rules](https://ludocia.github.io/BattleLines/rules.html#9-scenarios-scoring-and-the-end-of-the-battle)).
    The battle ends after the last round, or when only one army is left, and the player with the most
    points wins.
 
@@ -81,8 +81,8 @@ round, scenario and scores are in a slim bar above it, and the **Report** button
   the web server. Your browser remembers your recent games so you can reopen them.
 
 The full rules are in [rules.md](rules.md), also published as the
-[Rules page](https://darozak.github.io/BattleLines/rules.html) of the live site. Their numbers, and the eras' armies
-and unit values, are **placeholders** while the game is playtested. Hand-made maps and more are planned: see the [open issues](https://github.com/darozak/BattleLines/issues).
+[Rules page](https://ludocia.github.io/BattleLines/rules.html) of the live site. Their numbers, and the eras' armies
+and unit values, are **placeholders** while the game is playtested. Hand-made maps and more are planned: see the [open issues](https://github.com/Ludocia/BattleLines/issues).
 
 ## Design goals
 

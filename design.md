@@ -124,7 +124,7 @@ Everything is after `#`, which browsers never send to the web server, so the hos
 
 ## Turn Resolution
 The rules of play, with every number, are in [rules.md](rules.md), published as the
-[Rules page](https://darozak.github.io/BattleLines/rules.html) and kept in step with the code per DV-02. The
+[Rules page](https://ludocia.github.io/BattleLines/rules.html) and kept in step with the code per DV-02. The
 engine (`resolvePlayerTurn` in `src/shared/engine.ts`) resolves the active player's turn in the order the
 rules give: movement, facing, combat (close combat and fire land together), morale, scoring. How it does so:
 
@@ -160,6 +160,6 @@ current version of the site should be kept available (for example under `/v2/`) 
 - **Selling unit cards:** anything on a static site can be read by anyone, so paid datasheets can't be locked.
   Options include an honour system, selling printed or premium era and army packs, or a small licence check later.
 - **Rules:** what turning costs, what front/flank/rear do in combat, and whether facing limits sight or fire
-  (see [darozak/BattleLines#4](https://github.com/darozak/BattleLines/issues/4)).
+  (see [Ludocia/BattleLines#4](https://github.com/Ludocia/BattleLines/issues/4)).
 - **Recovering lost links:** the browser remembers recent games, but only on the device that played them.
 - **Player-chosen deployment** and **in-game messages:** both fit in the link if wanted.

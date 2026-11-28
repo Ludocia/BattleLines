@@ -60,7 +60,7 @@ No new game in this space appeared in 2025–2026. A modern browser interface fo
 - **Similar:** Simultaneous turns, play by email, hidden units, and a turn replay players love.
 - **Different:** Expensive desktop software at the level of individual squads.
 - **Status:** Slitherine now owns Battlefront's games and runs a play-by-email server for Combat Mission Cold War. A 25th-anniversary tournament ran in December 2025.
-- **Takeaway:** Its turn replay is a model for Battle Lines' own replay feature ([#12](https://github.com/darozak/BattleLines/issues/12)).
+- **Takeaway:** Its turn replay is a model for Battle Lines' own replay feature ([#12](https://github.com/Ludocia/BattleLines/issues/12)).
 
 ### 6. Dominions 6 (Illwinter)
 
@@ -91,7 +91,7 @@ No new game in this space appeared in 2025–2026. A modern browser interface fo
 ## Risks
 
 - **A small niche.** The old play-by-mail market is small and shrinking. Battle Lines will need to bring in Diplomacy-style casual players and tabletop wargamers, not only correspondence veterans.
-- **Slow pace means players drop out.** Weekly turns may be too slow for some. Diplomacy sites and Dominions hosting let the host choose the pace. Battle Lines already offers several turn lengths and ends a turn early once everyone has submitted; handling players who drop out ([#11](https://github.com/darozak/BattleLines/issues/11)) will matter.
+- **Slow pace means players drop out.** Weekly turns may be too slow for some. Diplomacy sites and Dominions hosting let the host choose the pace. Battle Lines already offers several turn lengths and ends a turn early once everyone has submitted; handling players who drop out ([#11](https://github.com/Ludocia/BattleLines/issues/11)) will matter.
 - **Precedent of failure.** Laser Squad Nemesis, the closest earlier game, did not survive. Its history is worth looking into.
 - **Relying on email alone.** Email can land in spam or be missed. Communities have moved to Discord for turn alerts.
 
@@ -99,7 +99,7 @@ No new game in this space appeared in 2025–2026. A modern browser interface fo
 
 1. Add **notifications beyond email**, such as Discord or browser notifications (new issue to file).
 2. Add an **order preview** to the orders screen, in the style of Laser Squad Nemesis and Frozen Synapse. The shared rules engine makes this practical.
-3. Give priority to the **turn replay** ([#12](https://github.com/darozak/BattleLines/issues/12)). It is the best-loved feature of the closest comparable games.
+3. Give priority to the **turn replay** ([#12](https://github.com/Ludocia/BattleLines/issues/12)). It is the best-loved feature of the closest comparable games.
 4. Default to **shorter turns** (2–3 days) for casual groups, and keep weekly turns as an option.
 5. Test early with **online Diplomacy players** and **play-by-mail communities** (e.g. playbymail.net, pbem.dk).
 6. Look into **why Laser Squad Nemesis ended** and what its players said about it.

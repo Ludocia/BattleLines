@@ -34,7 +34,7 @@ function autoDeploy(state: GameState) {
 }
 
 /** Send a game through a link and read it back, as the next player would. */
-const viaLink = async (g: Game) => readGame(`https://darozak.github.io/BattleLines/#${await encodeGame(g.link)}`);
+const viaLink = async (g: Game) => readGame(`https://ludocia.github.io/BattleLines/#${await encodeGame(g.link)}`);
 
 /** Set up a game and play turn 0 for everyone. */
 async function deployedGame(players: number, era = 'ww2', size = 'small', points = 150) {
@@ -166,7 +166,7 @@ test('link sizes stay short', async () => {
     let g = await deployedGame(players, 'ww2', size, points);
     for (let i = 0; i < players * 3; i++) g = await viaLink(endTurn(g, someOrders(g.state)));
     const units = g.state.units.length;
-    const url = `https://darozak.github.io/BattleLines/#${await encodeGame(g.link)}`;
+    const url = `https://ludocia.github.io/BattleLines/#${await encodeGame(g.link)}`;
     rows.push(`${size} map, ${players} players, ${points} points (${units} units) after 3 rounds: ${url.length} chars`);
     assert.ok(url.length < 4000, `${size} ${players}p link is ${url.length} chars`);
   }
