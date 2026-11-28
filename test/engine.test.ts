@@ -167,6 +167,7 @@ test('disengaging: leaving an enemy\'s front hexes draws a free attack first', (
   assert.equal(gone.state.units.find((u) => u.id === 'a')!.strength, 0);
   assert.ok(gone.events.some((e) => e.type === 'destroyed' && e.unit === 'a'));
   assert.equal(gone.events.some((e) => e.type === 'move'), false);
+  assert.equal(gone.events.some((e) => e.type === 'halt'), false, 'reported as destroyed, not as halted (#71)');
   // Holding still draws nothing.
   assert.equal(play(s, 0, {}).events.some((e) => e.type === 'attack'), false);
 });

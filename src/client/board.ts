@@ -470,7 +470,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       case 'move': {
         return `${unitDesc(e.unit, e.owner, e.unitType)} moved ${plural(e.path.length - 1, 'hex', 'hexes')}.`;
       }
-      case 'halt': return `${unitDesc(e.unit, e.owner)} halted: ${e.reason}.`;
+      case 'halt': return e.reason ? `${unitDesc(e.unit, e.owner)} halted: ${e.reason}.` : ''; // links from before #71 may hold a halt with no reason
       case 'turn': return `${unitDesc(e.unit, e.owner, e.unitType)} turned to face ${FACING_NAMES[e.facing]}.`;
       case 'clash': return 'Opposing units collided.';
       case 'attack': {
@@ -655,7 +655,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   function openReports(intro?: BoardContext['intro']): void {
     const reports = ctx.reports.filter((r) => r.events.length);
     const body = `${intro ? `<p>${esc(intro.text)}</p>` : ''}
-      ${reports.length ? reports.map((r) => `<h3>${esc(r.title)}</h3><ol class="log">${r.events.map((e) => `<li>${esc(describe(e))}</li>`).join('')}</ol>`).join('')
+      ${reports.length ? reports.map((r) => `<h3>${esc(r.title)}</h3><ol class="log">${r.events.map(describe).filter(Boolean).map((t) => `<li>${esc(t)}</li>`).join('')}</ol>`).join('')
         : '<p class="small">Nothing to report yet.</p>'}
       ${reports.length ? `<label class="small"><input type="checkbox" data-replay ${showReplay ? 'checked' : ''}> show on the map</label>` : ''}
       <div class="row dlg-buttons">${intro ? `<button data-dialog-play>${esc(intro.play)}</button>` : ''}<button class="secondary" data-dialog-close>Close</button></div>`;
@@ -736,13 +736,14 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   /** Everything ending the turn now would do, worked out by the rules engine. */
   function renderPreview(): string {
     const events = pv?.events ?? [];
-    const halts = events.filter((e) => e.type === 'halt');
+    // Older links may hold a halt with no reason (#71): skip those. The note explains only stops caused by an enemy.
+    const enemyHalt = events.some((e) => e.type === 'halt' && e.reason && !e.reason.startsWith('no room'));
     const items = events.map((e) => {
       if (e.type === 'attack') {
         const arc = e.arc === 'front' ? '' : ` (${e.arc})`;
         return `<li><details><summary>${esc(unitDesc(e.attacker, e.attackerOwner, e.attackerType))} ${e.free ? 'free attack on' : e.ranged ? 'fires at' : '→'} ${esc(unitDesc(e.target, e.targetOwner, e.targetType))}${arc}${e.free ? ' as it disengages' : ''}: ${e.attack} vs ${e.defence}, <b>${plural(e.hits, 'hit')}</b></summary>${tallyHtml(e)}</details></li>`;
       }
-      if (e.type === 'halt') return `<li class="warn">${esc(unitDesc(e.unit, e.owner))} will stop early (${esc(e.reason)}).</li>`;
+      if (e.type === 'halt') return e.reason && `<li class="warn">${esc(unitDesc(e.unit, e.owner))} will stop early (${esc(e.reason)}).</li>`;
       if (e.type === 'destroyed') return `<li><b>${esc(unitDesc(e.unit, e.owner, e.unitType))} will be destroyed.</b></li>`;
       if (e.type === 'morale') {
         return `<li><details><summary>${esc(unitDesc(e.unit, e.owner, e.unitType))} checks morale: ${e.morale} vs ${plural(e.losses, 'loss', 'losses')}, ${e.held ? 'holds' : '<b>disbands</b>'}</summary>${moraleHtml(e)}</details></li>`;
@@ -753,7 +754,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     }).filter(Boolean);
     return `<div class="preview"><h3>If you end your turn now</h3>
       ${items.length ? `<ul class="log" data-scroll="preview">${items.join('')}</ul>` : '<p class="small">No attacks and no points this turn.</p>'}
-      ${halts.length ? '<p class="small">Units stop early when they come next to an enemy.</p>' : ''}
+      ${enemyHalt ? '<p class="small">Units stop early when they come next to an enemy or an enemy blocks their way.</p>' : ''}
       <p class="small">There are no dice: this is exactly what will happen. Open an attack or a morale check to see its tally.</p></div>`;
   }
 

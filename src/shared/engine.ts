@@ -233,7 +233,8 @@ function resolveMovement(state: GameState, ordersByPlayer: Record<PlayerId, Play
     if (m.traversed.length > 1) {
       events.push({ type: 'move', unit: m.unit.id, owner: m.unit.owner, unitType: m.unit.type, path: m.traversed, facing: m.unit.facing });
     }
-    if (m.stopped) events.push({ type: 'halt', unit: m.unit.id, owner: m.unit.owner, hex: m.unit.hex, reason: m.reason! });
+    // A unit destroyed by a free attack as it left is reported as destroyed, not as halted (#71).
+    if (m.stopped && m.reason && m.unit.strength > 0) events.push({ type: 'halt', unit: m.unit.id, owner: m.unit.owner, hex: m.unit.hex, reason: m.reason });
   }
 }
 
