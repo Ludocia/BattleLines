@@ -264,7 +264,14 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       if (hex === unit.hex && pathOf(unit.id).length) { setPath(unit.id, []); return render(); }
       if (hex === plannedEnd(unit).hex) return render();
       const { routes, stops } = reachable(unit);
-      if (stops.has(hex)) { routeTo(unit, hex, routes); return render(); }
+      if (stops.has(hex)) {
+        routeTo(unit, hex, routes);
+        // A detour (#95): say why the route is longer than the hex is far.
+        const steps = pathOf(unit.id).length;
+        const d = distance(unit.hex, hex);
+        if (steps > d) say(`${unit.name} will move ${plural(steps, 'hex', 'hexes')} to reach a hex ${d} away: it goes round, as the direct way is blocked or slower (a river it must stop at, a cliff, steep or slow ground, or an enemy).`);
+        return render();
+      }
       // Not a place it can go (#74): keep the unit selected and say why, rather than dropping the selection.
       if (!units().some((u) => u.hex === hex)) {
         say(`${unit.name} can't go there: ${unreachableWhy(unit, hex, routes)}`);
