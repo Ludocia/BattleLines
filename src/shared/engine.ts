@@ -566,6 +566,8 @@ export interface TurnPreview {
   endHex: Record<UnitId, HexKey>;
   /** Which way each of the active player's units would face at the end. */
   endFacing: Record<UnitId, Facing>;
+  /** Who would hold each objective once the turn's moves and attacks are done (#92), before any round-end scoring. */
+  holders: (PlayerId | null)[];
 }
 
 /** Run the active player's planned orders through the rules without committing them. */
@@ -575,7 +577,7 @@ export function previewTurn(state: GameState, orders: PlayerOrders): TurnPreview
   const mine = after.units.filter((u) => u.owner === active);
   const endHex = Object.fromEntries(mine.map((u) => [u.id, u.hex]));
   const endFacing = Object.fromEntries(mine.map((u) => [u.id, u.facing]));
-  return { events, endHex, endFacing };
+  return { events, endHex, endFacing, holders: after.objectives.map((hex) => holderOf(after, hex)) };
 }
 
 export interface AttackOption extends AttackResult {

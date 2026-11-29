@@ -935,6 +935,22 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     return `<p class="small">${plural(moving, 'unit')} with orders, ${myUnits().length - moving} without.</p>` + renderPreview();
   }
 
+  /**
+   * When holding scores (#92): on a turn that doesn't end the round, say that objectives and flags score when
+   * the round ends, and what this player will hold when their turn is over. Empty on the round's last turn
+   * (its scores are in the list) and in scenarios that don't score for holding.
+   */
+  function roundScoring(): string {
+    if (!['hold', 'hill', 'flags'].includes(view.scenario) || !pv || !ctx.me) return '';
+    const eliminated = new Set(view.eliminated);
+    const left = ctx.players.filter((p) => !eliminated.has(p.id));
+    const last = left[left.length - 1];
+    if (!last || last.id === ctx.me) return '';
+    const mine = pv.holders.map((h, i) => (h === ctx.me && (view.scenario !== 'flags' || view.objectiveOwners[i] !== ctx.me) ? 1 : 0) as number).reduce((a, b) => a + b, 0);
+    const what = view.scenario === 'flags' ? plural(mine, 'enemy flag') : view.scenario === 'hill' ? (mine ? 'the hill' : 'nothing') : plural(mine, 'objective');
+    return `<p class="small round-scoring">Holding scores at the end of the round, after ${esc(last.name)}'s turn. When your turn ends you'll hold ${what}${mine ? `: you score for ${mine === 1 ? 'it' : 'them'} if you still hold ${mine === 1 ? 'it' : 'them'} then` : ''}.</p>`;
+  }
+
   /** Everything ending the turn now would do, worked out by the rules engine. */
   function renderPreview(): string {
     const events = pv?.events ?? [];
@@ -961,7 +977,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       return '';
     }).filter(Boolean);
     return `<div class="preview"><h3>If you end your turn now</h3>
-      ${items.length ? `<ul class="log" data-scroll="preview">${items.join('')}</ul>` : '<p class="small">No attacks and no points this turn.</p>'}
+      ${items.length ? `<ul class="log" data-scroll="preview">${items.join('')}</ul>` : `<p class="small">No attacks${roundScoring() ? '' : ' and no points'} this turn.</p>`}
+      ${roundScoring()}
       ${enemyHalt ? '<p class="small">Units stop early when they come next to an enemy or an enemy blocks their way.</p>' : ''}
       <p class="small">There are no dice: this is exactly what will happen. Open an attack or a morale check to see its tally.</p></div>`;
   }
