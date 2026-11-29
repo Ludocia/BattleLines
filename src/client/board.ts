@@ -774,8 +774,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (drop >= 2) lines.push(`<b>Cliff</b> on ${around.filter((n) => Math.abs(elevationAt(n) - elevationAt(hex)) >= 2).length === 1 ? 'one side' : 'several sides'}: a step of ${drop} levels up or down, ${drop >= 3 ? 'too steep for any unit' : 'too steep for units that climb only 1 (light troops climb 2)'}.`);
     if (!lines.length) return '';
     const e = elevationAt(hex);
-    const name = type === 'open' ? (road ? 'Road' : fords ? 'River' : bridges ? 'Bridge' : drop >= 2 ? 'Cliff' : 'Open ground') : t.name;
-    return `<div class="info-head"><span class="terrain-icon">${legendIcon(type, 26)}</span><div><b>${esc(name)}</b>${type !== 'open' && (road || fords || bridges) ? `<div class="small">${[road && 'road', bridges && 'bridge', fords && 'river'].filter(Boolean).join(', ')}</div>` : ''}</div></div>
+    // Named for its terrain (#89); a road, bridge, river or cliff on its edges is listed underneath.
+    const edges = [road && 'road', bridges && 'bridge', fords && 'river', drop >= 2 && 'cliff'].filter(Boolean);
+    const name = type === 'open' ? 'Open ground' : t.name;
+    return `<div class="info-head"><span class="terrain-icon">${legendIcon(type, 26)}</span><div><b>${esc(name)}</b>${edges.length ? `<div class="small">with ${edges.join(', ')}</div>` : ''}</div></div>
       ${lines.map((x) => `<div class="info-line">${x}</div>`).join('')}
       ${type === 'water' ? '' : `<div class="small">Elevation ${e}: climbing costs +${CLIMB_COST} a level; attacking from higher ground +1 a level.</div>`}`;
   }
