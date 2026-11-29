@@ -774,7 +774,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
 
   /** Turn 0, deployment: leave out what only applies once the battle starts (#62, #63). */
   const setup = ctx.round === 0 && !view.finished;
-  const over = view.finished; // a finished game takes no orders: no order hints or unit arrows (#82)
+  // No orders can be given on a finished game (#82) or once your turn is sent (#83): no order hints or unit
+  // arrows. The screen before a turn starts (review with an intro) keeps them: orders are about to be given.
+  const viewOnly = view.finished || (ctx.mode === 'review' && !ctx.intro);
 
   app.innerHTML = `
 <div id="banner"></div>
@@ -787,10 +789,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <span id="zoomlevel" class="small"></span>
       <button class="secondary small-btn" data-zoom="in" aria-label="Zoom in">+</button>
       <button class="secondary small-btn" data-zoom="fit">Fit map</button>
-      ${!setup && !over ? /* no use during deployment (#62) or once the battle is over (#82) */ `<span class="cycle"><button class="secondary small-btn" data-cycle="-1" aria-label="Previous unit" title="Previous unit">◀</button><span class="small">your units</span><button class="secondary small-btn" data-cycle="1" aria-label="Next unit" title="Next unit">▶</button></span>` : ''}
+      ${!setup && !viewOnly ? /* no use during deployment (#62), once the battle is over (#82) or the turn is sent (#83) */ `<span class="cycle"><button class="secondary small-btn" data-cycle="-1" aria-label="Previous unit" title="Previous unit">◀</button><span class="small">your units</span><button class="secondary small-btn" data-cycle="1" aria-label="Next unit" title="Next unit">▶</button></span>` : ''}
       ${setup /* deployment has its own hint (#63) */ ? `<span class="small hint-inline hint-hover">Hover over a unit or terrain for details${ctx.mode === 'deploy' ? ' · press Place, then click a hex in your starting zone · click a placed unit to take it off' : ''}</span>
       <span class="small hint-inline hint-touch">Tap a unit for its details, hold on terrain for its effects${ctx.mode === 'deploy' ? ' · tap Place, then a hex in your starting zone · tap a placed unit to take it off' : ''}</span>`
-    : over ? `<span class="small hint-inline hint-hover">Hover over a unit or terrain for details</span>
+    : viewOnly ? `<span class="small hint-inline hint-hover">Hover over a unit or terrain for details</span>
       <span class="small hint-inline hint-touch">Tap a unit for its details, hold on terrain for its effects</span>`
     : `<span class="small hint-inline hint-hover">Hover over a unit or terrain for details · click yours, then a hex to move it, drag on it to turn, an enemy to attack</span>
       <span class="small hint-inline hint-touch">Tap a unit for its details, hold on terrain for its effects · tap yours, then a hex to move it, drag on it to turn, an enemy to attack</span>`}
