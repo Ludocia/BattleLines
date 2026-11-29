@@ -62,6 +62,10 @@ export interface BoardContext {
   keepView?: boolean;
   /** Hexes to open the map on (#75), when not the viewer's own units: the starting zone of the player about to deploy. */
   focus?: HexKey[];
+  /** Start a new game with the same settings and players (#78), offered once the battle is over. */
+  onRematch?: () => void;
+  /** Open the result box when the board opens (#78): a finished game's link, or the turn that ended it. */
+  showResult?: boolean;
 }
 
 /** The zoom and the map point at the centre of the view, for `keepView` (#75). */
@@ -637,6 +641,29 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <p class="small"><a href="rules.html#9-scenarios-scoring-and-the-end-of-the-battle" target="_blank" rel="noopener">The rules on scoring</a></p>
       <div class="row dlg-buttons"><button class="secondary" data-dialog-close>Close</button></div>`);
   }
+  /** The last round has begun (#78). */
+  const finalRound = () => !view.finished && ctx.round > 0 && ctx.round >= ctx.turnLimit;
+  const nameOf = (id: PlayerId) => esc(player(id)?.name ?? '');
+  const winnersText = (ids: PlayerId[]) => (ids.length ? `${ids.map(nameOf).join(' and ')} ${ids.length > 1 ? 'share the victory' : 'wins'}.` : 'Nobody wins.');
+
+  /** The result of the battle (#78): who won and why, each player's points, units left and losses, and a rematch. */
+  function openResult(): void {
+    const winners = view.result?.winners ?? [];
+    const left = (id: PlayerId) => view.units.filter((u) => u.owner === id).length;
+    // Winners first (the last army standing wins whatever its points), then by points.
+    const rank = (id: PlayerId) => (winners.includes(id) ? 1e6 : 0) + (view.scores[id] ?? 0);
+    const rows = [...ctx.players].sort((a, b) => rank(b.id) - rank(a.id)).map((p) => `<tr${winners.includes(p.id) ? ' class="winner"' : ''}>
+      <td><span class="swatch" style="background:${SIDE_COLORS[p.side]}"></span> ${esc(p.name)}${winners.includes(p.id) ? ' 🏆' : ''}<div class="small">${esc(p.army ?? '')}</div></td>
+      <td><b>${view.scores[p.id] ?? 0}</b></td><td>${left(p.id)}</td><td>${plural(view.losses[p.id]?.units ?? 0, 'unit')}<div class="small">${view.losses[p.id]?.points ?? 0} points</div></td></tr>`).join('');
+    const dlg = openDialog('The battle is over', `<p class="result-line"><b>${winnersText(winners)}</b> ${esc(view.result?.reason ?? '')}</p>
+      <table class="roster result"><tr><th>Player</th><th>Points</th><th>Units left</th><th>Lost</th></tr>${rows}</table>
+      <p class="small">${esc(SCENARIOS[view.scenario]?.name ?? '')} · ended in round ${ctx.round} of ${ctx.turnLimit}.</p>
+      <div class="row dlg-buttons">${ctx.reports.some((r) => r.events.length) ? '<button class="secondary" data-last-turns>The last turns</button>' : ''}
+        ${ctx.onRematch ? '<button data-rematch>Rematch</button>' : ''}<button class="secondary" data-dialog-close>Close</button></div>`);
+    dlg.querySelector('[data-last-turns]')?.addEventListener('click', () => { dlg.close(); openReports(); });
+    dlg.querySelector('[data-rematch]')?.addEventListener('click', () => { dlg.close(); ctx.onRematch?.(); });
+  }
+
   /** Who holds an objective hex (#76), for the info boxes; empty if the hex isn't an objective. */
   function objectiveLine(hex: HexKey): string {
     const i = view.objectives.indexOf(hex);
@@ -799,6 +826,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       ...(ctx.intro ? [`<button data-play data-major>${esc(ctx.intro.play)}</button>`] : []),
       ...(canOrder() ? ['<button data-action="end-turn" data-major>End turn</button>'] : []),
       ...(ctx.actions ?? []).map((a) => `<button data-action-id="${esc(a.id)}" data-major>${esc(a.label)}</button>`),
+      ...(view.finished ? ['<button class="secondary" data-result data-major>Result</button>'] : []), // #78
     ];
     return `<b>${esc(ctx.gameName)}</b> <span class="sep">·</span> ${round}
       ${sc ? `<span class="sep">·</span> <button class="link scenario-name" data-howto title="${esc(sc.description)}">${esc(sc.name)} ⓘ</button>` : ''}
@@ -809,7 +837,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   /** The reports (#44), in a dialog: what has happened, with the arrows on the map. */
   function openReports(intro?: BoardContext['intro']): void {
     const reports = ctx.reports.filter((r) => r.events.length);
-    const body = `${intro ? `<div class="howto">${howToWinHtml()}</div><p>${esc(intro.text)}</p>` : ''}
+    const body = `${intro ? `${finalRound() ? `<p class="final-round"><b>Final round!</b> The battle ends when round ${ctx.turnLimit} does.</p>` : ''}<div class="howto">${howToWinHtml()}</div><p>${esc(intro.text)}</p>` : ''}
       ${reports.length ? reports.map((r) => `<h3>${esc(r.title)}</h3><ol class="log">${r.events.map(describe).filter(Boolean).map((t) => `<li>${esc(t)}</li>`).join('')}</ol>`).join('')
         : '<p class="small">Nothing to report yet.</p>'}
       ${reports.length ? `<label class="small"><input type="checkbox" data-replay ${showReplay ? 'checked' : ''}> show on the map</label>` : ''}
@@ -907,7 +935,13 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         return `<li><details><summary>${esc(unitDesc(e.unit, e.owner, e.unitType))} checks morale: ${e.morale} vs ${plural(e.losses, 'loss', 'losses')}, ${e.held ? 'holds' : '<b>disbands</b>'}</summary>${moraleHtml(e)}</details></li>`;
       }
       if (e.type === 'score') return `<li>${e.player === ctx.me ? 'You' : esc(player(e.player)?.name ?? 'Someone')} will score ${e.points} ${esc(scoreWhy(e))}.</li>`;
-      if (e.type === 'gameover') return `<li><b>The battle will end: ${esc(e.reason)}</b></li>`;
+      if (e.type === 'gameover') {
+        // The last turn (#78): name the winner and the final score.
+        const final: Record<PlayerId, number> = { ...view.scores };
+        for (const x of events) if (x.type === 'score') final[x.player] = (final[x.player] ?? 0) + x.points;
+        const score = ctx.players.map((p) => `${esc(p.name)} ${final[p.id] ?? 0}`).join(', ');
+        return `<li class="gameover"><b>The battle will end: ${esc(e.reason)} ${winnersText(e.winners)}</b> Final score: ${score}.</li>`;
+      }
       return '';
     }).filter(Boolean);
     return `<div class="preview"><h3>If you end your turn now</h3>
@@ -923,6 +957,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const winners = (view.result?.winners || []).map((id) => player(id)?.name).join(' and ');
       parts.push(`<div class="banner ok">The battle is over. ${esc(view.result?.reason)} ${winners ? `Victory: ${esc(winners)}.` : ''}</div>`);
     } else if (ctx.me && ctx.round > 0 && !myUnits().length) parts.push('<div class="banner warn">Your army has been destroyed.</div>');
+    if (finalRound()) parts.push(`<div class="banner warn"><b>Final round!</b> The battle ends when round ${ctx.turnLimit} does.</div>`); // #78
     return parts.join('');
   }
 
@@ -1141,6 +1176,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const action = target.closest<HTMLElement>('[data-action]')?.dataset.action;
     if (action === 'end-turn') return void endTurn();
     if (target.closest('[data-howto]')) return openHowToWin();
+    if (target.closest('[data-result]')) return openResult();
     if (action === 'auto-deploy' && !busy) return autoDeploy();
     if (action === 'army') {
       army = ctx.deploy!.armies.find((a) => a.id === target.closest<HTMLElement>('[data-army]')!.dataset.army) ?? null;
@@ -1210,6 +1246,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
 
   render();
   if (ctx.intro) openReports(ctx.intro); // opening a link: what has happened, and whose turn it is (#44)
+  else if (ctx.showResult && view.finished) openResult(); // the battle is over: who won (#78)
   openingView();
   wrap.addEventListener('scroll', () => rememberView(), { passive: true });
 

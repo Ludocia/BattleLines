@@ -302,3 +302,9 @@ table.unittable { font-size: 13px; } table.unittable th, table.unittable td { pa
 table.unittable tr > :first-child { display: none; } table.unittable .small-btn { padding: 4px 7px; font-size: 13px; }
 .howto { background: var(--bg); border-radius: 6px; padding: 2px 10px; margin: 4px 0 8px; }
 .side .card.deploy { padding: 12px 8px; }
+/* The end of the battle (#78): final round notice, the result box */
+.final-round { background: #f8efd6; color: #7a5b0d; padding: 6px 10px; border-radius: 4px; }
+table.result .winner td { background: #eef5e9; }
+table.result td .swatch { vertical-align: middle; }
+.result-line { font-size: 17px; }
+.preview li.gameover { background: #eef5e9; padding: 4px 6px; border-radius: 4px; }

@@ -367,6 +367,20 @@ function setupScreen(): void {
   eraSel.onchange = fillAbout;
   countSel.onchange = () => fillNames();
   fillAbout();
+  // A rematch (#78): the last game's settings and players, with a new name, battlefield and turn order.
+  const again = store.get<Rematch>(REMATCH_KEY);
+  if (again) {
+    store.set(REMATCH_KEY, null);
+    const set = (sel: HTMLSelectElement, v: string | number) => { if ([...sel.options].some((o) => o.value === String(v))) sel.value = String(v); };
+    set(eraSel, again.era); fillAbout();
+    set(sizeSel, again.size); fillSizeDefaults();
+    set(scSel, again.scenario); fillScenario();
+    set(roundsSel, again.rounds); set(objSel, again.objectives);
+    set(form.elements.namedItem('points') as HTMLSelectElement, again.points);
+    set(countSel, again.players.length); fillNames();
+    namesDiv.querySelectorAll<HTMLInputElement>('input').forEach((input, i) => { if (again.players[i]) { input.value = again.players[i]; input.dataset.typed = '1'; } });
+    document.querySelector('.hero p')!.insertAdjacentHTML('afterend', '<p class="ok">Rematch: the same settings and players. Create the game for a new battlefield and a new turn order.</p>');
+  }
   formAction(form, async (data) => {
     const game = createGame({
       gameName: String(data.get('gameName') ?? ''), era: String(data.get('era')), size: String(data.get('size')),
@@ -518,6 +532,8 @@ function sentScreen(game: Game, hash: string, me: number, events: GameEvent[]): 
     mode: 'review',
     reports: [{ title: events.some((e) => e.type === 'deploy') ? 'Your deployment' : 'Your turn', events }],
     keepView: true,
+    showResult: finished, // the turn that ended the battle: who won (#78)
+    onRematch: () => rematch(game),
     notice: { kind: 'ok', html: `Turn complete. ${esc(t.text)}` },
     actions: [{ id: 'send-again', label: 'Send the link again' }],
     afterRender: (root) => {
@@ -527,9 +543,21 @@ function sentScreen(game: Game, hash: string, me: number, events: GameEvent[]): 
   });
 }
 
+/** Rematch (#78): the setup form, filled in with this game's settings and players. */
+const REMATCH_KEY = 'battlelines:rematch';
+interface Rematch { era: string; size: string; points: number; scenario: string; rounds: number; objectives: number; players: string[] }
+function rematch(game: Game): void {
+  const { link, state } = game;
+  store.set(REMATCH_KEY, { era: state.era, size: state.size, points: state.pointLimit, scenario: state.scenario, rounds: state.turnLimit,
+    objectives: state.objectives.length, players: link.players } satisfies Rematch);
+  location.hash = 'new';
+}
+
 function finalScreen(game: Game): void {
   const { link, state } = game;
   mountBoard(app, {
+    showResult: true,
+    onRematch: () => rematch(game),
     gameName: link.name,
     round: state.turn,
     turnLimit: state.turnLimit,

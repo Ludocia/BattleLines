@@ -204,6 +204,14 @@ test('the board view says who holds each objective, and which are contested (#76
   assert.deepEqual(v.objectiveContested, [false, true, false], 'an enemy next to the unit on it: contested; nobody on it: free');
 });
 
+test('the board view counts each player\'s losses, for the result (#78)', () => {
+  const s = openState();
+  s.units = [unit('a', 'p0', 'infantry', '3,3'), unit('b', 'p0', 'scout', '4,3', { strength: 0 }), unit('c', 'p1', 'heavy', '9,8', { strength: 0 }), unit('d', 'p1', 'heavy', '9,9', { strength: 0 })];
+  const v = boardView(s, null);
+  const pts = (t: string) => s.datasheets[t].points;
+  assert.deepEqual(v.losses, { p0: { units: 1, points: pts('scout') }, p1: { units: 2, points: 2 * pts('heavy') } });
+});
+
 test('line of sight is blocked by dense forest, not light forest (kept for future rules)', () => {
   const s = openState();
   assert.ok(canSee(s, '2,5', '2,9', 5));

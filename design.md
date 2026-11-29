@@ -133,6 +133,12 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   or red dashes when contested. Unit stats are written out in words, with a one-line role worked out from the
   datasheet (no ranged fire: fast cavalry; rally: elite; strength 6+: heavy hitter; climbs 2: skirmishers;
   and so on), so no new data is needed.
+- The end of the battle (#78): a "Final round!" notice when the last round begins; the last End turn box names
+  the winner and the final score (the board's scores plus the preview's score events); and a finished game
+  opens a result box (winner and reason, then each player's points, units left and losses: the board view's
+  `losses`, counted from the units at strength 0, which stay in the game state). **Rematch** saves the game's
+  settings and players in the browser (`battlelines:rematch`) and opens the setup form at `#new`, which fills
+  itself in from them once.
 - The header stays at the top of the screen and carries each screen's main buttons (#40). A screen marks
   its main buttons with `data-major`; `main.ts` shows a copy of each in the header, and pressing a copy
   presses the original, so the screens keep their own logic.

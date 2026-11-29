@@ -55,6 +55,10 @@ screen where the hexes stay big enough to tap.
    points wins. In the game, the scenario's name in the bar above the map explains how to win, and so does the
    box that opens each turn. On the map, an objective is ringed in the colour of the player who holds it, or
    in red dashes when it's contested (a unit is on it, but an enemy is next to it).
+   When the last round begins, a **Final round!** notice says so. The last player's End turn box names the
+   winner and the final score, and the final link opens a result: who won and why, and each player's points,
+   units left and losses (the **Result** button shows it again). **Rematch** opens the setup form with the same
+   settings and players, for a new battlefield and a new turn order.
 
 ## What's in the game
 

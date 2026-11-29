@@ -240,6 +240,8 @@ export interface PlayerView {
   objectiveHolders: (PlayerId | null)[];
   /** Whether each objective is contested: a unit stands on it, but an enemy is next to it, so nobody holds it (#76). */
   objectiveContested: boolean[];
+  /** Each player's losses so far (#78): units destroyed or disbanded, and their points. */
+  losses: Record<PlayerId, { units: number; points: number }>;
   scenario: string;
   datasheets: Record<string, Datasheet>;
   units: VisibleUnit[];

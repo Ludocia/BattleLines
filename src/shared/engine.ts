@@ -510,6 +510,10 @@ export function boardView(state: GameState, viewer: PlayerId | null): PlayerView
     datasheets: state.datasheets,
     units,
     names: Object.fromEntries(state.units.map((u) => [u.id, u.name])),
+    losses: Object.fromEntries(state.players.map((p) => {
+      const lost = state.units.filter((u) => u.owner === p.id && u.strength <= 0);
+      return [p.id, { units: lost.length, points: lost.reduce((n, u) => n + (state.datasheets[u.type]?.points ?? 0), 0) }];
+    })),
     scores: state.scores,
     turn: state.turn,
     turnLimit: state.turnLimit,
