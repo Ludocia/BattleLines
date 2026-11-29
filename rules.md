@@ -160,7 +160,8 @@ lake and out again, but never through it. Every hex also has an
      units stand in never block.
 4. The tally:
    - **Attack** = the unit's **fire**, − 1 for each hex beyond 2, + the flank and rear bonuses, the
-     height modifier and the support of close combat. Rivers don't matter, and losses don't weaken fire.
+     height modifier and the support of close combat, − 1 for every 2 points of strength the unit has lost, as
+     in close combat. Rivers don't matter.
    - **Defence** = the target's **defence** − 1, + the cover of the target's hex.
    - **Hits** = attack − defence, and never less than 0.
 5. Units without a range (cavalry, for example) never fire. Fire lands with the close-combat attacks.

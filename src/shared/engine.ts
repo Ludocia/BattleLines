@@ -248,7 +248,7 @@ export const SUPPORT_BONUS = 1;
 export const SUPPORT_MAX = 2;
 /** High ground (#105): the height modifier counts at most this many levels either way. */
 export const HEIGHT_CAP = 2;
-/** Worn down (#73): close-combat attack falls by 1 for every this many points of strength lost. */
+/** Worn down (#73, #106): attack, close or fire, falls by 1 for every this many points of strength lost. */
 export const WEAR_STEP = 2;
 /** Fire at this many hexes or fewer is at full strength; −1 for each hex beyond. */
 export const FIRE_FULL_RANGE = 2;
@@ -271,7 +271,8 @@ export function combatTally(state: GameState, attacker: Unit, attackerHex: HexKe
     ? [{ side: 'attack', label: `${attacker.name} fire`, value: ds.fire }]
     // Close combat (#73): the unit's full strength, falling by half the strength it has lost (rounded down).
     : [{ side: 'attack', label: `${attacker.name} strength`, value: ds.strength }];
-  if (!ranged && lost >= WEAR_STEP) tally.push({ side: 'attack', label: `worn down (lost ${lost} strength)`, value: -Math.floor(lost / WEAR_STEP) });
+  // Worn down (#73, and for fire too since #106): −1 for every WEAR_STEP points of strength lost.
+  if (lost >= WEAR_STEP) tally.push({ side: 'attack', label: `worn down (lost ${lost} strength)`, value: -Math.floor(lost / WEAR_STEP) });
   if (ranged && range > FIRE_FULL_RANGE) tally.push({ side: 'attack', label: `range (${range} hexes)`, value: FIRE_FULL_RANGE - range });
   if (ARC_BONUS[arc]) tally.push({ side: 'attack', label: `${arc} attack`, value: ARC_BONUS[arc] });
   if (!ranged && hasBridge(state.map, attackerHex, target.hex)) tally.push({ side: 'attack', label: 'across a bridge', value: BRIDGE_ATTACK });

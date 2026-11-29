@@ -349,6 +349,18 @@ test('combat (#73): a damaged unit\'s close-combat attack falls by half the stre
   assert.equal(at(2).attack, 4, 'was 2 when attack equalled strength');
 });
 
+test('combat (#106): losses weaken fire the same way', () => {
+  const s = openState();
+  const shot = (strength: number) => {
+    s.units = [unit('r', 'p0', 'rifle', '4,5', { facing: facingToward('4,5', '6,5'), strength }), unit('b', 'p1', 'infantry', '6,5')];
+    return combatTally(s, s.units[0], '4,5', s.units[1]);
+  };
+  const fresh = shot(3);
+  assert.equal(fresh.tally.some((l) => l.label.startsWith('worn down')), false);
+  assert.deepEqual(shot(1).tally.find((l) => l.label.startsWith('worn down'))?.value, -1, 'lost 2: −1');
+  assert.equal(shot(1).attack, fresh.attack - 1);
+});
+
 test('combat (#105): the height modifier counts at most HEIGHT_CAP levels either way', () => {
   const s = openState();
   s.units = [unit('a', 'p0', 'infantry', '5,5'), unit('b', 'p1', 'infantry', '6,5')];
