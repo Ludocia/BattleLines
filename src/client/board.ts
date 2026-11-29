@@ -87,6 +87,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   // ---- turn 0: the army being picked and the units being placed
   let army: Army | null = null;
   let placements: Placement[] = [];
+  /** Whether the units now placed came from "Deploy for me", for its label (#79). */
+  let autoPlaced = false;
   let placing: string | null = null; // unit type to place with the next click in the zone
   const zone = new Set(ctx.deploy?.zone ?? []);
   const spent = () => placements.reduce((n, pl) => n + (view.datasheets[pl.type]?.points ?? 0), 0);
@@ -217,6 +219,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (ctx.mode === 'deploy' && placing && zone.has(hex) && !terrainAt(hex).impassable && !units().some((u) => u.hex === hex)) {
       if (spent() + (view.datasheets[placing]?.points ?? 0) <= (ctx.deploy?.pointLimit ?? 0)) {
         placements.push({ type: placing, hex });
+        autoPlaced = false;
         dirty = true;
         if (spent() + (view.datasheets[placing]?.points ?? 0) > (ctx.deploy?.pointLimit ?? 0)) placing = null; // can't afford another
         return render();
@@ -225,6 +228,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const here = units().find((u) => u.hex === hex);
     if (ctx.mode === 'deploy' && here?.id.startsWith('new')) { // a unit placed this turn: take it off the map
       placements.splice(Number(here.id.slice(3)), 1);
+      autoPlaced = false;
       selected = pinned = hovered = null;
       return render();
     }
@@ -691,7 +695,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         <tbody>${rows}</tbody></table></div>
       <p class="small">${placing ? `Click a highlighted hex in your starting zone to place a ${esc(view.datasheets[placing].name)}. Click a placed unit to remove it.` : 'Press Place, then click hexes in your starting zone (highlighted on the map).'}</p>
       <div class="row"><button data-action="finish-deploy" data-major ${placements.length && !busy ? '' : 'disabled'}>${busy ? 'Finishing…' : 'Finish deployment'}</button>
-        <button class="secondary" data-action="auto-deploy" data-major title="Draw a random set of ${esc(army.name)} units (mostly cheaper ones) and place them in your zone; press again for another">${placements.length ? 'Deploy again for me' : 'Deploy army for me'}</button></div></div>`;
+        <button class="secondary" data-action="auto-deploy" data-major title="${placements.length && !autoPlaced ? `Replace the units you have placed with a random set of ${esc(army.name)} units` : `Draw a random set of ${esc(army.name)} units (mostly cheaper ones) and place them in your zone; press again for another`}">${!placements.length ? 'Deploy army for me' : autoPlaced ? 'Deploy again for me' : 'Deploy for me instead'}</button></div></div>`;
   }
 
   /** Weight for drawing a unit type: cheap units far more often than expensive ones (#35). */
@@ -722,6 +726,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       cost += army.units[t].points;
     }
     placements = picks.map((type, i) => ({ type, hex: hexes[i] }));
+    autoPlaced = true;
     placing = null;
     selected = pinned = hovered = null;
     dirty = true;

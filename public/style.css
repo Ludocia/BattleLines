@@ -276,3 +276,6 @@ svg .ticon { pointer-events: none; }
 }
 .landing .card h2 { margin-top: 4px; }
 .hero a { color: var(--accent); }
+/* While a dialog is open the page behind it can't be used: hide the header's copies of its buttons, so a
+   dialog's own button isn't shown twice (#79). */
+body:has(dialog.bl-dialog[open]) .header-actions { visibility: hidden; }
