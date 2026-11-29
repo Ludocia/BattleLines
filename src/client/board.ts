@@ -900,6 +900,21 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     dlg.querySelector('[data-dialog-play]')?.addEventListener('click', () => { dlg.close(); app.querySelector<HTMLButtonElement>('[data-play]')?.click(); });
   }
 
+  /**
+   * Deploying (#101): the army's units as a row of buttons right by the map, so choosing the next unit to
+   * place doesn't mean scrolling down to the list on a phone. The list below keeps the full stats.
+   */
+  function renderPlacebar(): string {
+    if (ctx.mode !== 'deploy' || !army) return '';
+    const d = ctx.deploy!;
+    const used = spent();
+    return `<span class="small">Place:</span>${Object.entries(army.units).map(([type, u]) => {
+      const n = placements.filter((pl) => pl.type === type).length;
+      return `<button class="chip${placing === type ? ' on' : ''}" data-action="place" data-type="${esc(type)}" ${used + u.points <= d.pointLimit ? '' : 'disabled'} title="${esc(u.name)}, ${u.points} points">`
+        + `<b>${esc(u.code)}</b> ${esc(u.name)} <span class="small">${u.points}${n ? ` ×${n}` : ''}</span></button>`;
+    }).join('')}<span class="small left">${d.pointLimit - used} points left</span>`;
+  }
+
   /** Turn 0: pick an army, then choose units and place them in the starting zone. */
   function renderDeploy(): string {
     const d = ctx.deploy!;
@@ -1059,6 +1074,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     : `<span class="small hint-inline hint-hover">Hover over a unit or terrain for details · click yours, then a hex to move it, drag on it to turn, an enemy to attack</span>
       <span class="small hint-inline hint-touch">Tap a unit for its details, hold on terrain for its effects · tap yours, then a hex to move it, drag on it to turn, an enemy to attack</span>`}
     </div>
+    <div class="placebar" id="placebar" hidden></div>
     <div class="mapframe">
       <div class="mapwrap" id="mapwrap"></div>
       <div class="map-msg" id="mapmsg" role="status" hidden></div>
@@ -1075,6 +1091,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   const side = document.getElementById('side')!;
   const gamebar = document.getElementById('gamebar')!;
   const infobox = document.getElementById('infobox')!;
+  const placebar = document.getElementById('placebar')!;
   const frame = app.querySelector<HTMLElement>('.mapframe')!;
 
   // The info box (#34): follows the pointer over a unit; a clicked or tapped unit's box stays put.
@@ -1278,6 +1295,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     }
   };
   side.addEventListener('click', onPanelClick);
+  placebar.addEventListener('click', onPanelClick);
   gamebar.addEventListener('click', onPanelClick);
   side.addEventListener('change', (ev) => {
     const input = ev.target as HTMLInputElement;
@@ -1315,6 +1333,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     document.getElementById('banner')!.innerHTML = renderBanner();
     renderMap();
     side.innerHTML = renderSide();
+    placebar.innerHTML = renderPlacebar();
+    placebar.hidden = !placebar.innerHTML;
     side.hidden = !side.innerHTML;
     gamebar.innerHTML = renderGameBar();
     side.querySelectorAll<HTMLElement>('[data-scroll]').forEach((el) => { el.scrollTop = scrolls.get(el.dataset.scroll!) ?? 0; });

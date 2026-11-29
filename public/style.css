@@ -313,3 +313,10 @@ table.result td .swatch { vertical-align: middle; }
 .deploy .tablewrap { max-height: none; overflow: visible; }
 .preview .why { color: var(--muted); margin-left: 14px; } /* the tally in a line (#93) */
 .infobox .info-gist { font-weight: bold; margin: 2px 0 4px; } /* the terrain box's summary line (#97) */
+/* Deploying (#101): the army's units as buttons by the map */
+.placebar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 6px; }
+.placebar[hidden] { display: none; }
+.placebar .chip { background: #e7e0d0; color: var(--ink); font-weight: normal; padding: 5px 9px; font-size: 13px; border-radius: 14px; }
+.placebar .chip.on { background: var(--accent); color: var(--accent-ink); }
+.placebar .chip.on .small { color: var(--accent-ink); }
+.placebar .left { margin-left: 4px; }
