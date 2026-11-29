@@ -266,10 +266,12 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const { routes, stops } = reachable(unit);
       if (stops.has(hex)) {
         routeTo(unit, hex, routes);
+        blockTerrainBox(hex);
         // A detour (#95): say why the route is longer than the hex is far.
         const steps = pathOf(unit.id).length;
         const d = distance(unit.hex, hex);
         if (steps > d) say(`${unit.name} will move ${plural(steps, 'hex', 'hexes')} to reach a hex ${d} away: it goes round, as the direct way is blocked or slower (a river it must stop at, a cliff, steep or slow ground, or an enemy).`);
+        else say(`${unit.name} will move ${plural(steps, 'hex', 'hexes')}.`); // confirm the order (#97)
         return render();
       }
       // Not a place it can go (#74): keep the unit selected and say why, rather than dropping the selection.
@@ -298,6 +300,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const cancel = orders[unit.id]?.target === here.id; // click again to cancel, and say so (#74)
       const option = targetOptions(unit).find((o) => o.target.id === here.id)!;
       setTarget(unit.id, cancel ? null : here.id);
+      blockTerrainBox(hex);
       say(cancel ? `${unit.name} will not attack ${sideOf(here.owner)} ${here.name}.`
         : option.hits ? `${unit.name} will attack ${sideOf(here.owner)} ${here.name}: ${plural(option.hits, 'hit')}, ${tallyShort(option)}.${joins(option)}`
           : `${unit.name} will attack ${sideOf(here.owner)} ${here.name}, but do no damage: ${tallyShort(option)}.`);
@@ -314,6 +317,13 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     hovered = null;
     hoverBlock = selected ? hex : null;
     render();
+  }
+
+  /** A tap or click that gave an order (#97): no terrain box on that hex until the pointer leaves it. */
+  function blockTerrainBox(hex: HexKey): void {
+    hoverBlock = hex;
+    clearTimeout(hexTimer);
+    hoveredHex = null;
   }
 
   /** Joining an attack (#94): its support raises the other attacks on the target too, so say so. */
@@ -797,8 +807,11 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     // Named for its terrain (#89); a road, bridge, river or cliff on its edges is listed underneath.
     const edges = [road && 'road', bridges && 'bridge', fords && 'river', drop >= 2 && 'cliff'].filter(Boolean);
     const name = type === 'open' ? 'Open ground' : t.name;
+    // The gist first (#97): cost, cover and height in a line; the details after it.
+    const gist = type === 'water' ? 'Lake: impassable' : `${t.cost >= 3 ? 'slow' : t.cost === 2 ? 'rough' : 'easy'} going (costs ${t.cost}), ${t.defense ? `cover +${t.defense}` : 'no cover'}, elevation ${e}`;
     return `<div class="info-head"><span class="terrain-icon">${legendIcon(type, 26)}</span><div><b>${esc(name)}</b>${edges.length ? `<div class="small">with ${edges.join(', ')}</div>` : ''}</div></div>
-      ${lines.map((x) => `<div class="info-line">${x}</div>`).join('')}
+      <div class="info-gist">${esc(gist.charAt(0).toUpperCase() + gist.slice(1))}</div>
+      ${lines.map((x) => `<div class="info-line small">${x}</div>`).join('')}
       ${type === 'water' ? '' : `<div class="small">Elevation ${e}: climbing costs +${CLIMB_COST} a level; attacking from higher ground +1 a level.</div>`}`;
   }
 
@@ -1106,7 +1119,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (hoverBlock && hex !== hoverBlock) hoverBlock = null;
     const id = hex && hex !== hoverBlock ? units().find((u) => u.hex === hex)?.id ?? null : null;
     pointer = { x: ev.clientX, y: ev.clientY };
-    const bare = hex && !units().some((u) => u.hex === hex) ? hex : null; // terrain only where no unit stands
+    // Terrain only where no unit stands, and not on a hex just given an order (#97): its box would cover the confirmation.
+    const bare = hex && hex !== hoverBlock && !units().some((u) => u.hex === hex) ? hex : null;
     if (bare !== hoveredHex) {
       clearTimeout(hexTimer);
       if (hoveredHex) { hoveredHex = null; if (!id) showInfo(); }
