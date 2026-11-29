@@ -34,8 +34,8 @@ screen where the hexes stay big enough to tap.
    - click an enemy it can reach (marked in red, or grey if the attack would do no damage) to attack or fire at it, and again to cancel. Attacks are
      always optional, and moving or turning the unit cancels its attack, so pick the target last.
    A short message over the map says what each click did, or why it did nothing (for example, a hex too far to
-   reach); the unit stays selected. Clicking one of your other units selects it; to move the selected unit into
-   the hex a friend is leaving, click that hex a second time. **Undo** takes back the last change, **Clear all**
+   reach); the unit stays selected. Clicking one of your other units selects it, unless it's already ordered to
+   move away: then the selected unit moves into the hex it's leaving. **Undo** takes back the last change, **Clear all**
    clears every order, and Escape puts the selected unit down.
    As you plan, the page shows exactly what your orders will do: every attack, with its tally sheet.
 4. **End your turn.** Your units move, then attack or fire at the enemies you picked; badly damaged enemies check

@@ -120,8 +120,8 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   turning the unit clears its attack order). Orders are never dropped silently (#74): a click that can't be
   carried out keeps the selection and a short message over the map says why, and every change can be undone
   (Undo keeps the orders as they were before each change; Clear all empties them). A click on a hex where one of
-  the player's units stands selects that unit; a second click on the same hex moves the previously selected
-  unit in as the friend leaves, so a column can still follow its leader (#23). There are
+  the player's units stands moves the selected unit in if that unit is already ordered to leave (#103), so a
+  column can still follow its leader (#23); otherwise it selects that unit. There are
   no unit tables or orders boxes, to keep the screen clear (#34). Selecting a unit doesn't open its info
   box; it shows when the mouse is over the unit's starting hex (#41).
 - The site root is a landing page (#68): what the game is, how a game goes, and the games this browser

@@ -141,8 +141,6 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   const saveForUndo = () => { history.push(JSON.parse(JSON.stringify(orders))); if (history.length > 200) history.shift(); };
   // Moving or turning a unit clears its attack order (#39): pick the target again from the new position.
   const setPath = (id: UnitId, path: HexKey[]) => { saveForUndo(); orders[id] = { ...orders[id], path, target: undefined }; dirty = true; };
-  /** A move a tap on a friend's hex put off (#74): tapping the same hex again moves `unit` there. */
-  let follow: { unit: UnitId; hex: HexKey } | null = null;
   /** Touch screens have no hover: their help text says "tap" rather than "click" (#75). */
   const touch = window.matchMedia?.('(hover: none)').matches ?? false;
   const tapOrClick = touch ? 'Tap' : 'Click';
@@ -236,27 +234,21 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       for (let h = to; routes.has(h); h = routes.get(h)!.prev) steps.unshift(h);
       setPath(u.id, steps);
     };
-    // A second tap on a friend's hex (#74): move the unit that was selected before into it, as the friend leaves.
-    const followed = follow && follow.hex === hex && canOrder() ? ownUnit(follow.unit) : undefined;
-    follow = null;
-    if (followed) {
-      const { routes, stops } = reachable(followed);
-      selected = followed.id;
-      if (stops.has(hex)) { routeTo(followed, hex, routes); say(`${followed.name} will move into the hex as the unit there leaves.`); }
-      return render();
-    }
     if (unit && canOrder()) {
-      // One of your units standing on the hex is selected first (#74); the selected unit can still follow it in.
+      // A hex where one of your units stands (#103): if that unit is already ordered to leave and the selected
+      // unit can end its move there, one click moves the selected unit in; otherwise it selects that unit.
       const standing = myUnits().find((u) => u.hex === hex && u.id !== unit.id);
       if (standing) {
-        const { stops } = reachable(unit);
+        const { routes, stops } = reachable(unit);
+        if (pathOf(standing.id).length && stops.has(hex)) {
+          routeTo(unit, hex, routes);
+          blockTerrainBox(hex);
+          say(`${unit.name} will move into the hex ${standing.name} is leaving.`);
+          return render();
+        }
         selected = standing.id;
         pinned = hovered = null;
         hoverBlock = hex;
-        if (stops.has(hex)) {
-          follow = { unit: unit.id, hex };
-          say(`Selected ${standing.name}. ${tapOrClick} the hex again to move ${unit.name} into it as ${standing.name} leaves.`);
-        }
         return render();
       }
       // (#39) Click a highlighted hex to move there by the cheapest route; its starting hex to stay put;
@@ -356,7 +348,6 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const before = history.pop();
     if (!before) return;
     orders = before;
-    follow = null;
     dirty = true;
     say('Undone.');
     render();
@@ -367,7 +358,6 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (!Object.keys(toOrders()).length) return;
     saveForUndo();
     orders = {};
-    follow = null;
     dirty = true;
     say('All orders cleared. Undo brings them back.');
     render();
@@ -1310,14 +1300,12 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const on = ev.composedPath().some((el) => el instanceof Element && el.matches('.mapwrap, button, a, input, select, textarea, label, details, summary, dialog, .side, .infobox'));
     if (on) return;
     selected = pinned = null;
-    follow = null;
     render();
   };
   // Escape (#74) puts the selected unit down, unless a dialog is open (Escape closes that instead).
   document.onkeydown = (ev) => {
     if (ev.key !== 'Escape' || document.querySelector('dialog[open]') || !selected) return;
     selected = pinned = null;
-    follow = null;
     render();
   };
 
