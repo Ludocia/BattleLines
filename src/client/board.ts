@@ -10,6 +10,7 @@ import type {
 import type { AttackOption, TurnPreview } from '../shared/engine.js';
 import type { Army, Deployment, Placement } from '../shared/setup.js';
 import { SCENARIOS } from '../shared/setup.js';
+import { FIRE_DEFENCE_OFFSET } from '../shared/engine.js';
 import type { Datasheet } from '../shared/types.js';
 import { esc, openDialog } from './util.js';
 import { elevationColor, terrainIcon, legendIcon, ELEVATION_COLORS } from './terrain-art.js';
@@ -800,7 +801,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         <div><b>${esc(title)}</b><div class="small">${esc(ds.name)}${unit.own ? '' : ` · ${esc(player(unit.owner)?.name ?? '')}`}</div></div></div>
       <div class="info-role small">${esc(roleOf(ds))}</div>
       <div class="info-str">Strength <b>${unit.strength}/${ds.strength}</b> ${strengthBar(unit.strength, ds.strength, color)}</div>
-      <div class="info-plain">Moves <b>${ds.move}</b> · climbs <b>${ds.climb}</b> ${ds.climb === 1 ? 'level' : 'levels'} a step · fire <b>${fireText(ds)}</b> · morale <b>${ds.morale}</b>${ds.rally ? ` (rallies nearby units +${ds.rally})` : ''}</div>
+      <div class="info-plain">Moves <b>${ds.move}</b> · climbs <b>${ds.climb}</b> ${ds.climb === 1 ? 'level' : 'levels'} a step · defence <b>${ds.defence}</b> (${ds.defence + FIRE_DEFENCE_OFFSET} against fire) · fire <b>${fireText(ds)}</b> · morale <b>${ds.morale}</b>${ds.rally ? ` (rallies nearby units +${ds.rally})` : ''}</div>
       <div class="small">${t.name}${t.defense ? ` (cover ${t.defense})` : ''} · elevation ${elevationAt(unit.hex)} · facing ${FACING_NAMES[unit.facing]} ${FACING_ARROWS[unit.facing]}</div>
       ${objectiveLine(unit.hex) ? `<div class="small">${objectiveLine(unit.hex)}</div>` : ''}
       ${turn.length ? `<div class="info-turn">${turn.map((x) => `<div>${x}</div>`).join('')}</div>` : ''}`;
@@ -873,8 +874,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const rows = Object.entries(army.units).map(([type, u]) => {
       const affordable = used + u.points <= d.pointLimit;
       const n = placements.filter((pl) => pl.type === type).length;
-      return `<tr class="${placing === type ? 'sel' : ''}"><td><span class="counter mini">${esc(u.code)}</span></td><td>${esc(u.name)}${n ? ` <span class="small">×${n}</span>` : ''}</td>
-        <td>${u.move}</td><td>${u.climb}</td><td>${u.strength}</td><td>${u.range ? `${u.fire}<span class="small">, ${u.range} hex${u.range === 1 ? '' : 'es'}</span>` : '<span class="small">close only</span>'}</td><td>${u.morale}${u.rally ? '★' : ''}</td><td><b>${u.points}</b></td>
+      return `<tr class="${placing === type ? 'sel' : ''}"><td><span class="counter mini">${esc(u.code)}</span></td><td>${esc(u.name)}${n ? ` <span class="small">×${n}</span>` : ''}<div class="small">${u.points} points</div></td>
+        <td>${u.move}</td><td>${u.climb}</td><td>${u.strength}</td><td>${u.defence}</td><td>${u.range ? `${u.fire}<span class="small">, ${u.range} hex${u.range === 1 ? '' : 'es'}</span>` : '<span class="small">close only</span>'}</td><td>${u.morale}${u.rally ? '★' : ''}</td>
         <td><button class="small-btn${placing === type ? '' : ' secondary'}" data-action="place" data-type="${esc(type)}" ${affordable ? '' : 'disabled'} title="${placing === type ? 'Placing: click hexes in your zone' : 'Place this unit'}">${placing === type ? 'Placing' : 'Place'}</button></td></tr>
         <tr class="role-row${placing === type ? ' sel' : ''}"><td></td><td colspan="8" class="small">${esc(roleOf(u))}</td></tr>`;
     }).join('');
@@ -882,9 +883,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <div class="points"><span class="bar"><span style="width:${Math.min(100, (used / d.pointLimit) * 100)}%"></span></span>
         <b>${used}</b> of ${d.pointLimit} points · ${plural(placements.length, 'unit')}</div>
       <div class="tablewrap"><table class="unittable roster">
-        <thead><tr><th></th><th>Unit</th><th>Move</th><th title="Levels of height it can climb in one step">Climb</th><th title="Its attack, and the hits it can take">Strength</th><th title="Ranged fire and how far it reaches">Fire</th><th title="Steadiness when badly damaged (★ also steadies nearby units)">Morale</th><th>Points</th><th></th></tr></thead>
+        <thead><tr><th></th><th>Unit</th><th>Move</th><th title="Levels of height it can climb in one step">Climb</th><th title="Its attack, and the hits it can take">Strength</th><th title="How hard it is to hurt, before cover (one less against fire)">Defence</th><th title="Ranged fire and how far it reaches">Fire</th><th title="Steadiness when badly damaged (★ also steadies nearby units)">Morale</th><th></th></tr></thead>
         <tbody>${rows}</tbody></table></div>
-      <p class="small">Move: hexes a turn · Climb: levels of height a step · Strength: its attack, and the hits it can take · Fire: ranged attack, and how far · Morale: steadiness when badly damaged; ★ also steadies nearby units.</p>
+      <p class="small">Move: hexes a turn · Climb: levels of height a step · Strength: its attack, and the hits it can take · Defence: how hard it is to hurt, before cover (one less against fire) · Fire: ranged attack, and how far · Morale: steadiness when badly damaged; ★ also steadies nearby units.</p>
       <p class="small">${placing ? `${tapOrClick} a highlighted hex in your starting zone to place a ${esc(view.datasheets[placing].name)}. ${tapOrClick} a placed unit to remove it.` : `Press Place, then ${tapOrClick.toLowerCase()} hexes in your starting zone (highlighted on the map).`}</p>
       <div class="row"><button data-action="finish-deploy" data-major ${placements.length && !busy ? '' : 'disabled'}>${busy ? 'Finishing…' : 'Finish deployment'}</button>
         <button class="secondary" data-action="auto-deploy" data-major title="${placements.length && !autoPlaced ? `Replace the units you have placed with a random set of ${esc(army.name)} units` : `Draw a random set of ${esc(army.name)} units (mostly cheaper ones) and place them in your zone; press again for another`}">${!placements.length ? 'Deploy army for me' : autoPlaced ? 'Deploy again for me' : 'Deploy for me instead'}</button></div></div>`;
