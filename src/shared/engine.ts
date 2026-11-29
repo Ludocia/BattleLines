@@ -246,6 +246,8 @@ export const FIRE_DEFENCE_OFFSET = -1;
 /** Support (#73): +1 attack for each other unit attacking the same target this turn, up to +2. */
 export const SUPPORT_BONUS = 1;
 export const SUPPORT_MAX = 2;
+/** High ground (#105): the height modifier counts at most this many levels either way. */
+export const HEIGHT_CAP = 2;
 /** Worn down (#73): close-combat attack falls by 1 for every this many points of strength lost. */
 export const WEAR_STEP = 2;
 /** Fire at this many hexes or fewer is at full strength; −1 for each hex beyond. */
@@ -275,8 +277,11 @@ export function combatTally(state: GameState, attacker: Unit, attackerHex: HexKe
   if (!ranged && hasBridge(state.map, attackerHex, target.hex)) tally.push({ side: 'attack', label: 'across a bridge', value: BRIDGE_ATTACK });
   else if (!ranged && hasRiver(state.map, attackerHex, target.hex)) tally.push({ side: 'attack', label: 'across a river', value: RIVER_ATTACK });
   const height = elevationAt(state.map, attackerHex) - elevationAt(state.map, target.hex);
-  if (height > 0) tally.push({ side: 'attack', label: `higher ground (${height} above)`, value: height });
-  if (height < 0) tally.push({ side: 'attack', label: `${ranged ? 'firing' : 'attacking'} uphill (${-height} below)`, value: height });
+  // Capped (#105): a big height difference counts no more than HEIGHT_CAP levels.
+  const counts = Math.max(-HEIGHT_CAP, Math.min(HEIGHT_CAP, height));
+  const capNote = counts !== height ? `, counts ${Math.abs(counts)}` : '';
+  if (height > 0) tally.push({ side: 'attack', label: `higher ground (${height} above${capNote})`, value: counts });
+  if (height < 0) tally.push({ side: 'attack', label: `${ranged ? 'firing' : 'attacking'} uphill (${-height} below${capNote})`, value: counts });
   if (supporters > 0) {
     tally.push({ side: 'attack', label: `support (${supporters} other unit${supporters === 1 ? '' : 's'} attacking it)`, value: Math.min(supporters * SUPPORT_BONUS, SUPPORT_MAX) });
   }

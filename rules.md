@@ -6,7 +6,7 @@ dice: the page shows exactly what your orders will do before you end your turn. 
 the game as it plays on the [live site](https://ludocia.github.io/BattleLines/).
 
 <!-- generated:version -->
-These rules are version **16**, the same as the game's link version: a link from another version won't open.
+These rules are version **17**, the same as the game's link version: a link from another version won't open.
 <!-- /generated -->
 
 The numbers in these rules are placeholders while the game is being playtested, and will change.
@@ -134,7 +134,8 @@ lake and out again, but never through it. Every hex also has an
 3. The attack is a **tally** of modifiers, shown before you end your turn:
    - **Attack** = the attacker's full **strength**, − 1 for every 2 points of strength it has lost (a worn-down
      unit hits less hard), +1 if it attacks the target's flank, +2 if it attacks the target's rear, + 1 for each
-     level the attacker stands above the target (− 1 for each level below it), − 2 attacking across a river,
+     level the attacker stands above the target (− 1 for each level below it), counting at most 2 levels either
+     way, − 2 attacking across a river,
      − 1 attacking across a bridge, + **support** (below).
    - **Defence** = the target's **defence** (from its datasheet), + the **cover** of the target's hex.
    - **Hits** = attack − defence, and never less than 0.

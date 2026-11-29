@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { neighbors, distance, line, label, facingToward, arcOf, FACING_NAMES, inBounds } from '../src/shared/hex.js';
 import { TERRAIN, edgeKey, stepCost, hasBridge, RIVER_CROSSING_COST, ROAD_STEP_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK } from '../src/shared/terrain.js';
 import { SCENARIOS, HILL_TARGET, FLAG_POINTS, flagHex, middleHex, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ERAS, MAP_SIZES, eraDatasheets, generateMap, buildMap } from '../src/shared/setup.js';
-import { resolvePlayerTurn, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, SUPPORT_MAX, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody } from '../src/shared/engine.js';
+import { resolvePlayerTurn, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, SUPPORT_MAX, HEIGHT_CAP, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody } from '../src/shared/engine.js';
 import type { GameEvent, AttackEvent, MoraleEvent, Datasheet, GameState, HexKey, PlayerOrders, Unit } from '../src/shared/types.js';
 
 /** Simple unit types for rule tests (the eras' own units are tested separately). */
@@ -347,6 +347,21 @@ test('combat (#73): a damaged unit\'s close-combat attack falls by half the stre
   assert.equal(at(5).attack, 6, 'lost 1: rounds down to nothing');
   assert.deepEqual(at(2).tally.filter((l) => l.side === 'attack').map((l) => [l.label, l.value]), [['A strength', 6], ['worn down (lost 4 strength)', -2]]);
   assert.equal(at(2).attack, 4, 'was 2 when attack equalled strength');
+});
+
+test('combat (#105): the height modifier counts at most HEIGHT_CAP levels either way', () => {
+  const s = openState();
+  s.units = [unit('a', 'p0', 'infantry', '5,5'), unit('b', 'p1', 'infantry', '6,5')];
+  const at = (diff: number) => {
+    s.map.elevation = s.map.elevation.map(() => 0);
+    s.map.elevation[5 * 16 + 5] = Math.max(0, diff);
+    s.map.elevation[5 * 16 + 6] = Math.max(0, -diff);
+    return combatTally(s, s.units[0], '5,5', s.units[1]).tally.find((l) => /higher|uphill/.test(l.label));
+  };
+  assert.deepEqual([at(1)?.label, at(1)?.value], ['higher ground (1 above)', 1]);
+  assert.deepEqual([at(2)?.value], [HEIGHT_CAP]);
+  assert.deepEqual([at(4)?.label, at(4)?.value], [`higher ground (4 above, counts ${HEIGHT_CAP})`, HEIGHT_CAP]);
+  assert.deepEqual([at(-3)?.label, at(-3)?.value], [`attacking uphill (3 below, counts ${HEIGHT_CAP})`, -HEIGHT_CAP]);
 });
 
 test('ranged attacks: fire at an enemy in range, in the front arc and in sight', () => {

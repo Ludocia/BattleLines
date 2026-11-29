@@ -659,7 +659,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   }
   function openHowToWin(): void {
     openDialog('How to win', `${howToWinHtml()}
-      <p class="small"><b>Winning fights:</b> attacks hit harder on an enemy's flank (+1) or rear (+2), from higher ground (+1 a level), and with other units attacking the same enemy (+1 each, up to +2). Cover and higher ground protect. Every attack's tally shows these before you end your turn.</p>
+      <p class="small"><b>Winning fights:</b> attacks hit harder on an enemy's flank (+1) or rear (+2), from higher ground (+1 a level, up to +2), and with other units attacking the same enemy (+1 each, up to +2). Cover and higher ground protect. Every attack's tally shows these before you end your turn.</p>
       ${view.objectives.length ? '<p class="small">On the map, an objective is ringed in the colour of the player who holds it; red dashes mean it is contested (a unit is on it, but an enemy is next to it, so nobody holds it).</p>' : ''}
       <p class="small"><a href="rules.html#9-scenarios-scoring-and-the-end-of-the-battle" target="_blank" rel="noopener">The rules on scoring</a></p>
       <div class="row dlg-buttons"><button class="secondary" data-dialog-close>Close</button></div>`);
@@ -806,7 +806,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     return `<div class="info-head"><span class="terrain-icon">${legendIcon(type, 26)}</span><div><b>${esc(name)}</b>${edges.length ? `<div class="small">with ${edges.join(', ')}</div>` : ''}</div></div>
       <div class="info-gist">${esc(gist.charAt(0).toUpperCase() + gist.slice(1))}</div>
       ${lines.map((x) => `<div class="info-line small">${x}</div>`).join('')}
-      ${type === 'water' ? '' : `<div class="small">Elevation ${e}: climbing costs +${CLIMB_COST} a level; attacking from higher ground +1 a level.</div>`}`;
+      ${type === 'water' ? '' : `<div class="small">Elevation ${e}: climbing costs +${CLIMB_COST} a level; attacking from higher ground +1 a level, up to +2.</div>`}`;
   }
 
   /** The info box for a unit: its datasheet in brief, where it stands, and what happens to it this turn. */

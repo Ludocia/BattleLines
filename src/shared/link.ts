@@ -5,7 +5,7 @@
 // Browsers never send the fragment to the web server, so the host never sees games.
 
 /** Bump when the link format changes. */
-export const LINK_VERSION = 16; // 3: no dice (#21); 4: elevation (#22); 5: eras and deployment (#7); 6: friendly pass-through (#23); 7: terrain (#24); 8: morale (#27); 9: ranged attacks (#28); 10: movement costs (#29); 11: attacks only on orders (#31); 12: only a facing enemy stops fire (#32); 13: engaging and disengaging (#33); 14: scenarios (#37); 15: no sharp road turns (#57); 16: unit defence, support and wear (#73), even objectives and scoring once a round (#77)
+export const LINK_VERSION = 17; // 3: no dice (#21); 4: elevation (#22); 5: eras and deployment (#7); 6: friendly pass-through (#23); 7: terrain (#24); 8: morale (#27); 9: ranged attacks (#28); 10: movement costs (#29); 11: attacks only on orders (#31); 12: only a facing enemy stops fire (#32); 13: engaging and disengaging (#33); 14: scenarios (#37); 15: no sharp road turns (#57); 16: unit defence, support and wear (#73), even objectives and scoring once a round (#77); 17: high ground capped (#105), fire worn down (#106), clear objectives (#107)
 
 export class LinkError extends Error {}
 
