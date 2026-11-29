@@ -292,7 +292,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const option = targetOptions(unit).find((o) => o.target.id === here.id)!;
       setTarget(unit.id, cancel ? null : here.id);
       say(cancel ? `${unit.name} will not attack ${sideOf(here.owner)} ${here.name}.`
-        : option.hits ? `${unit.name} will attack ${sideOf(here.owner)} ${here.name}: ${plural(option.hits, 'hit')}, ${tallyShort(option)}.`
+        : option.hits ? `${unit.name} will attack ${sideOf(here.owner)} ${here.name}: ${plural(option.hits, 'hit')}, ${tallyShort(option)}.${joins(option)}`
           : `${unit.name} will attack ${sideOf(here.owner)} ${here.name}, but do no damage: ${tallyShort(option)}.`);
       return render();
     }
@@ -307,6 +307,12 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     hovered = null;
     hoverBlock = selected ? hex : null;
     render();
+  }
+
+  /** Joining an attack (#94): its support raises the other attacks on the target too, so say so. */
+  function joins(o: AttackOption): string {
+    const others = pvAttacks().filter((e) => !e.free && e.target === o.target.id).length;
+    return others ? ` ${others === 1 ? 'The other attack on it gets' : `The other ${others} attacks on it get`} +1 support too: see the End turn box for the totals.` : '';
   }
 
   /** Why a unit can't end its move on a hex (#74), in a few words. */
