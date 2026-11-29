@@ -54,7 +54,7 @@ order. On your turn you give orders to your units, then end the turn. Ending the
 this order:
 
 1. **Movement**: your units move along their ordered paths (section 4). Units leaving an enemy's front
-   hexes take its free attacks as they go (section 4.6).
+   hexes take its free attacks as they go (section 4, "Engaging and disengaging").
 2. **Facing**: units turn to their ordered facing (section 5).
 3. **Combat**: each of your units that you ordered to attack attacks its target, if it can reach it
    (sections 6 and 7).
@@ -139,7 +139,7 @@ lake and out again, but never through it. Every hex also has an
    - **Defence** = the target's **defence** (from its datasheet), + the **cover** of the target's hex.
    - **Hits** = attack − defence, and never less than 0.
    - **Support**: each attack gets + 1 for each of your other units attacking the same target this turn, up
-     to + 2. Support counts close combat and fire alike. Free attacks (section 4.6) get no support.
+     to + 2. Support counts close combat and fire alike. Free attacks (section 4, "Engaging and disengaging") get no support.
 4. On the map, enemies your unit can reach are marked in red, and grey when the attack would do no damage;
    picking one of those says why (for example, too far or uphill).
 5. All your attacks land together, after movement. Each hit removes one point of the target's strength;
