@@ -292,8 +292,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const option = targetOptions(unit).find((o) => o.target.id === here.id)!;
       setTarget(unit.id, cancel ? null : here.id);
       say(cancel ? `${unit.name} will not attack ${sideOf(here.owner)} ${here.name}.`
-        : option.hits ? `${unit.name} will attack ${sideOf(here.owner)} ${here.name}: ${plural(option.hits, 'hit')}.`
-          : `${unit.name} will attack ${sideOf(here.owner)} ${here.name}, but do no damage: ${noDamageWhy(option)}.`);
+        : option.hits ? `${unit.name} will attack ${sideOf(here.owner)} ${here.name}: ${plural(option.hits, 'hit')}, ${tallyShort(option)}.`
+          : `${unit.name} will attack ${sideOf(here.owner)} ${here.name}, but do no damage: ${tallyShort(option)}.`);
       return render();
     }
     if (here && !here.own && ctx.mode !== 'deploy') { // an enemy: show its info box, keep the selection
@@ -307,12 +307,6 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     hovered = null;
     hoverBlock = selected ? hex : null;
     render();
-  }
-
-  /** Why an attack would do no damage (#73): attack against defence, and what holds the attack down or the defence up. */
-  function noDamageWhy(o: AttackOption): string {
-    const against = o.tally.filter((l) => (l.side === 'attack' && l.value < 0) || (l.side === 'defence' && /^cover/.test(l.label))).map((l) => l.label.replace(/ \(.*\)$/, ''));
-    return `attack ${o.attack} against defence ${o.defence}${against.length ? ` (${against.join(', ')})` : ''}`;
   }
 
   /** Why a unit can't end its move on a hex (#74), in a few words. */
@@ -602,8 +596,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       case 'attack': {
         const target = unitDesc(e.target, e.targetOwner, e.targetType);
         const arc = e.arc === 'front' ? '' : ` in the ${e.arc}`;
-        if (e.free) return `${unitDesc(e.attacker, e.attackerOwner, e.attackerType)} made a free attack on ${target}${arc} as it disengaged: attack ${e.attack} vs defence ${e.defence}, ${plural(e.hits, 'hit')}.`;
-        return `${unitDesc(e.attacker, e.attackerOwner, e.attackerType)} ${e.ranged ? 'fired at' : 'attacked'} ${target}${arc}: attack ${e.attack} vs defence ${e.defence}, ${plural(e.hits, 'hit')}.`;
+        if (e.free) return `${unitDesc(e.attacker, e.attackerOwner, e.attackerType)} made a free attack on ${target}${arc} as it disengaged: ${tallyShort(e)}, ${plural(e.hits, 'hit')}.`;
+        return `${unitDesc(e.attacker, e.attackerOwner, e.attackerType)} ${e.ranged ? 'fired at' : 'attacked'} ${target}${arc}: ${tallyShort(e)}, ${plural(e.hits, 'hit')}.`;
       }
       case 'destroyed': return `${unitDesc(e.unit, e.owner, e.unitType)} destroyed.`;
       case 'morale': return e.held
@@ -648,6 +642,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   }
   function openHowToWin(): void {
     openDialog('How to win', `${howToWinHtml()}
+      <p class="small"><b>Winning fights:</b> attacks hit harder on an enemy's flank (+1) or rear (+2), from higher ground (+1 a level), and with other units attacking the same enemy (+1 each, up to +2). Cover and higher ground protect. Every attack's tally shows these before you end your turn.</p>
       ${view.objectives.length ? '<p class="small">On the map, an objective is ringed in the colour of the player who holds it; red dashes mean it is contested (a unit is on it, but an enemy is next to it, so nobody holds it).</p>' : ''}
       <p class="small"><a href="rules.html#9-scenarios-scoring-and-the-end-of-the-battle" target="_blank" rel="noopener">The rules on scoring</a></p>
       <div class="row dlg-buttons"><button class="secondary" data-dialog-close>Close</button></div>`);
@@ -695,6 +690,18 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <tr class="head"><th colspan="2">Defence</th></tr>${lines('defence')}<tr class="total"><td>Defence</td><td>${t.defence}</td></tr>
       <tr class="result"><td>Hits (${t.attack} − ${t.defence}${t.attack < t.defence ? ', at least 0' : ''})</td><td>${t.hits}</td></tr>
     </table>`;
+  }
+
+  /**
+   * A tally in a line (#93): "attack 6 (strength 4, flank +1, support +1) vs defence 2 (defence 2)", so the
+   * reports and messages say why, not just how much. Labels lose unit names and details in brackets.
+   */
+  function tallyShort(t: Pick<AttackEvent, 'tally' | 'attack' | 'defence'>): string {
+    const side = (which: 'attack' | 'defence') => t.tally.filter((l) => l.side === which).map((l, i) => {
+      const label = l.label.replace(/ \(.*\)$/, '').replace(/^.*? (strength|fire|defence against fire|defence)$/, '$1');
+      return i === 0 ? `${label} ${l.value}` : `${label} ${l.value < 0 ? '−' : '+'}${Math.abs(l.value)}`;
+    }).join(', ');
+    return `attack ${t.attack} (${side('attack')}) vs defence ${t.defence} (${side('defence')})`;
   }
 
   /** The enemies one of your units could attack or fire at from where it will stop, facing its end facing. */
@@ -959,7 +966,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const items = events.map((e) => {
       if (e.type === 'attack') {
         const arc = e.arc === 'front' ? '' : ` (${e.arc})`;
-        return `<li><details><summary>${esc(unitDesc(e.attacker, e.attackerOwner, e.attackerType))} ${e.free ? 'free attack on' : e.ranged ? 'fires at' : 'attacks'} ${esc(unitDesc(e.target, e.targetOwner, e.targetType))}${arc}${e.free ? ' as it disengages' : ''}: ${e.attack} vs ${e.defence}, <b>${plural(e.hits, 'hit')}</b></summary>${tallyHtml(e)}</details></li>`;
+        return `<li><details><summary>${esc(unitDesc(e.attacker, e.attackerOwner, e.attackerType))} ${e.free ? 'free attack on' : e.ranged ? 'fires at' : 'attacks'} ${esc(unitDesc(e.target, e.targetOwner, e.targetType))}${arc}${e.free ? ' as it disengages' : ''}: <b>${plural(e.hits, 'hit')}</b><div class="small why">${esc(tallyShort(e))}</div></summary>${tallyHtml(e)}</details></li>`;
       }
       if (e.type === 'halt') return e.reason && `<li class="warn">${esc(unitDesc(e.unit, e.owner))} will stop early (${esc(e.reason)}).</li>`;
       if (e.type === 'destroyed') return `<li><b>${esc(unitDesc(e.unit, e.owner, e.unitType))} will be destroyed.</b></li>`;

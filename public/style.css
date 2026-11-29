@@ -311,3 +311,4 @@ table.result td .swatch { vertical-align: middle; }
 .preview li.gameover { background: #eef5e9; padding: 4px 6px; border-radius: 4px; }
 /* The deployment list shows every unit (#84): an army has only a few, so no inner scroll box hides one. */
 .deploy .tablewrap { max-height: none; overflow: visible; }
+.preview .why { color: var(--muted); margin-left: 14px; } /* the tally in a line (#93) */
