@@ -127,6 +127,12 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   remembers. It is plain HTML in `public/index.html`, so it shows before the script loads and link previews
   and search engines can read it; `main.ts` keeps a copy to show again whenever there is no game link. The
   setup form is at `#new`; any other `#…` is a game link, so game links are unchanged.
+- How to win is on the game screen (#76): the scenario's name in the game bar opens it, and the turn-start box
+  repeats it. The board view carries who holds each objective and which are contested (`objectiveHolders`,
+  `objectiveContested`, from the engine's `holderOf`), and the map rings each objective in its holder's colour,
+  or red dashes when contested. Unit stats are written out in words, with a one-line role worked out from the
+  datasheet (no ranged fire: fast cavalry; rally: elite; strength 6+: heavy hitter; climbs 2: skirmishers;
+  and so on), so no new data is needed.
 - The header stays at the top of the screen and carries each screen's main buttons (#40). A screen marks
   its main buttons with `data-major`; `main.ts` shows a copy of each in the header, and pressing a copy
   presses the original, so the screens keep their own logic.

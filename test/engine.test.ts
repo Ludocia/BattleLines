@@ -195,6 +195,15 @@ test('everyone sees the whole board; only the viewer\'s own units get orders dat
   assert.equal(v.names.dead, 'DEAD', 'destroyed units keep their name, so reports can say which one (#81)');
 });
 
+test('the board view says who holds each objective, and which are contested (#76)', () => {
+  const s = openState();
+  s.objectives = ['3,3', '8,8', '12,4'];
+  s.units = [unit('a', 'p0', 'infantry', '3,3'), unit('b', 'p0', 'infantry', '8,8'), unit('c', 'p1', 'infantry', '9,8')];
+  const v = boardView(s, 'p1');
+  assert.deepEqual(v.objectiveHolders, ['p0', null, null], 'held by a unit with no enemy next to it');
+  assert.deepEqual(v.objectiveContested, [false, true, false], 'an enemy next to the unit on it: contested; nobody on it: free');
+});
+
 test('line of sight is blocked by dense forest, not light forest (kept for future rules)', () => {
   const s = openState();
   assert.ok(canSee(s, '2,5', '2,9', 5));

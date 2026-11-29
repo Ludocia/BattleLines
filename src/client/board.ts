@@ -10,6 +10,7 @@ import type {
 import type { AttackOption, TurnPreview } from '../shared/engine.js';
 import type { Army, Deployment, Placement } from '../shared/setup.js';
 import { SCENARIOS } from '../shared/setup.js';
+import type { Datasheet } from '../shared/types.js';
 import { esc, openDialog } from './util.js';
 import { elevationColor, terrainIcon, legendIcon, ELEVATION_COLORS } from './terrain-art.js';
 
@@ -482,6 +483,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         ? `<g class="flag"><circle class="objective" cx="${p.x}" cy="${p.y}" r="${SIZE * 0.8}" style="stroke:${colorOf(owner)}"/>`
           + `<path d="M${p.x - SIZE * 0.55},${p.y - SIZE * 0.85} l0,-${SIZE * 0.5} l${SIZE * 0.45},${SIZE * 0.17} l-${SIZE * 0.45},${SIZE * 0.17}" fill="${colorOf(owner)}" stroke="${colorOf(owner)}" stroke-width="1.5"/></g>`
         : `<circle class="objective" cx="${p.x}" cy="${p.y}" r="${SIZE * 0.8}"/>`);
+      // Who holds it (#76): a ring in the holder's colour; red dashes when contested.
+      const holder = view.objectiveHolders[i];
+      if (holder) out.push(`<circle class="obj-held" cx="${p.x}" cy="${p.y}" r="${SIZE * 0.92}" style="stroke:${colorOf(holder)};fill:${colorOf(holder)}"/>`);
+      else if (view.objectiveContested[i]) out.push(`<circle class="obj-contested" cx="${p.x}" cy="${p.y}" r="${SIZE * 0.92}"/>`);
     });
     const sel = ownUnit(selected);
     if (sel && canOrder()) {
@@ -604,6 +609,45 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   }
   const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 
+  /** What a unit is for (#76), in a line, from its datasheet: no new data, just its strengths read out. */
+  function roleOf(ds: Datasheet): string {
+    if (!ds.range) return 'Fast, close combat only: race for objectives and charge the enemy\'s flanks and rear, where attacks are stronger.';
+    if (ds.rally && ds.climb >= 2) return 'Elite light infantry: crosses steep ground, fires well and steadies nearby units\' morale.';
+    if (ds.rally) return 'Elite: tough and steady, and steadies the morale of nearby units.';
+    if (ds.strength >= 6) return 'Heavy hitter: strong fire at long range, and hard to wear down.';
+    if (ds.climb >= 2) return 'Skirmishers: quick over rough and steep ground, best firing from cover; too fragile to stand in the open.';
+    if (ds.move >= 6) return 'Fast and lightly armed: scout ahead and grab objectives.';
+    if (ds.strength <= 3) return 'Cheap militia: numbers to hold ground, but brittle.';
+    return 'Line infantry: the backbone of the army, to hold ground and trade fire.';
+  }
+  /** "Fire 3 at up to 2 hexes", or close combat only (#76). */
+  const fireText = (ds: Datasheet) => (ds.range ? `${ds.fire} at up to ${plural(ds.range, 'hex', 'hexes')}` : 'close combat only');
+
+  /** How to win this battle (#76), as a short paragraph. */
+  function howToWinHtml(): string {
+    const sc = SCENARIOS[view.scenario];
+    if (!sc) return '';
+    const holds = view.objectives.length ? ' You <b>hold</b> an objective when one of your units stands on it with no enemy next to it.' : '';
+    const end = view.scenario === 'hill' ? '' : ` The battle ends after round ${ctx.turnLimit}, or as soon as only one army is left (it wins); otherwise the most points wins.`;
+    return `<p><b>${esc(sc.name)}:</b> ${esc(sc.description)}${holds}${end}</p>`;
+  }
+  function openHowToWin(): void {
+    openDialog('How to win', `${howToWinHtml()}
+      ${view.objectives.length ? '<p class="small">On the map, an objective is ringed in the colour of the player who holds it; red dashes mean it is contested (a unit is on it, but an enemy is next to it, so nobody holds it).</p>' : ''}
+      <p class="small"><a href="rules.html#9-scenarios-scoring-and-the-end-of-the-battle" target="_blank" rel="noopener">The rules on scoring</a></p>
+      <div class="row dlg-buttons"><button class="secondary" data-dialog-close>Close</button></div>`);
+  }
+  /** Who holds an objective hex (#76), for the info boxes; empty if the hex isn't an objective. */
+  function objectiveLine(hex: HexKey): string {
+    const i = view.objectives.indexOf(hex);
+    if (i < 0) return '';
+    const holder = view.objectiveHolders[i];
+    const what = view.objectiveOwners[i] ? `${esc(player(view.objectiveOwners[i]!)?.name ?? '')}'s flag` : 'Objective';
+    if (holder) return `<b>${what}:</b> held by ${esc(player(holder)?.name ?? '')}.`;
+    if (view.objectiveContested[i]) return `<b>${what}:</b> contested: a unit stands on it, but an enemy is next to it, so nobody holds it.`;
+    return `<b>${what}:</b> nobody holds it. Stand a unit on it with no enemy next to it to hold it.`;
+  }
+
   /** A combat tally sheet: every modifier on each side, the totals, and the result. */
   function tallyHtml(t: Pick<AttackEvent, 'tally' | 'attack' | 'defence' | 'hits'>): string {
     const lines = (side: 'attack' | 'defence') => t.tally.filter((l) => l.side === side)
@@ -684,10 +728,12 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (road) lines.push(`<b>Road:</b> a step along the road costs ${half}, whatever the terrain.`);
     if (bridges) lines.push(`<b>Bridge:</b> crossing the river by the road is a road step: no stop and no extra cost. Close combat across a bridge ${signed(BRIDGE_ATTACK)}.`);
     if (fords) lines.push(`<b>River</b> on ${fords === 1 ? 'one side' : `${fords} sides`}: a unit must stop at the bank and ford only as the first step of its next move (+${RIVER_CROSSING_COST} movement). Close combat across a river ${signed(RIVER_ATTACK)}; fire isn't affected.`);
+    const obj = objectiveLine(hex);
+    if (obj) lines.unshift(obj);
     if (drop >= 2) lines.push(`<b>Cliff</b> on ${around.filter((n) => Math.abs(elevationAt(n) - elevationAt(hex)) >= 2).length === 1 ? 'one side' : 'several sides'}: a step of ${drop} levels up or down, ${drop >= 3 ? 'too steep for any unit' : 'too steep for units that climb only 1 (light troops climb 2)'}.`);
     if (!lines.length) return '';
     const e = elevationAt(hex);
-    const name = type === 'open' ? (road ? 'Road' : fords ? 'River' : bridges ? 'Bridge' : 'Cliff') : t.name;
+    const name = type === 'open' ? (road ? 'Road' : fords ? 'River' : bridges ? 'Bridge' : drop >= 2 ? 'Cliff' : 'Open ground') : t.name;
     return `<div class="info-head"><span class="terrain-icon">${legendIcon(type, 26)}</span><div><b>${esc(name)}</b>${type !== 'open' && (road || fords || bridges) ? `<div class="small">${[road && 'road', bridges && 'bridge', fords && 'river'].filter(Boolean).join(', ')}</div>` : ''}</div></div>
       ${lines.map((x) => `<div class="info-line">${x}</div>`).join('')}
       ${type === 'water' ? '' : `<div class="small">Elevation ${e}: climbing costs +${CLIMB_COST} a level; attacking from higher ground +1 a level.</div>`}`;
@@ -712,10 +758,11 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     } else if (ctx.mode === 'deploy' && unit.own) turn.push(`${ds.points} points${unit.id.startsWith('new') ? ` · ${tapOrClick.toLowerCase()} it to take it off the map` : ''}`);
     return `<div class="info-head"><span class="counter mini" style="background:${color};border-color:${color};color:#fff">${esc(ds.code)}</span>
         <div><b>${esc(title)}</b><div class="small">${esc(ds.name)}${unit.own ? '' : ` · ${esc(player(unit.owner)?.name ?? '')}`}</div></div></div>
+      <div class="info-role small">${esc(roleOf(ds))}</div>
       <div class="info-str">Strength <b>${unit.strength}/${ds.strength}</b> ${strengthBar(unit.strength, ds.strength, color)}</div>
-      <table class="info-stats"><tr><th>Move</th><th>Climb</th><th>Fire</th><th>Morale</th><th>Sight</th></tr>
-        <tr><td>${ds.move}</td><td>${ds.climb}</td><td>${ds.range ? `${ds.fire} <span class="small">r${ds.range}</span>` : '–'}</td><td>${ds.morale}${ds.rally ? ` <span class="small">rally +${ds.rally}</span>` : ''}</td><td>${ds.sight}</td></tr></table>
+      <div class="info-plain">Moves <b>${ds.move}</b> · climbs <b>${ds.climb}</b> ${ds.climb === 1 ? 'level' : 'levels'} a step · fire <b>${fireText(ds)}</b> · morale <b>${ds.morale}</b>${ds.rally ? ` (rallies nearby units +${ds.rally})` : ''}</div>
       <div class="small">${t.name}${t.defense ? ` (cover ${t.defense})` : ''} · elevation ${elevationAt(unit.hex)} · facing ${FACING_NAMES[unit.facing]} ${FACING_ARROWS[unit.facing]}</div>
+      ${objectiveLine(unit.hex) ? `<div class="small">${objectiveLine(unit.hex)}</div>` : ''}
       ${turn.length ? `<div class="info-turn">${turn.map((x) => `<div>${x}</div>`).join('')}</div>` : ''}`;
   }
 
@@ -754,7 +801,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       ...(ctx.actions ?? []).map((a) => `<button data-action-id="${esc(a.id)}" data-major>${esc(a.label)}</button>`),
     ];
     return `<b>${esc(ctx.gameName)}</b> <span class="sep">·</span> ${round}
-      ${sc ? `<span class="sep">·</span> <span class="scenario-name" title="${esc(sc.description)}">${esc(sc.name)}</span>` : ''}
+      ${sc ? `<span class="sep">·</span> <button class="link scenario-name" data-howto title="${esc(sc.description)}">${esc(sc.name)} ⓘ</button>` : ''}
       <span class="sep">·</span> ${ctx.players.map((p) => `<span class="pl${p.id === ctx.current ? ' to-move' : ''}${eliminated.has(p.id) ? ' out' : ''}" title="${esc(p.army ?? '')}"><span class="swatch" style="background:${SIDE_COLORS[p.side]}"></span>${esc(p.name)}${p.id === ctx.me ? ' (you)' : ''}${setup ? '' : ` ${view.scores[p.id] ?? 0}`}${p.id === ctx.current ? ' ◀' : ''}</span>`).join(' ')}
       ${majors.join('')}`;
   }
@@ -762,7 +809,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   /** The reports (#44), in a dialog: what has happened, with the arrows on the map. */
   function openReports(intro?: BoardContext['intro']): void {
     const reports = ctx.reports.filter((r) => r.events.length);
-    const body = `${intro ? `<p>${esc(intro.text)}</p>` : ''}
+    const body = `${intro ? `<div class="howto">${howToWinHtml()}</div><p>${esc(intro.text)}</p>` : ''}
       ${reports.length ? reports.map((r) => `<h3>${esc(r.title)}</h3><ol class="log">${r.events.map(describe).filter(Boolean).map((t) => `<li>${esc(t)}</li>`).join('')}</ol>`).join('')
         : '<p class="small">Nothing to report yet.</p>'}
       ${reports.length ? `<label class="small"><input type="checkbox" data-replay ${showReplay ? 'checked' : ''}> show on the map</label>` : ''}
@@ -786,15 +833,17 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const affordable = used + u.points <= d.pointLimit;
       const n = placements.filter((pl) => pl.type === type).length;
       return `<tr class="${placing === type ? 'sel' : ''}"><td><span class="counter mini">${esc(u.code)}</span></td><td>${esc(u.name)}${n ? ` <span class="small">×${n}</span>` : ''}</td>
-        <td>${u.move}</td><td>${u.climb}</td><td>${u.strength}</td><td>${u.range ? `${u.fire}/${u.range}` : '–'}</td><td>${u.morale}${u.rally ? '★' : ''}</td><td><b>${u.points}</b></td>
-        <td><button class="small-btn${placing === type ? '' : ' secondary'}" data-action="place" data-type="${esc(type)}" ${affordable ? '' : 'disabled'} title="${placing === type ? 'Placing: click hexes in your zone' : 'Place this unit'}">${placing === type ? 'Placing' : 'Place'}</button></td></tr>`;
+        <td>${u.move}</td><td>${u.climb}</td><td>${u.strength}</td><td>${u.range ? `${u.fire}<span class="small">, ${u.range} hex${u.range === 1 ? '' : 'es'}</span>` : '<span class="small">close only</span>'}</td><td>${u.morale}${u.rally ? '★' : ''}</td><td><b>${u.points}</b></td>
+        <td><button class="small-btn${placing === type ? '' : ' secondary'}" data-action="place" data-type="${esc(type)}" ${affordable ? '' : 'disabled'} title="${placing === type ? 'Placing: click hexes in your zone' : 'Place this unit'}">${placing === type ? 'Placing' : 'Place'}</button></td></tr>
+        <tr class="role-row${placing === type ? ' sel' : ''}"><td></td><td colspan="8" class="small">${esc(roleOf(u))}</td></tr>`;
     }).join('');
     return `<div class="card deploy"><h3>${esc(army.name)} <button class="link" data-action="army-change">change army</button></h3>
       <div class="points"><span class="bar"><span style="width:${Math.min(100, (used / d.pointLimit) * 100)}%"></span></span>
         <b>${used}</b> of ${d.pointLimit} points · ${plural(placements.length, 'unit')}</div>
       <div class="tablewrap"><table class="unittable roster">
-        <thead><tr><th></th><th>Unit</th><th>Mv</th><th>Climb</th><th>Str</th><th title="Fire / range in hexes (– close combat only)">Fire</th><th title="Morale (★ rallies nearby friends)">Mor</th><th>Pts</th><th></th></tr></thead>
+        <thead><tr><th></th><th>Unit</th><th>Move</th><th title="Levels of height it can climb in one step">Climb</th><th title="Its attack, and the hits it can take">Strength</th><th title="Ranged fire and how far it reaches">Fire</th><th title="Steadiness when badly damaged (★ also steadies nearby units)">Morale</th><th>Points</th><th></th></tr></thead>
         <tbody>${rows}</tbody></table></div>
+      <p class="small">Move: hexes a turn · Climb: levels of height a step · Strength: its attack, and the hits it can take · Fire: ranged attack, and how far · Morale: steadiness when badly damaged; ★ also steadies nearby units.</p>
       <p class="small">${placing ? `${tapOrClick} a highlighted hex in your starting zone to place a ${esc(view.datasheets[placing].name)}. ${tapOrClick} a placed unit to remove it.` : `Press Place, then ${tapOrClick.toLowerCase()} hexes in your starting zone (highlighted on the map).`}</p>
       <div class="row"><button data-action="finish-deploy" data-major ${placements.length && !busy ? '' : 'disabled'}>${busy ? 'Finishing…' : 'Finish deployment'}</button>
         <button class="secondary" data-action="auto-deploy" data-major title="${placements.length && !autoPlaced ? `Replace the units you have placed with a random set of ${esc(army.name)} units` : `Draw a random set of ${esc(army.name)} units (mostly cheaper ones) and place them in your zone; press again for another`}">${!placements.length ? 'Deploy army for me' : autoPlaced ? 'Deploy again for me' : 'Deploy for me instead'}</button></div></div>`;
@@ -913,7 +962,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     <div class="legend">${(Object.keys(TERRAIN) as (keyof typeof TERRAIN)[]).map((id) => `<span>${legendIcon(id)}${TERRAIN[id].name}</span>`).join('')}
       <span class="elev-scale">elevation ${ELEVATION_COLORS.slice(0, 5).map((col, i) => `<i style="background:${col}" title="elevation ${i}">${i}</i>`).join('')}</span>
       <span><i class="line-key road-key"></i>road</span><span><i class="line-key river-key"></i>river</span><span><i class="line-key bridge-key"></i>bridge</span>
-      <span>◌ objective${view.objectiveOwners.some(Boolean) ? ' (flag: its owner\'s colour)' : ''}</span><span><i class="cliff-key"></i>cliff (2+ levels)</span>${setup ? '' : '<span>dashed outline = planned move</span>'}</div>
+      <span>◌ objective${view.objectiveOwners.some(Boolean) ? ' (flag: its owner\'s colour)' : ''}; ring: held, in the holder's colour; red dashes: contested</span><span><i class="cliff-key"></i>cliff (2+ levels)</span>${setup ? '' : '<span>dashed outline = planned move</span>'}</div>
   </div>
   <aside class="side" id="side"></aside>
 </div>`;
@@ -1091,6 +1140,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const target = ev.target as Element;
     const action = target.closest<HTMLElement>('[data-action]')?.dataset.action;
     if (action === 'end-turn') return void endTurn();
+    if (target.closest('[data-howto]')) return openHowToWin();
     if (action === 'auto-deploy' && !busy) return autoDeploy();
     if (action === 'army') {
       army = ctx.deploy!.armies.find((a) => a.id === target.closest<HTMLElement>('[data-army]')!.dataset.army) ?? null;

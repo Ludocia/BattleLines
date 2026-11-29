@@ -52,7 +52,9 @@ screen where the hexes stay big enough to tap.
 6. **Win.** The scenario decides how points are scored: **Hold the Field**, **King of the Hill**,
    **Annihilation**, **Capture the Flags** or **Decisive Ground** (see the [rules](https://ludocia.github.io/BattleLines/rules.html#9-scenarios-scoring-and-the-end-of-the-battle)).
    The battle ends after the last round, or when only one army is left, and the player with the most
-   points wins.
+   points wins. In the game, the scenario's name in the bar above the map explains how to win, and so does the
+   box that opens each turn. On the map, an objective is ringed in the colour of the player who holds it, or
+   in red dashes when it's contested (a unit is on it, but an enemy is next to it).
 
 ## What's in the game
 
@@ -71,7 +73,8 @@ screen where the hexes stay big enough to tap.
   (light troops can manage two), so steep drops act as cliffs. Attacking from higher ground is stronger;
   attacking uphill is weaker.
 - **Units with datasheets**: each with its own point cost, move, climb, sight, strength, fire, range and morale. Light troops
-  climb two levels per step; the rest climb one.
+  climb two levels per step; the rest climb one. The game shows each unit's stats in plain words, with a line on
+  what it's good at (for example, cavalry: fast, close combat only, for objectives and flank attacks).
   Every unit faces one of the six hexsides; attacks on a unit's flank or rear are stronger.
 - **Ranged attacks**: muskets, rifles and guns fire at enemies within range, in front of them and in line
   of sight. Fire weakens with distance; units with an enemy next to them fight in close combat instead.

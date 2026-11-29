@@ -501,6 +501,11 @@ export function boardView(state: GameState, viewer: PlayerId | null): PlayerView
     map: state.map,
     objectives: state.objectives,
     objectiveOwners: state.objectiveOwners,
+    objectiveHolders: state.objectives.map((hex) => holderOf(state, hex)),
+    objectiveContested: state.objectives.map((hex) => {
+      const on = alive(state).find((u) => u.hex === hex);
+      return !!on && holderOf(state, hex) === null;
+    }),
     scenario: state.scenario,
     datasheets: state.datasheets,
     units,

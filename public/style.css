@@ -289,3 +289,16 @@ body:has(dialog.bl-dialog[open]) .header-actions { visibility: hidden; }
 /* Phones (#75): the info box spans the map, at the top or bottom; deploying keeps the unit list in reach */
 .infobox.docked { width: auto; right: 6px; }
 @media (max-width: 960px) { .game:not(.no-side) .mapwrap { height: 48vh; } }
+/* How to win (#76): who holds each objective, the scenario button, and unit stats in plain words */
+svg .obj-held { fill-opacity: .18; stroke-width: 3.5; pointer-events: none; }
+svg .obj-contested { fill: none; stroke: #b3261e; stroke-width: 3; stroke-dasharray: 5 4; pointer-events: none; }
+.gamebar button.scenario-name { font: inherit; font-size: 14px; color: var(--ink); text-decoration: underline dotted; cursor: pointer; }
+.infobox .info-role { margin: 0 0 4px; font-style: italic; }
+.infobox .info-plain { margin: 4px 0; }
+table.unittable tr:has(+ .role-row) td { border-bottom: 0; padding-bottom: 0; }
+table.unittable .role-row td { padding-top: 0; font-style: italic; }
+/* The unit list is always in a narrow panel (390px beside the map, or a phone's width): keep it compact. */
+table.unittable { font-size: 13px; } table.unittable th, table.unittable td { padding: 4px 2px; } table.unittable th { font-size: 11px; }
+table.unittable tr > :first-child { display: none; } table.unittable .small-btn { padding: 4px 7px; font-size: 13px; }
+.howto { background: var(--bg); border-radius: 6px; padding: 2px 10px; margin: 4px 0 8px; }
+.side .card.deploy { padding: 12px 8px; }

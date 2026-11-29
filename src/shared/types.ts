@@ -236,6 +236,10 @@ export interface PlayerView {
   map: GameMap;
   objectives: HexKey[];
   objectiveOwners: (PlayerId | null)[];
+  /** Who holds each objective now (a unit on it with no enemy next to it), or null (#76). */
+  objectiveHolders: (PlayerId | null)[];
+  /** Whether each objective is contested: a unit stands on it, but an enemy is next to it, so nobody holds it (#76). */
+  objectiveContested: boolean[];
   scenario: string;
   datasheets: Record<string, Datasheet>;
   units: VisibleUnit[];
