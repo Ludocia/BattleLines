@@ -309,3 +309,5 @@ table.result .winner td { background: #eef5e9; }
 table.result td .swatch { vertical-align: middle; }
 .result-line { font-size: 17px; }
 .preview li.gameover { background: #eef5e9; padding: 4px 6px; border-radius: 4px; }
+/* The deployment list shows every unit (#84): an army has only a few, so no inner scroll box hides one. */
+.deploy .tablewrap { max-height: none; overflow: visible; }
