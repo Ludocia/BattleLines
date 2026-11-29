@@ -384,16 +384,18 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     pulse(hex);
   }
 
-  function setZoom(z: number): void {
+  /** Zoom, keeping a point of the map where it is on the screen: `anchor` (map units), or the centre of the view. */
+  function setZoom(z: number, anchor?: { x: number; y: number }): void {
     const wrap = document.getElementById('mapwrap');
     if (!wrap) { zoom = z; return; }
-    // Keep the point at the centre of the view in place.
-    const cx = (wrap.scrollLeft + wrap.clientWidth / 2) / zoom;
-    const cy = (wrap.scrollTop + wrap.clientHeight / 2) / zoom;
+    const ax = anchor?.x ?? (wrap.scrollLeft + wrap.clientWidth / 2) / zoom;
+    const ay = anchor?.y ?? (wrap.scrollTop + wrap.clientHeight / 2) / zoom;
+    const sx = ax * zoom - wrap.scrollLeft; // where the point is in the view
+    const sy = ay * zoom - wrap.scrollTop;
     zoom = z;
     renderMap();
-    wrap.scrollLeft = cx * zoom - wrap.clientWidth / 2;
-    wrap.scrollTop = cy * zoom - wrap.clientHeight / 2;
+    wrap.scrollLeft = ax * zoom - sx;
+    wrap.scrollTop = ay * zoom - sy;
     rememberView();
   }
 
@@ -406,7 +408,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
 
   function zoomStep(dir: 1 | -1): void {
     const i = ZOOMS.findIndex((z) => z >= zoom - 1e-6);
-    setZoom(ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, (i === -1 ? ZOOMS.length - 1 : i) + dir))]);
+    // With a unit selected, zoom about it (#100), so it stays where it is on the screen.
+    const sel = units().find((u) => u.id === selected);
+    setZoom(ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, (i === -1 ? ZOOMS.length - 1 : i) + dir))], sel ? px(sel.hex) : undefined);
   }
 
   function zoomToFit(): void {
