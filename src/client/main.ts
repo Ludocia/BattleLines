@@ -297,7 +297,8 @@ function setupScreen(): void {
         <label>Point limit (per player) <select name="points">${pointOptions}</select></label>
         <label>Number of players <select name="count"></select></label>
         <div id="names"></div>
-        <p class="hint">The game puts the players in a random order. On turn 0, each player in turn picks a different army
+        <p class="hint">The game puts the players in a random order. The first player deploys along the west edge, the second
+          the east, the third the north and the fourth the south. On turn 0, each player in turn picks a different army
           from the era and places units in their starting zone, up to the point limit. Then the battle begins.</p>
         <p class="error" hidden></p>
         <button type="submit" data-major>Create game</button>
@@ -395,6 +396,9 @@ function setupScreen(): void {
   });
 }
 
+/** Where each player in the turn order deploys (#102), as rules.md section 1 says. */
+const EDGES = ['west', 'east', 'north', 'south'];
+
 /** A new game: show the random turn order and the link for the first player. */
 function createdScreen(game: Game, hash: string): void {
   const { link, state } = game;
@@ -406,7 +410,7 @@ function createdScreen(game: Game, hash: string): void {
       <p>${esc(era.name)} · ${esc(MAP_SIZES[state.size].name)} map · ${state.pointLimit} points per player · ${state.turnLimit} rounds.</p>
       <p><b>${esc(SCENARIOS[state.scenario].name)}</b>: ${esc(SCENARIOS[state.scenario].description)}</p>
       <h3>Turn order</h3>
-      <ol class="order">${link.players.map((n, i) => `<li><span class="swatch" style="background:${SIDE_COLORS[i]}"></span> ${esc(n)} <span class="small">(${SIDE_NAMES[i]})</span></li>`).join('')}</ol>
+      <ol class="order">${link.players.map((n, i) => `<li><span class="swatch" style="background:${SIDE_COLORS[i]}"></span> ${esc(n)} <span class="small">(${SIDE_NAMES[i]}, ${EDGES[i]} edge)</span></li>`).join('')}</ol>
       <p class="hint">The order was drawn at random. Each player deploys in this order, then takes their turns in it.</p>
       <div class="row"><button id="deploy-now" data-major>I'm ${esc(first)}: deploy now</button></div></section>
     ${shareCard(hash, firstSending)}`);
