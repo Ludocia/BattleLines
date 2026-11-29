@@ -140,6 +140,12 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   `losses`, counted from the units at strength 0, which stay in the game state). **Rematch** saves the game's
   settings and players in the browser (`battlelines:rematch`) and opens the setup form at `#new`, which fills
   itself in from them once.
+- After playtest 2 (#87): every attack's tally is also given in a line ("attack 6 (strength 4, flank +1,
+  support +1) vs defence 3 (defence 3)") in reports, the End turn box and order messages (#93); joining an
+  attack says it adds support to the others (#94); moves are confirmed over the map, and a detour says why
+  (#95, #97); every hex has an info box, with a one-line summary first (#96, #97); a tap that gives an order
+  doesn't open a terrain box (#97); a click off the map, or Escape, puts the selected unit down (#98); + and −
+  zoom about the selected unit (#100); while deploying, the army's units are buttons above the map (#101).
 - The header stays at the top of the screen and carries each screen's main buttons (#40). A screen marks
   its main buttons with `data-major`; `main.ts` shows a copy of each in the header, and pressing a copy
   presses the original, so the screens keep their own logic.
