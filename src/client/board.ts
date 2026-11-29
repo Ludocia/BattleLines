@@ -1280,6 +1280,15 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (input.dataset.action === 'replay') { showReplay = input.checked; renderMap(); }
   });
   window.onbeforeunload = (e) => { if (dirty) e.preventDefault(); };
+  // A click off the map (#98) puts the selected unit down: anywhere that isn't the map, a control or a panel.
+  // One handler per board, replacing the last one (the page element outlives each board).
+  app.onclick = (ev) => {
+    if (!selected || ctx.mode !== 'orders') return;
+    if ((ev.target as Element).closest('.mapwrap, button, a, input, select, textarea, label, details, summary, dialog, .side, .infobox')) return;
+    selected = pinned = null;
+    follow = null;
+    render();
+  };
   // Escape (#74) puts the selected unit down, unless a dialog is open (Escape closes that instead).
   document.onkeydown = (ev) => {
     if (ev.key !== 'Escape' || document.querySelector('dialog[open]') || !selected) return;
