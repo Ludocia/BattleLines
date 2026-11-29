@@ -239,6 +239,8 @@ export interface PlayerView {
   scenario: string;
   datasheets: Record<string, Datasheet>;
   units: VisibleUnit[];
+  /** Every unit's numbered name, destroyed units included, so reports can name them (#81). */
+  names: Record<UnitId, string>;
   scores: Record<PlayerId, number>;
   turn: number;
   turnLimit: number;

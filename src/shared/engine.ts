@@ -504,6 +504,7 @@ export function boardView(state: GameState, viewer: PlayerId | null): PlayerView
     scenario: state.scenario,
     datasheets: state.datasheets,
     units,
+    names: Object.fromEntries(state.units.map((u) => [u.id, u.name])),
     scores: state.scores,
     turn: state.turn,
     turnLimit: state.turnLimit,

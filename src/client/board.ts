@@ -449,6 +449,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (own) return own.name;
     const other = others().find((u) => u.id === id);
     if (other) return `${sideOf(owner)} ${other.name}`;
+    const name = id ? view.names[id] : undefined; // a destroyed unit keeps its numbered name (#81)
+    if (name) return owner === ctx.me ? name : `${sideOf(owner)} ${name}`;
     return `${owner === ctx.me ? 'your' : sideOf(owner)} ${type ? dsName(type) : 'unit'}`;
   }
 

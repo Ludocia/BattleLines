@@ -192,6 +192,7 @@ test('everyone sees the whole board; only the viewer\'s own units get orders dat
   assert.ok(own.own && own.move === 4);
   assert.equal(own.own && own.name, 'A', 'unit name is not replaced by the datasheet name');
   assert.ok(boardView(s, null).units.every((u) => !u.own));
+  assert.equal(v.names.dead, 'DEAD', 'destroyed units keep their name, so reports can say which one (#81)');
 });
 
 test('line of sight is blocked by dense forest, not light forest (kept for future rules)', () => {
