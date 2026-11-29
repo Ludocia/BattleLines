@@ -1284,7 +1284,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   // One handler per board, replacing the last one (the page element outlives each board).
   app.onclick = (ev) => {
     if (!selected || ctx.mode !== 'orders') return;
-    if ((ev.target as Element).closest('.mapwrap, button, a, input, select, textarea, label, details, summary, dialog, .side, .infobox')) return;
+    // The path as the click started: a click on the map redraws it, so the target may no longer be inside it.
+    const on = ev.composedPath().some((el) => el instanceof Element && el.matches('.mapwrap, button, a, input, select, textarea, label, details, summary, dialog, .side, .infobox'));
+    if (on) return;
     selected = pinned = null;
     follow = null;
     render();
