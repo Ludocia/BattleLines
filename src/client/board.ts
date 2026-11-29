@@ -261,7 +261,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       }
       // (#39) Click a highlighted hex to move there by the cheapest route; its starting hex to stay put;
       // its planned position does nothing (press and drag there to turn it).
-      if (hex === unit.hex && pathOf(unit.id).length) { setPath(unit.id, []); return render(); }
+      if (hex === unit.hex && pathOf(unit.id).length) { setPath(unit.id, []); say(`${unit.name} will stay where it is.`); return render(); } // #99
       if (hex === plannedEnd(unit).hex) return render();
       const { routes, stops } = reachable(unit);
       if (stops.has(hex)) {
