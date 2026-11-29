@@ -932,7 +932,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   /** Everything ending the turn now would do, for the end-turn dialog (#44). */
   function previewHtml(): string {
     const moving = myUnits().filter((u) => hasOrders(u.id)).length;
-    return `<p class="small">${plural(moving, 'unit')} with orders, ${myUnits().length - moving} holding.</p>` + renderPreview();
+    return `<p class="small">${plural(moving, 'unit')} with orders, ${myUnits().length - moving} without.</p>` + renderPreview();
   }
 
   /** Everything ending the turn now would do, worked out by the rules engine. */
