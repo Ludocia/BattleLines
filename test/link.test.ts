@@ -183,6 +183,8 @@ test('scenarios travel in the link: scenario, rounds and objectives are kept (#3
   assert.deepEqual([plain.state.scenario, plain.state.turnLimit], ['hold', 10], 'defaults: Hold the Field, the map size\'s rounds');
   assert.throws(() => createGame({ gameName: 'x', era: 'ww2', size: 'small', points: 150, players: ['A', 'B'], scenario: 'nope' }), /scenario/);
   assert.throws(() => createGame({ gameName: 'x', era: 'ww2', size: 'small', points: 150, players: ['A', 'B'], rounds: 7 }), /rounds/);
+  assert.throws(() => createGame({ gameName: 'x', era: 'ww2', size: 'small', points: 150, players: ['A', 'B'], rounds: 6 }), /rounds/, 'at least 8 on a Small map (#109)');
+  assert.equal(createGame({ gameName: 'x', era: 'ww2', size: 'medium', points: 150, players: ['A', 'B'], rounds: 6 }).state.turnLimit, 6);
 });
 
 test('random era-appropriate battle and player names (#54, #55)', () => {

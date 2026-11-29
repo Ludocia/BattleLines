@@ -117,10 +117,12 @@ export interface MapSize {
   /** How many hexes deep each starting zone is. */
   zoneDepth: number;
   objectives: number;
+  /** The fewest rounds a game on this map may have (#109): armies take a while to meet on it. */
+  minRounds?: number;
 }
 
 export const MAP_SIZES: Record<string, MapSize> = {
-  small: { id: 'small', name: 'Small', cols: 16, rows: 12, turnLimit: 10, zoneDepth: 2, objectives: 3 },
+  small: { id: 'small', name: 'Small', cols: 16, rows: 12, turnLimit: 10, zoneDepth: 2, objectives: 3, minRounds: 8 },
   medium: { id: 'medium', name: 'Medium', cols: 24, rows: 18, turnLimit: 12, zoneDepth: 3, objectives: 5 },
   large: { id: 'large', name: 'Large', cols: 40, rows: 30, turnLimit: 12, zoneDepth: 3, objectives: 5 },
 };
@@ -181,6 +183,8 @@ export const SCENARIOS: Record<string, Scenario> = {
 };
 export const DEFAULT_SCENARIO = 'hold';
 export const ROUND_OPTIONS = [6, 8, 10, 12, 15];
+/** The numbers of rounds a game on a map size may have (#109). */
+export const roundOptions = (sizeId: string) => ROUND_OPTIONS.filter((n) => n >= (MAP_SIZES[sizeId]?.minRounds ?? 0));
 export const OBJECTIVE_OPTIONS = [1, 3, 5];
 
 /**

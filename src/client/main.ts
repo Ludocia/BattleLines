@@ -7,7 +7,7 @@
 //               link for the next player.
 import { mountBoard, SIDE_COLORS, SIDE_NAMES, type BoardContext, type BoardPlayer } from './board.js';
 import { esc, store, openDialog } from './util.js';
-import { ERAS, MAP_SIZES, POINT_LIMITS, MIN_PLAYERS, maxPlayers, zoneOf, SCENARIOS, ROUND_OPTIONS, OBJECTIVE_OPTIONS } from '../shared/setup.js';
+import { ERAS, MAP_SIZES, POINT_LIMITS, MIN_PLAYERS, maxPlayers, zoneOf, SCENARIOS, roundOptions, OBJECTIVE_OPTIONS } from '../shared/setup.js';
 import { boardView, previewTurn, attackOptions } from '../shared/engine.js';
 import {
   createGame, endTurn, deploy, readGame, encodeGame, verifyReplay, turnsSince, packState, playerId, playerIndex,
@@ -293,7 +293,7 @@ function setupScreen(): void {
         <label>Scenario <select name="scenario">${scenarioOptions}</select></label>
         <p class="hint" id="scenario-about"></p>
         <label id="objectives-row">Number of objectives <select name="objectives">${OBJECTIVE_OPTIONS.map((n) => `<option value="${n}">${n}</option>`).join('')}</select></label>
-        <label>Rounds <select name="rounds">${ROUND_OPTIONS.map((n) => `<option value="${n}">${n} rounds</option>`).join('')}</select></label>
+        <label>Rounds <select name="rounds"></select></label>
         <label>Point limit (per player) <select name="points">${pointOptions}</select></label>
         <label>Number of players <select name="count"></select></label>
         <div id="names"></div>
@@ -358,6 +358,8 @@ function setupScreen(): void {
   };
   const fillSizeDefaults = () => {
     const size = MAP_SIZES[sizeSel.value];
+    // The rounds a map size allows (#109): at least 8 on a Small map.
+    roundsSel.innerHTML = roundOptions(size.id).map((n) => `<option value="${n}">${n} rounds</option>`).join('');
     roundsSel.value = String(size.turnLimit);
     objSel.value = String(size.objectives);
   };

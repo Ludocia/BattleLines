@@ -1,7 +1,7 @@
 // Game lifecycle without a server: set up → turn 0 (each player deploys) → rounds of turns → game
 // over. Every turn produces a new link (see link.ts) that the player sends to the next player.
 // Nothing is hidden: every player sees the whole battlefield.
-import { createSetupState, resolveDeployment, ERAS, MAP_SIZES, POINT_LIMITS, MIN_PLAYERS, maxPlayers, SCENARIOS, ROUND_OPTIONS, OBJECTIVE_OPTIONS, type Deployment } from './setup.js';
+import { createSetupState, resolveDeployment, ERAS, MAP_SIZES, POINT_LIMITS, MIN_PLAYERS, maxPlayers, SCENARIOS, roundOptions, OBJECTIVE_OPTIONS, type Deployment } from './setup.js';
 import { resolvePlayerTurn } from './engine.js';
 import { randomBattleName } from './names.js';
 import { decodeFragment, encodeFragment, LinkError, LINK_VERSION, sha256, toB64u } from './link.js';
@@ -160,7 +160,7 @@ export function createGame(g: NewGame): Game {
   const scenario = SCENARIOS[g.scenario ?? 'hold'];
   if (!scenario) throw new LinkError('Choose a scenario.');
   const rounds = g.rounds ?? MAP_SIZES[g.size].turnLimit;
-  if (!ROUND_OPTIONS.includes(rounds) && rounds !== MAP_SIZES[g.size].turnLimit) throw new LinkError('Choose the number of rounds.');
+  if (!roundOptions(g.size).includes(rounds) && rounds !== MAP_SIZES[g.size].turnLimit) throw new LinkError('Choose the number of rounds.');
   if (g.objectives !== undefined && !OBJECTIVE_OPTIONS.includes(g.objectives)) throw new LinkError('Choose the number of objectives.');
   const names = g.players.map((n, i) => n.trim() || `Player ${i + 1}`);
   const most = maxPlayers(ERAS[g.era]);

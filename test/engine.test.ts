@@ -814,8 +814,8 @@ test('scenarios: objectives by scenario, and setup choices for rounds and object
   const p = [{ id: 'p0', side: 0 }, { id: 'p1', side: 1 }];
   const mk = (scenario: string, opts = {}) => createSetupState('ww2', 'small', 150, p, 7, { scenario, ...opts });
   assert.equal(mk('hold').objectives.length, MAP_SIZES.small.objectives);
-  assert.equal(mk('hold', { objectives: 5, rounds: 6 }).objectives.length, 5);
-  assert.equal(mk('hold', { rounds: 6 }).turnLimit, 6);
+  assert.equal(mk('hold', { objectives: 5, rounds: 8 }).objectives.length, 5);
+  assert.equal(mk('hold', { rounds: 8 }).turnLimit, 8);
   assert.deepEqual(mk('hill').objectives, ['8,6']);
   assert.deepEqual(mk('annihilation').objectives, []);
   const f = mk('flags');

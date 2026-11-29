@@ -29,7 +29,7 @@ The numbers in these rules are placeholders while the game is being playtested, 
 | Medium | 24 × 18 | 12 | 5 | 3 hexes |
 | Large | 40 × 30 | 12 | 5 | 3 hexes |
 
-Point limits: 100, 150, 200, 300. Rounds: 6, 8, 10, 12, 15. Objectives, where the scenario lets you choose: 1, 3, 5.
+Point limits: 100, 150, 200, 300. Rounds: 6, 8, 10, 12, 15 (at least 8 on a Small map). Objectives, where the scenario lets you choose: 1, 3, 5.
 <!-- /generated -->
 
 ## 2. Deployment (turn 0)
