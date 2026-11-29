@@ -8,10 +8,10 @@ import type { GameEvent, AttackEvent, MoraleEvent, Datasheet, GameState, HexKey,
 
 /** Simple unit types for rule tests (the eras' own units are tested separately). */
 const TEST_UNITS: Record<string, Datasheet> = {
-  infantry: { name: 'Infantry', code: 'I', points: 20, move: 4, sight: 5, strength: 4, defence: 3, climb: 1, morale: 3, rally: 0, fire: 0, range: 0 },
-  scout: { name: 'Scout', code: 'S', points: 15, move: 6, sight: 7, strength: 2, defence: 3, climb: 2, morale: 2, rally: 0, fire: 0, range: 0 },
-  heavy: { name: 'Heavy', code: 'H', points: 40, move: 3, sight: 4, strength: 6, defence: 3, climb: 1, morale: 4, rally: 1, fire: 0, range: 0 },
-  rifle: { name: 'Rifles', code: 'R', points: 20, move: 4, sight: 6, strength: 3, defence: 3, climb: 1, morale: 3, rally: 0, fire: 4, range: 4 },
+  infantry: { name: 'Infantry', code: 'I', points: 20, move: 4, strength: 4, defence: 3, climb: 1, morale: 3, rally: 0, fire: 0, range: 0 },
+  scout: { name: 'Scout', code: 'S', points: 15, move: 6, strength: 2, defence: 3, climb: 2, morale: 2, rally: 0, fire: 0, range: 0 },
+  heavy: { name: 'Heavy', code: 'H', points: 40, move: 3, strength: 6, defence: 3, climb: 1, morale: 4, rally: 1, fire: 0, range: 0 },
+  rifle: { name: 'Rifles', code: 'R', points: 20, move: 4, strength: 3, defence: 3, climb: 1, morale: 3, rally: 0, fire: 4, range: 4 },
 };
 const START = [
   ['1,4', '1,7', '2,5', '0,6'], ['14,4', '14,7', '13,6', '15,5'], ['6,1', '9,1', '7,2', '8,0'], ['6,10', '9,10', '8,9', '7,11'],

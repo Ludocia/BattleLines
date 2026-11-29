@@ -3,14 +3,14 @@
 import type { GameMap, HexKey, Terrain, TerrainType } from './types.js';
 
 export const TERRAIN: Record<TerrainType, Terrain> = {
-  open:         { name: 'Open',          cost: 1, blocksSight: false, sightBonus: 0, defense: 0,  color: '#d4dfa6' },
-  light_forest: { name: 'Light forest',  cost: 2, blocksSight: false, sightBonus: 0, defense: 1,  color: '#a3c27e' },
-  dense_forest: { name: 'Dense forest',  cost: 3, blocksSight: true,  sightBonus: 0, defense: 2,  color: '#5f8a4c' },
-  hills:        { name: 'Hills',         cost: 2, blocksSight: true,  sightBonus: 2, defense: 1,  color: '#c2a878' },
-  ruins:        { name: 'Ruins',         cost: 2, blocksSight: true,  sightBonus: 0, defense: 2,  color: '#a9a39a' },
-  village:      { name: 'Village',       cost: 1, blocksSight: true,  sightBonus: 0, defense: 2,  color: '#c9a98a' },
-  marsh:        { name: 'Marsh',         cost: 3, blocksSight: false, sightBonus: 0, defense: 0,  color: '#8fb5a6' },
-  water:        { name: 'Lake',          cost: 0, impassable: true, blocksSight: false, sightBonus: 0, defense: 0, color: '#6fa3cc' },
+  open:         { name: 'Open',          cost: 1, blocksSight: false, defense: 0,  color: '#d4dfa6' },
+  light_forest: { name: 'Light forest',  cost: 2, blocksSight: false, defense: 1,  color: '#a3c27e' },
+  dense_forest: { name: 'Dense forest',  cost: 3, blocksSight: true,  defense: 2,  color: '#5f8a4c' },
+  hills:        { name: 'Hills',         cost: 2, blocksSight: true,  defense: 1,  color: '#c2a878' },
+  ruins:        { name: 'Ruins',         cost: 2, blocksSight: true,  defense: 2,  color: '#a9a39a' },
+  village:      { name: 'Village',       cost: 1, blocksSight: true,  defense: 2,  color: '#c9a98a' },
+  marsh:        { name: 'Marsh',         cost: 3, blocksSight: false, defense: 0,  color: '#8fb5a6' },
+  water:        { name: 'Lake',          cost: 0, impassable: true, blocksSight: false, defense: 0, color: '#6fa3cc' },
 };
 
 // ---------------------------------------------------------------- roads, rivers and bridges

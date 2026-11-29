@@ -229,7 +229,6 @@ Each era has its own terrain and four armies, each with its own units. A unit's 
 - **Defence**: how hard it is to hurt, before cover: in close combat, and one less against fire (sections 6 and 7).
 - **Fire** and **range**: its ranged attack (section 7); "–" means it can't fire.
 - **Morale** and **rally**: its steadiness, and how much it steadies friends nearby (section 8).
-- **Sight**: how far it sees, for rules that need it.
 
 <!-- generated:units -->
 ### Napoleonic Wars
@@ -238,39 +237,39 @@ Line infantry, skirmishers and cavalry among villages, forests, marshes and roll
 
 **French Empire.** Fast cavalry and the formidable Old Guard.
 
-| Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally | Sight |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Line Infantry | 20 | 3 | 1 | 4 | 3 | 3 | 2 | 3 | – | 5 |
-| Voltigeurs | 15 | 5 | 2 | 2 | 2 | 3 | 3 | 2 | – | 7 |
-| Hussars | 25 | 7 | 1 | 3 | 2 | – | – | 3 | – | 6 |
-| Old Guard | 40 | 3 | 1 | 6 | 4 | 4 | 2 | 5 | 1 | 5 |
+| Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Line Infantry | 20 | 3 | 1 | 4 | 3 | 3 | 2 | 3 | – |
+| Voltigeurs | 15 | 5 | 2 | 2 | 2 | 3 | 3 | 2 | – |
+| Hussars | 25 | 7 | 1 | 3 | 2 | – | – | 3 | – |
+| Old Guard | 40 | 3 | 1 | 6 | 4 | 4 | 2 | 5 | 1 |
 
 **British Army.** Steady redcoats and sharpshooting riflemen.
 
-| Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally | Sight |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Redcoats | 20 | 3 | 1 | 4 | 3 | 4 | 2 | 3 | – | 5 |
-| 95th Rifles | 15 | 5 | 2 | 2 | 2 | 4 | 4 | 2 | – | 7 |
-| Light Dragoons | 25 | 7 | 1 | 3 | 2 | – | – | 3 | – | 6 |
-| Foot Guards | 40 | 3 | 1 | 6 | 4 | 4 | 2 | 5 | 1 | 5 |
+| Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Redcoats | 20 | 3 | 1 | 4 | 3 | 4 | 2 | 3 | – |
+| 95th Rifles | 15 | 5 | 2 | 2 | 2 | 4 | 4 | 2 | – |
+| Light Dragoons | 25 | 7 | 1 | 3 | 2 | – | – | 3 | – |
+| Foot Guards | 40 | 3 | 1 | 6 | 4 | 4 | 2 | 5 | 1 |
 
 **Austrian Empire.** Solid infantry, Grenzer skirmishers and heavy cuirassiers.
 
-| Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally | Sight |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Line Infantry | 20 | 3 | 1 | 4 | 3 | 3 | 2 | 3 | – | 5 |
-| Grenzers | 15 | 5 | 2 | 2 | 2 | 3 | 3 | 2 | – | 7 |
-| Cuirassiers | 30 | 6 | 1 | 4 | 3 | – | – | 4 | – | 6 |
-| Grenadiers | 35 | 3 | 1 | 5 | 4 | 3 | 2 | 4 | 1 | 5 |
+| Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Line Infantry | 20 | 3 | 1 | 4 | 3 | 3 | 2 | 3 | – |
+| Grenzers | 15 | 5 | 2 | 2 | 2 | 3 | 3 | 2 | – |
+| Cuirassiers | 30 | 6 | 1 | 4 | 3 | – | – | 4 | – |
+| Grenadiers | 35 | 3 | 1 | 5 | 4 | 3 | 2 | 4 | 1 |
 
 **Prussian Army.** Landwehr in numbers, Jäger and hussars.
 
-| Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally | Sight |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Landwehr | 15 | 3 | 1 | 3 | 2 | 2 | 2 | 2 | – | 5 |
-| Jäger | 15 | 5 | 2 | 2 | 2 | 4 | 3 | 2 | – | 7 |
-| Black Hussars | 25 | 7 | 1 | 3 | 2 | – | – | 3 | – | 6 |
-| Guard Infantry | 40 | 3 | 1 | 6 | 4 | 4 | 2 | 5 | 1 | 5 |
+| Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Landwehr | 15 | 3 | 1 | 3 | 2 | 2 | 2 | 2 | – |
+| Jäger | 15 | 5 | 2 | 2 | 2 | 4 | 3 | 2 | – |
+| Black Hussars | 25 | 7 | 1 | 3 | 2 | – | – | 3 | – |
+| Guard Infantry | 40 | 3 | 1 | 6 | 4 | 4 | 2 | 5 | 1 |
 
 ### Second World War
 
@@ -278,37 +277,37 @@ Infantry, recon and armour fighting over forests, hills, marshes and ruined town
 
 **US Infantry Division.** Rifle squads backed by Shermans and paratroopers.
 
-| Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally | Sight |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Rifle Squad | 20 | 4 | 1 | 4 | 3 | 3 | 3 | 3 | – | 5 |
-| Recon Patrol | 15 | 6 | 2 | 2 | 2 | 2 | 3 | 2 | – | 7 |
-| Sherman | 45 | 6 | 1 | 6 | 5 | 5 | 5 | 4 | – | 4 |
-| Paratroopers | 30 | 4 | 2 | 4 | 3 | 3 | 3 | 4 | 1 | 6 |
+| Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Rifle Squad | 20 | 4 | 1 | 4 | 3 | 3 | 3 | 3 | – |
+| Recon Patrol | 15 | 6 | 2 | 2 | 2 | 2 | 3 | 2 | – |
+| Sherman | 45 | 6 | 1 | 6 | 5 | 5 | 5 | 4 | – |
+| Paratroopers | 30 | 4 | 2 | 4 | 3 | 3 | 3 | 4 | 1 |
 
 **German Panzergrenadiers.** Grenadiers with heavy armour and mountain troops.
 
-| Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally | Sight |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Grenadiers | 20 | 4 | 1 | 4 | 3 | 3 | 3 | 3 | – | 5 |
-| Scouts | 15 | 6 | 2 | 2 | 2 | 2 | 3 | 2 | – | 7 |
-| Panzer IV | 50 | 5 | 1 | 7 | 5 | 6 | 5 | 4 | – | 4 |
-| Gebirgsjäger | 30 | 4 | 2 | 4 | 3 | 3 | 3 | 4 | 1 | 6 |
+| Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Grenadiers | 20 | 4 | 1 | 4 | 3 | 3 | 3 | 3 | – |
+| Scouts | 15 | 6 | 2 | 2 | 2 | 2 | 3 | 2 | – |
+| Panzer IV | 50 | 5 | 1 | 7 | 5 | 6 | 5 | 4 | – |
+| Gebirgsjäger | 30 | 4 | 2 | 4 | 3 | 3 | 3 | 4 | 1 |
 
 **British Infantry Division.** Rifle sections, Bren carriers, Churchills and commandos.
 
-| Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally | Sight |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Rifle Section | 20 | 4 | 1 | 4 | 3 | 3 | 3 | 3 | – | 5 |
-| Bren Carrier | 20 | 6 | 1 | 3 | 3 | 3 | 3 | 2 | – | 6 |
-| Churchill | 45 | 4 | 1 | 7 | 6 | 5 | 4 | 4 | – | 4 |
-| Commandos | 30 | 4 | 2 | 4 | 3 | 3 | 3 | 4 | 1 | 6 |
+| Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Rifle Section | 20 | 4 | 1 | 4 | 3 | 3 | 3 | 3 | – |
+| Bren Carrier | 20 | 6 | 1 | 3 | 3 | 3 | 3 | 2 | – |
+| Churchill | 45 | 4 | 1 | 7 | 6 | 5 | 4 | 4 | – |
+| Commandos | 30 | 4 | 2 | 4 | 3 | 3 | 3 | 4 | 1 |
 
 **Soviet Rifle Division.** Masses of riflemen with T-34s.
 
-| Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally | Sight |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Rifle Squad | 15 | 4 | 1 | 3 | 3 | 2 | 3 | 2 | – | 5 |
-| Razvedchiki | 15 | 6 | 2 | 2 | 2 | 2 | 3 | 2 | – | 7 |
-| T-34 | 45 | 6 | 1 | 6 | 5 | 5 | 5 | 4 | – | 4 |
-| Guards Rifles | 25 | 4 | 1 | 4 | 4 | 3 | 3 | 4 | 1 | 5 |
+| Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Rifle Squad | 15 | 4 | 1 | 3 | 3 | 2 | 3 | 2 | – |
+| Razvedchiki | 15 | 6 | 2 | 2 | 2 | 2 | 3 | 2 | – |
+| T-34 | 45 | 6 | 1 | 6 | 5 | 5 | 5 | 4 | – |
+| Guards Rifles | 25 | 4 | 1 | 4 | 4 | 3 | 3 | 4 | 1 |
 <!-- /generated -->

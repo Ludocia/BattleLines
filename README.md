@@ -77,7 +77,7 @@ screen where the hexes stay big enough to tap.
 - **Elevation**: every hex has a height. Most units can climb or descend only one level per step
   (light troops can manage two), so steep drops act as cliffs. Attacking from higher ground is stronger;
   attacking uphill is weaker.
-- **Units with datasheets**: each with its own point cost, move, climb, sight, strength, defence, fire, range and morale. Light troops
+- **Units with datasheets**: each with its own point cost, move, climb, strength, defence, fire, range and morale. Light troops
   climb two levels per step; the rest climb one. The game shows each unit's stats in plain words, with a line on
   what it's good at (for example, cavalry: fast, close combat only, for objectives and flank attacks).
   Every unit faces one of the six hexsides; attacks on a unit's flank or rear are stronger.

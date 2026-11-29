@@ -15,7 +15,6 @@ export interface Terrain {
   cost: number;
   impassable?: boolean;
   blocksSight: boolean;
-  sightBonus: number;
   defense: number;
   color: string;
 }
@@ -27,7 +26,6 @@ export interface Datasheet {
   /** One or two letters drawn on the unit counter. */
   code: string;
   move: number;
-  sight: number;
   strength: number;
   /** Base defence in close combat, before cover; against fire it is one less (#73). */
   defence: number;
