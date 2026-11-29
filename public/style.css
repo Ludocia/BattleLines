@@ -320,3 +320,8 @@ table.result td .swatch { vertical-align: middle; }
 .placebar .chip.on { background: var(--accent); color: var(--accent-ink); }
 .placebar .chip.on .small { color: var(--accent-ink); }
 .placebar .left { margin-left: 4px; }
+/* Threats (#104): where enemy units could strike next turn */
+svg .threat { fill: #b3261e; stroke: none; pointer-events: none; }
+svg .threat.t1 { fill-opacity: .14; } svg .threat.t2 { fill-opacity: .24; } svg .threat.t3 { fill-opacity: .34; }
+.legend i.threat-key { background: rgba(179,38,30,.25); }
+.maptools .threat-toggle[aria-pressed="true"] { background: #b3261e; color: #fff; }

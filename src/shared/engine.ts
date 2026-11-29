@@ -4,7 +4,7 @@
 //   resolvePlayerTurn(state, orders) -> { state, events }
 // The movement/combat/scoring numbers below are PLACEHOLDERS until the rules are written.
 import { neighbors, distance, line, inBounds, isFacing, facingToward, arcOf } from './hex.js';
-import { terrainAt, elevationAt, stepCost, stepProblem, hasRiver, hasBridge, RIVER_ATTACK, BRIDGE_ATTACK } from './terrain.js';
+import { terrainAt, elevationAt, stepCost, stepProblem, hasRiver, hasBridge, fordsRiver, RIVER_ATTACK, BRIDGE_ATTACK } from './terrain.js';
 import { HILL_TARGET, FLAG_POINTS } from './setup.js';
 import type {
   AttackEvent, Datasheet, Facing, GameEvent, GameState, MoraleEvent, ScoreEvent, TallyLine, HexKey, PlayerId, PlayerOrders, PlayerView, Unit, UnitId, VisibleUnit,
@@ -599,4 +599,98 @@ export function attackOptions(state: GameState, unitId: UnitId, hex: HexKey, fac
   const unit = state.units.find((u) => u.id === unitId);
   if (!unit) return [];
   return targetsFrom(state, unit, hex, facing ?? unit.facing).map((target) => ({ target, ...combatTally(state, unit, hex, target, supporters[target.id] ?? 0) }));
+}
+
+// ---------------------------------------------------------------- threats (#104)
+
+/**
+ * Every hex a unit could end its next move in, by the movement rules (#104): its move points and climb,
+ * rivers forded only as the first step, lakes, enemies blocking the way, stopping on entering an enemy's
+ * front hexes, and never ending on a friend (friends may be passed through). Includes staying put.
+ */
+export function moveReach(state: GameState, unit: Unit): HexKey[] {
+  return [...moveRoutes(state, unit).keys()];
+}
+
+/** moveReach, with the route the unit would take to each hex (the cheapest; for tests and the page). */
+export function moveRoutes(state: GameState, unit: Unit): Map<HexKey, HexKey[]> {
+  const { cols, rows } = state.map;
+  const ds = stats(state, unit);
+  const units = alive(state);
+  const blocked = new Set(units.filter((u) => u.owner !== unit.owner).map((u) => u.hex));
+  const friends = new Set(units.filter((u) => u.owner === unit.owner && u.id !== unit.id).map((u) => u.hex));
+  const engaged = new Set(units.filter((u) => u.owner !== unit.owner)
+    .flatMap((e) => neighbors(e.hex, cols, rows).filter((h) => arcOf(e.hex, e.facing, h) === 'front')));
+  const best = new Map<HexKey, number>([[unit.hex, 0]]);
+  const prev = new Map<HexKey, HexKey>();
+  const queue = [unit.hex];
+  while (queue.length) {
+    queue.sort((a, b) => best.get(a)! - best.get(b)!);
+    const h = queue.shift()!;
+    if (engaged.has(h) && h !== unit.hex) continue; // a unit that enters an enemy's front hexes stops there
+    for (const n of neighbors(h, cols, rows)) {
+      if (terrainAt(state.map, n).impassable || blocked.has(n)) continue;
+      if (Math.abs(elevationAt(state.map, n) - elevationAt(state.map, h)) > ds.climb) continue;
+      const first = h === unit.hex;
+      if (!first && fordsRiver(state.map, h, n)) continue;
+      const c = best.get(h)! + stepCost(state.map, h, n);
+      if (!first && c > ds.move) continue;
+      if (!best.has(n) || c < best.get(n)!) { best.set(n, c); prev.set(n, h); queue.push(n); }
+    }
+  }
+  const routes = new Map<HexKey, HexKey[]>();
+  for (const h of best.keys()) {
+    if (h !== unit.hex && friends.has(h)) continue;
+    const path: HexKey[] = [];
+    for (let x = h; x !== unit.hex; x = prev.get(x)!) path.unshift(x);
+    routes.set(h, path);
+  }
+  return routes;
+}
+
+/** One enemy unit that could strike a hex on its next turn (#104), how, and from which hexes. */
+export interface Threat { unit: UnitId; owner: PlayerId; name: string; close: boolean; fire: boolean; from: HexKey[] }
+
+/**
+ * Where the enemies of `viewer` could strike on their next turn (#104), exactly by the rules: for each hex,
+ * every enemy unit that could attack a unit standing there, from any hex it could reach. Close combat from a
+ * hex next to it; fire from a hex in range and in sight (it may turn to face any way), unless an enemy next
+ * to it faces it. `state` is the position to plan from, usually after the viewer's own orders.
+ */
+export function threatsTo(state: GameState, viewer: PlayerId): Record<HexKey, Threat[]> {
+  const { cols, rows } = state.map;
+  const out: Record<HexKey, Threat[]> = {};
+  for (const e of alive(state).filter((u) => u.owner !== viewer).sort((a, b) => a.id.localeCompare(b.id))) {
+    const ds = stats(state, e);
+    const seen = new Map<HexKey, Threat>();
+    const add = (hex: HexKey, from: HexKey, how: 'close' | 'fire') => {
+      if (!seen.has(hex)) seen.set(hex, { unit: e.id, owner: e.owner, name: e.name, close: false, fire: false, from: [] });
+      const t = seen.get(hex)!;
+      t[how] = true;
+      if (!t.from.includes(from)) t.from.push(from);
+    };
+    for (const r of moveReach(state, e)) {
+      for (const n of neighbors(r, cols, rows)) add(n, r, 'close');
+      if (ds.range > 1 && !pinnedBy(state, { ...e, hex: r }, r).length) {
+        const [rc, rr] = r.split(',').map(Number);
+        for (let row = Math.max(0, rr - ds.range); row <= Math.min(rows - 1, rr + ds.range); row++) {
+          for (let col = Math.max(0, rc - ds.range - 1); col <= Math.min(cols - 1, rc + ds.range + 1); col++) {
+            const h = `${col},${row}`;
+            const d = distance(r, h);
+            if (d > 1 && d <= ds.range && canSee(state, r, h, ds.range)) add(h, r, 'fire');
+          }
+        }
+      }
+    }
+    for (const [hex, t] of seen) (out[hex] ??= []).push(t);
+  }
+  return out;
+}
+
+/** The most hits a threat could do to `target` standing at its hex (#104): the best of the hexes it could strike from, alone. */
+export function threatHits(state: GameState, t: Threat, target: Unit): number {
+  const e = state.units.find((u) => u.id === t.unit);
+  if (!e) return 0;
+  return Math.max(0, ...t.from.filter((r) => (distance(r, target.hex) === 1 ? t.close : t.fire))
+    .map((r) => combatTally(state, { ...e, hex: r }, r, target).hits));
 }

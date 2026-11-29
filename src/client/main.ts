@@ -8,14 +8,14 @@
 import { mountBoard, SIDE_COLORS, SIDE_NAMES, type BoardContext, type BoardPlayer } from './board.js';
 import { esc, store, openDialog } from './util.js';
 import { ERAS, MAP_SIZES, POINT_LIMITS, MIN_PLAYERS, maxPlayers, zoneOf, SCENARIOS, roundOptions, OBJECTIVE_OPTIONS } from '../shared/setup.js';
-import { boardView, previewTurn, attackOptions } from '../shared/engine.js';
+import { boardView, previewTurn, attackOptions, resolvePlayerTurn, threatsTo, threatHits } from '../shared/engine.js';
 import {
   createGame, endTurn, deploy, readGame, encodeGame, verifyReplay, turnsSince, packState, playerId, playerIndex,
   type Game, type GameLink, type PackedState, type TurnRecord,
 } from '../shared/game.js';
 import { LinkError } from '../shared/link.js';
 import { randomBattleName, randomPlayerName } from '../shared/names.js';
-import type { GameEvent, GameState } from '../shared/types.js';
+import type { GameEvent, GameState, PlayerId } from '../shared/types.js';
 
 const app = document.getElementById('app')!;
 /** The landing page, as index.html has it, kept to show again whenever there is no game link. */
@@ -436,6 +436,7 @@ function gameScreen(game: Game, hash: string): void {
     view: boardView(state, null),
     mode: 'review',
     reports: reportSections(link, turnsSince(link, state.current)),
+    threats: state.phase === 'battle' ? threatsFor(state, playerId(state.current)) : undefined,
     focus: state.phase === 'deploy' ? zoneOf(state, playerId(state.current)) : undefined, // open on the starting zone (#75)
     intro: state.phase === 'deploy'
       ? { title: `Turn 0 · ${who} deploys`, play: `Deploy ${who}'s army`,
@@ -454,6 +455,24 @@ function checkNotice(game: Game, me: number): BoardContext['notice'] {
   return check === 'mismatch'
     ? { kind: 'warn', html: '⚠ This position does not match a replay of the other players\' turns from the position you sent. The link may have been altered.' }
     : undefined;
+}
+
+/**
+ * Threats (#104) for a board: where the enemies of `viewer` could strike on their next turn, from the position
+ * the viewer's orders would leave (or the board as it stands), and the hits on a unit of theirs in a hex.
+ */
+function threatsFor(state: GameState, viewer: PlayerId): NonNullable<BoardContext['threats']> {
+  return (orders) => {
+    let after = state;
+    if (orders && !state.finished && state.phase === 'battle') { try { after = resolvePlayerTurn(state, orders).state; } catch { /* keep the board */ } }
+    return {
+      byHex: threatsTo(after, viewer),
+      hits: (t, unitId, hex, facing) => {
+        const u = after.units.find((x) => x.id === unitId);
+        return u ? threatHits(after, t, { ...u, hex, facing }) : 0;
+      },
+    };
+  };
 }
 
 /** Turn 0: the current player picks an army and places units. */
@@ -505,6 +524,7 @@ function playScreen(game: Game): void {
     reports: reportSections(link, turnsSince(link, me)),
     notice,
     preview: (orders) => previewTurn(state, orders),
+    threats: threatsFor(state, playerId(me)),
     attackOptions: (unitId, hex, facing, supporters) => attackOptions(state, unitId, hex, facing, supporters),
     onEndTurn: async (orders, summaryHtml) => {
       const ended = endTurn(game, orders);
@@ -538,6 +558,7 @@ function sentScreen(game: Game, hash: string, me: number, events: GameEvent[]): 
     mode: 'review',
     reports: [{ title: events.some((e) => e.type === 'deploy') ? 'Your deployment' : 'Your turn', events }],
     keepView: true,
+    threats: finished ? undefined : threatsFor(state, playerId(me)),
     showResult: finished, // the turn that ended the battle: who won (#78)
     onRematch: () => rematch(game),
     notice: { kind: 'ok', html: `Turn complete. ${esc(t.text)}` },

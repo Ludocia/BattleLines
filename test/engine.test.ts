@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { neighbors, distance, line, label, facingToward, arcOf, FACING_NAMES, inBounds } from '../src/shared/hex.js';
 import { TERRAIN, edgeKey, stepCost, hasBridge, RIVER_CROSSING_COST, ROAD_STEP_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK } from '../src/shared/terrain.js';
 import { SCENARIOS, HILL_TARGET, FLAG_POINTS, flagHex, middleHex, clearObjective, OBJECTIVE_TERRAIN, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ERAS, MAP_SIZES, eraDatasheets, generateMap, buildMap } from '../src/shared/setup.js';
-import { resolvePlayerTurn, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, SUPPORT_MAX, HEIGHT_CAP, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody } from '../src/shared/engine.js';
+import { resolvePlayerTurn, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, SUPPORT_MAX, HEIGHT_CAP, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody, moveReach, moveRoutes, threatsTo, threatHits } from '../src/shared/engine.js';
 import type { GameEvent, AttackEvent, MoraleEvent, Datasheet, GameState, HexKey, PlayerOrders, Unit } from '../src/shared/types.js';
 
 /** Simple unit types for rule tests (the eras' own units are tested separately). */
@@ -374,6 +374,50 @@ test('combat (#105): the height modifier counts at most HEIGHT_CAP levels either
   assert.deepEqual([at(2)?.value], [HEIGHT_CAP]);
   assert.deepEqual([at(4)?.label, at(4)?.value], [`higher ground (4 above, counts ${HEIGHT_CAP})`, HEIGHT_CAP]);
   assert.deepEqual([at(-3)?.label, at(-3)?.value], [`attacking uphill (3 below, counts ${HEIGHT_CAP})`, -HEIGHT_CAP]);
+});
+
+test('threats (#104): where enemies could strike next turn, exactly by the movement and fire rules', () => {
+  const s = openState();
+  s.map.terrain = s.map.terrain.map(() => 'open'); s.map.elevation = s.map.elevation.map(() => 0); s.map.rivers = []; s.map.roads = [];
+  // An enemy infantry (move 4, close combat only) and an enemy rifle (move 4, range 4), far from p0's unit.
+  s.units = [unit('a', 'p0', 'infantry', '2,2'), unit('i', 'p1', 'infantry', '12,8'), unit('r', 'p1', 'rifle', '14,2')];
+  const reach = moveReach(s, s.units[1]);
+  assert.ok(reach.includes('12,8') && reach.includes('8,8') && !reach.includes('7,8'), 'stays put, or moves up to 4 hexes in the open');
+  const t = threatsTo(s, 'p0');
+  assert.deepEqual(t['7,8']?.map((x) => [x.unit, x.close, x.fire]), [['i', true, false]], 'next to a hex the infantry can reach: close combat');
+  assert.equal(t['6,8'], undefined, 'beyond its reach');
+  assert.ok(t['6,2']?.some((x) => x.unit === 'r' && x.fire), 'the rifle can move up and fire 4 hexes');
+  assert.equal(t['2,2'], undefined, 'p0\'s unit is out of reach of both');
+  // Hits on a unit standing in a threatened hex: the best of the hexes the enemy could strike from.
+  const target = unit('a', 'p0', 'infantry', '7,8');
+  assert.equal(threatHits(s, t['7,8'][0], target), combatTally(s, { ...s.units[1], hex: '8,8' }, '8,8', target).hits);
+  // A lake in the way: the infantry can't go through it.
+  s.map.terrain[8 * 16 + 11] = 'water';
+  assert.ok(!moveReach(s, s.units[1]).includes('11,8'));
+});
+
+test('threats (#104): every hex moveReach finds, the rules engine really moves the unit to', () => {
+  // Real generated maps, a unit of each player; for every reachable hex, order the move and resolve the turn.
+  const players = [0, 1].map((i) => ({ id: `p${i}`, side: i }));
+  let checked = 0;
+  for (const era of ['napoleonic', 'ww2']) {
+    for (let seed = 1; seed <= 6; seed++) {
+      const s = createSetupState(era, 'small', 150, players, seed * 17, {});
+      s.phase = 'battle'; s.turn = 1; s.current = 0;
+      const types = Object.keys(s.datasheets);
+      const free = (h: string) => !TERRAIN[s.map.terrain[Number(h.split(',')[1]) * 16 + Number(h.split(',')[0])]].impassable;
+      const mover = { id: 'm', owner: 'p0', type: types[seed % types.length], name: 'M', hex: ['5,5', '6,6', '7,4'].find(free)!, facing: 0 as const, strength: s.datasheets[types[seed % types.length]].strength };
+      const foe = { id: 'f', owner: 'p1', type: types[0], name: 'F', hex: ['10,6', '11,7', '9,8'].find(free)!, facing: 3 as const, strength: s.datasheets[types[0]].strength };
+      s.units = [mover, foe];
+      for (const [hex, path] of moveRoutes(s, mover)) {
+        if (!path.length) continue;
+        const after = resolvePlayerTurn(s, { m: { path } }).state.units.find((u) => u.id === 'm')!;
+        assert.equal(after.hex, hex, `${era} seed ${seed}: route to ${hex}`);
+        checked++;
+      }
+    }
+  }
+  assert.ok(checked > 100, `checked ${checked} moves`);
 });
 
 test('ranged attacks: fire at an enemy in range, in the front arc and in sight', () => {

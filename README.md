@@ -38,6 +38,9 @@ screen where the hexes stay big enough to tap.
    move away: then the selected unit moves into the hex it's leaving. **Undo** takes back the last change, **Clear all**
    clears every order, and Escape puts the selected unit down.
    As you plan, the page shows exactly what your orders will do: every attack, with its tally sheet.
+   **⚠ Threats** shades every hex an enemy could attack or fire into on its next turn, darker where more
+   enemies reach, worked out from where your orders will leave things. Hover over a shaded hex, or one of your
+   units, to see which enemies and the most hits they could do.
 4. **End your turn.** Your units move, then attack or fire at the enemies you picked; badly damaged enemies check
    their morale. At the end of each round (after the last player's turn), every player scores for the objectives
    they hold. **End turn** opens a box, **Review and send your

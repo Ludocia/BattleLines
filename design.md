@@ -127,6 +127,12 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   column can still follow its leader (#23); otherwise it selects that unit. There are
   no unit tables or orders boxes, to keep the screen clear (#34). Selecting a unit doesn't open its info
   box; it shows when the mouse is over the unit's starting hex (#41).
+- The threat overlay (#104) is exact, not an estimate: `threatsTo` in the engine takes the state after the
+  player's orders (`resolvePlayerTurn`), finds every hex each enemy can reach next turn with `moveReach` (the
+  same moves `resolvePlayerTurn` allows, which a property test checks), and marks the hexes it could then attack
+  in close combat or, unless pinned, fire into in range and line of sight. `threatHits` gives the most hits a
+  threat could do to a unit standing in a hex, from the best of the hexes it can strike from, using the same
+  tally as combat. The **⚠ Threats** button turns the shading on; the board caches it by the orders.
 - The site root is a landing page (#68): what the game is, how a game goes, and the games this browser
   remembers. It is plain HTML in `public/index.html`, so it shows before the script loads and link previews
   and search engines can read it; `main.ts` keeps a copy to show again whenever there is no game link. The

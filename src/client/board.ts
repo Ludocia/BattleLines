@@ -7,7 +7,7 @@ import { TERRAIN, stepCost, fordsRiver, edgeKey, ROAD_STEP_COST, RIVER_CROSSING_
 import type {
   AttackEvent, MoraleEvent, Facing, GameEvent, HexKey, PlayerId, PlayerOrders, PlayerView, Terrain, UnitId, VisibleUnit,
 } from '../shared/types.js';
-import type { AttackOption, TurnPreview } from '../shared/engine.js';
+import type { AttackOption, TurnPreview, Threat } from '../shared/engine.js';
 import type { Army, Deployment, Placement } from '../shared/setup.js';
 import { SCENARIOS } from '../shared/setup.js';
 import { FIRE_DEFENCE_OFFSET } from '../shared/engine.js';
@@ -42,6 +42,11 @@ export interface BoardContext {
   deploy?: { armies: Army[]; taken: Record<string, string>; zone: HexKey[]; pointLimit: number; onFinish: (d: Deployment, summaryHtml: string) => Promise<void> };
   /** Report sections, shown in the reports dialog and drawn on the map. */
   reports: { title: string; events: GameEvent[] }[];
+  /**
+   * Threats (#104): where the enemies could strike on their next turn, from the position the given orders
+   * would leave (or the board as it stands), and the most hits one could do to a unit standing in a hex.
+   */
+  threats?: (orders: PlayerOrders | null) => { byHex: Record<HexKey, Threat[]>; hits: (t: Threat, unitId: UnitId, hex: HexKey, facing: Facing) => number };
   /** A notice above the board (HTML). */
   notice?: { kind: 'ok' | 'warn'; html: string };
   /** Opening a link (#44): a dialog with whose turn it is and the reports, with a button to start. */
@@ -68,6 +73,9 @@ export interface BoardContext {
   /** Open the result box when the board opens (#78): a finished game's link, or the turn that ended it. */
   showResult?: boolean;
 }
+
+/** Whether the threat display is on (#104): it stays on from screen to screen until turned off. */
+let threatsOn = false;
 
 /** The zoom and the map point at the centre of the view, for `keepView` (#75). */
 let lastView: { game: string; zoom: number; x: number; y: number } | null = null;
@@ -135,6 +143,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     .filter(([id]) => hasOrders(id))
     .map(([id, o]) => [id, { path: o.path, ...(o.facing !== undefined ? { facing: o.facing } : {}), ...(o.target ? { target: o.target } : {}) }]));
   let pv: TurnPreview | null = null; // what ending the turn now would do
+  /** Threats (#104), worked out once per set of orders while the display is on. */
+  let th: ReturnType<NonNullable<BoardContext['threats']>> | null = null;
+  let thKey = '';
   const pvAttacks = (): AttackEvent[] => (pv?.events ?? []).filter((e): e is AttackEvent => e.type === 'attack');
   // Undo (#74): every change to the orders saves the orders before it.
   const history: Record<UnitId, Plan>[] = [];
@@ -554,6 +565,14 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         + `<polyline class="path" points="${polyline([e.attackerHex, e.targetHex])}" stroke="${e.hits ? '#b3261e' : '#666'}"${e.ranged ? ' stroke-dasharray="7 4"' : ''} marker-end="url(#arrow)"/>`
         + `<circle cx="${mx}" cy="${my}" r="8" fill="${e.hits ? '#b3261e' : '#666'}"/><text x="${mx}" y="${my}">${e.hits}</text></g>`);
     }
+    if (th) {
+      // Threats (#104): shaded by how many enemy units could strike there next turn.
+      for (const [hex, list] of Object.entries(th.byHex)) {
+        if (!inBounds(hex, cols, rows)) continue;
+        const p = px(hex);
+        out.push(`<polygon class="threat t${Math.min(list.length, 3)}" points="${hexPoints(p.x, p.y)}"/>`);
+      }
+    }
     if (ctx.mode === 'deploy') {
       for (const hex of zone) { const p = px(hex); out.push(`<polygon class="zone${placing ? ' active' : ''}" points="${hexPoints(p.x, p.y)}"/>`); }
     }
@@ -687,6 +706,22 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     dlg.querySelector('[data-rematch]')?.addEventListener('click', () => { dlg.close(); ctx.onRematch?.(); });
   }
 
+  /**
+   * The threats to a hex (#104), for the info boxes: which enemy units could strike there next turn and how,
+   * and, for one of your units, the most hits each could do to it there.
+   */
+  function threatLine(hex: HexKey, mine?: OwnUnit): string {
+    const list = th?.byHex[hex];
+    if (!th || !list?.length) return '';
+    const facing = mine ? (plannedEnd(mine).hex === hex ? plannedEnd(mine).facing : mine.facing) : 0;
+    const parts = list.map((t) => {
+      const how = t.close && t.fire ? 'close combat or fire' : t.close ? 'close combat' : 'fire';
+      const hits = mine ? th!.hits(t, mine.id, hex, facing as Facing) : null;
+      return `${esc(sideOf(t.owner))} ${esc(t.name)} (${how}${hits === null ? '' : hits ? `, up to ${plural(hits, 'hit')}` : `, but can't hurt ${esc(mine!.name)} there`})`;
+    });
+    return `<b>Threats next turn:</b> ${parts.join('; ')}${mine && list.length > 1 ? '. Each alone; together they would gain support.' : '.'}`;
+  }
+
   /** Who holds an objective hex (#76), for the info boxes; empty if the hex isn't an objective. */
   function objectiveLine(hex: HexKey): string {
     const i = view.objectives.indexOf(hex);
@@ -795,6 +830,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (fords) lines.push(`<b>River</b> on ${fords === 1 ? 'one side' : `${fords} sides`}: a unit must stop at the bank and ford only as the first step of its next move (+${RIVER_CROSSING_COST} movement). Close combat across a river ${signed(RIVER_ATTACK)}; fire isn't affected.`);
     const obj = objectiveLine(hex);
     if (obj) lines.unshift(obj);
+    const danger = threatLine(hex, ownUnit(selected));
+    if (danger) lines.unshift(danger);
     if (drop >= 2) lines.push(`<b>Cliff</b> on ${around.filter((n) => Math.abs(elevationAt(n) - elevationAt(hex)) >= 2).length === 1 ? 'one side' : 'several sides'}: a step of ${drop} levels up or down, ${drop >= 3 ? 'too steep for any unit' : 'too steep for units that climb only 1 (light troops climb 2)'}.`);
     // Every hex has a box (#96), if only to give its elevation.
     const e = elevationAt(hex);
@@ -833,6 +870,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <div class="info-plain">Moves <b>${ds.move}</b> · climbs <b>${ds.climb}</b> ${ds.climb === 1 ? 'level' : 'levels'} a step · defence <b>${ds.defence}</b> (${ds.defence + FIRE_DEFENCE_OFFSET} against fire) · fire <b>${fireText(ds)}</b> · morale <b>${ds.morale}</b>${ds.rally ? ` (rallies nearby units +${ds.rally})` : ''}</div>
       <div class="small">${t.name}${t.defense ? ` (cover ${t.defense})` : ''} · elevation ${elevationAt(unit.hex)} · facing ${FACING_NAMES[unit.facing]} ${FACING_ARROWS[unit.facing]}</div>
       ${objectiveLine(unit.hex) ? `<div class="small">${objectiveLine(unit.hex)}</div>` : ''}
+      ${unit.own && th ? `<div class="small">${threatLine(plannedEnd(unit).hex, unit) || '<b>Threats:</b> no enemy can strike where it will stand.'}</div>` : ''}
       ${turn.length ? `<div class="info-turn">${turn.map((x) => `<div>${x}</div>`).join('')}</div>` : ''}`;
   }
 
@@ -1055,6 +1093,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <span id="zoomlevel" class="small"></span>
       <button class="secondary small-btn" data-zoom="in" aria-label="Zoom in">+</button>
       <button class="secondary small-btn" data-zoom="fit">Fit map</button>
+      ${ctx.threats && !view.finished ? `<button class="secondary small-btn threat-toggle" data-threats aria-pressed="${threatsOn}" title="Shade the hexes enemy units could strike on their next turn">⚠ Threats</button>` : ''}
       ${ctx.mode === 'orders' ? /* #74 */ '<span class="undo"><button class="secondary small-btn" data-undo title="Undo the last change to your orders">↶ Undo</button><button class="secondary small-btn" data-clear title="Clear all your orders this turn">Clear all</button></span>' : ''}
       ${!setup && !viewOnly ? /* no use during deployment (#62), once the battle is over (#82) or the turn is sent (#83) */ `<span class="cycle"><button class="secondary small-btn" data-cycle="-1" aria-label="Previous unit" title="Previous unit">◀</button><span class="small">your units</span><button class="secondary small-btn" data-cycle="1" aria-label="Next unit" title="Next unit">▶</button></span>` : ''}
       ${setup /* deployment has its own hint (#63) */ ? `<span class="small hint-inline hint-hover">Hover over a unit or terrain for details${ctx.mode === 'deploy' ? ' · press Place, then click a hex in your starting zone · click a placed unit to take it off' : ''}</span>
@@ -1073,7 +1112,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     <div class="legend">${(Object.keys(TERRAIN) as (keyof typeof TERRAIN)[]).map((id) => `<span>${legendIcon(id)}${TERRAIN[id].name}</span>`).join('')}
       <span class="elev-scale">elevation ${ELEVATION_COLORS.slice(0, 5).map((col, i) => `<i style="background:${col}" title="elevation ${i}">${i}</i>`).join('')}</span>
       <span><i class="line-key road-key"></i>road</span><span><i class="line-key river-key"></i>river</span><span><i class="line-key bridge-key"></i>bridge</span>
-      <span>◌ objective${view.objectiveOwners.some(Boolean) ? ' (flag: its owner\'s colour)' : ''}; ring: held, in the holder's colour; red dashes: contested</span><span><i class="cliff-key"></i>cliff (2+ levels)</span>${setup ? '' : '<span>dashed outline = planned move</span>'}</div>
+      <span>◌ objective${view.objectiveOwners.some(Boolean) ? ' (flag: its owner\'s colour)' : ''}; ring: held, in the holder's colour; red dashes: contested</span><span><i class="cliff-key"></i>cliff (2+ levels)</span>${setup ? '' : '<span>dashed outline = planned move</span>'}${ctx.threats ? '<span><i class="threat-key"></i>threat (with ⚠ Threats on)</span>' : ''}</div>
   </div>
   <aside class="side" id="side"></aside>
 </div>`;
@@ -1236,6 +1275,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const z = (ev.target as Element).closest<HTMLElement>('[data-zoom]')?.dataset.zoom;
     if ((ev.target as Element).closest('[data-reports]')) return openReports();
     if ((ev.target as Element).closest('[data-undo]')) return undo();
+    const tt = (ev.target as Element).closest<HTMLButtonElement>('[data-threats]');
+    if (tt) { threatsOn = !threatsOn; tt.setAttribute('aria-pressed', String(threatsOn)); say(threatsOn ? 'Shaded: where enemy units could strike on their next turn, darker where more of them can. Rest on (or press and hold) a hex for which units and how hard.' : ''); return render(); }
     if ((ev.target as Element).closest('[data-clear]')) return clearOrders();
     const cycle = (ev.target as Element).closest<HTMLElement>('[data-cycle]')?.dataset.cycle;
     if (cycle) {
@@ -1318,6 +1359,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const scrolls = new Map([...side.querySelectorAll<HTMLElement>('[data-scroll]')].map((el) => [el.dataset.scroll!, el.scrollTop]));
 
     pv = ctx.mode === 'orders' && ctx.preview ? ctx.preview(toOrders()) : null;
+    if (threatsOn && ctx.threats && !view.finished) {
+      const key = ctx.mode === 'orders' ? JSON.stringify(toOrders()) : '-';
+      if (!th || key !== thKey) { th = ctx.threats(ctx.mode === 'orders' ? toOrders() : null); thKey = key; }
+    } else th = null;
     document.getElementById('banner')!.innerHTML = renderBanner();
     renderMap();
     side.innerHTML = renderSide();
