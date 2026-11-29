@@ -115,7 +115,7 @@ function shareCard(hash: string, s: Sending): string {
       ${'share' in navigator ? '<button class="secondary" data-share="native">Share…</button>' : ''}
     </div>
     <p class="small share-note">Copy card, then paste it into an email (Gmail and others) or a document: the picture opens
-      the game when clicked, with your message under it. Share… sends your message and the link to an app;
+      the game when clicked, with your message under it.${'share' in navigator ? ' Share… sends your message and the link to an app;' : ''}
       Copy link copies the link alone, as a clickable link.</p>
     <textarea class="linkbox" readonly rows="2" aria-label="The link">${esc(url)}</textarea>
     <p class="small">The link <b>is</b> the game (${url.length} characters). Send all of it.</p>
