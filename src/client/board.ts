@@ -765,7 +765,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
 
   /**
    * The info box for a hex's terrain features (#65): what its terrain, roads, rivers, bridges and cliffs
-   * do in battle. Empty for open ground with none of them (no box there).
+   * do in battle, and its elevation; plain open ground gets a box too, for its elevation (#96).
    */
   function terrainHtml(hex: HexKey): string {
     const type = view.map.terrain[(() => { const { col, row } = parse(hex); return row * view.map.cols + col; })()];
@@ -792,7 +792,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const obj = objectiveLine(hex);
     if (obj) lines.unshift(obj);
     if (drop >= 2) lines.push(`<b>Cliff</b> on ${around.filter((n) => Math.abs(elevationAt(n) - elevationAt(hex)) >= 2).length === 1 ? 'one side' : 'several sides'}: a step of ${drop} levels up or down, ${drop >= 3 ? 'too steep for any unit' : 'too steep for units that climb only 1 (light troops climb 2)'}.`);
-    if (!lines.length) return '';
+    // Every hex has a box (#96), if only to give its elevation.
     const e = elevationAt(hex);
     // Named for its terrain (#89); a road, bridge, river or cliff on its edges is listed underneath.
     const edges = [road && 'road', bridges && 'bridge', fords && 'river', drop >= 2 && 'cliff'].filter(Boolean);
@@ -1163,7 +1163,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (ev.pointerType !== 'touch') return;
     const hex = (ev.target as Element).closest<SVGElement>('[data-hex]')?.dataset.hex;
     const unit = hex ? units().find((u) => u.hex === hex) : undefined;
-    if (!unit && !(hex && terrainHtml(hex))) return; // a unit, or terrain with something to say (#65)
+    if (!unit && !(hex && terrainHtml(hex))) return; // a unit, or a hex (every hex has a box since #96)
     press = { x: ev.clientX, y: ev.clientY, timer: window.setTimeout(() => {
       press = null;
       if (rotating?.moved) return;
