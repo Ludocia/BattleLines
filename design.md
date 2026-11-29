@@ -103,6 +103,9 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   - The map stores both as pairs of adjacent hexes (`roads`, `rivers`); a pair in both lists is a bridge.
 
 - Every unit faces one of the six hexsides.
+- Objectives stand on clear ground (#107): the map is redrawn from related seeds, in a fixed order, until no
+  objective has a cliff on its edges and each has two sides a unit can come in by without fording; then an
+  objective's hex is made open ground unless it is open, a hill or a village. A link rebuilds the same map.
 - Every hex has an elevation (0 and up), generated with the map from its seed, so it isn't carried in links.
   Hills sit one level above the ground around them. A hex's colour shows its height on a graded scale, from
   green low ground through yellow and tan to brown high ground (lakes stay blue), and an icon in the hex

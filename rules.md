@@ -209,6 +209,8 @@ lake and out again, but never through it. Every hex also has an
    them. A single middle objective (one or five objectives, or King of the Hill) can't be exactly even, as
    the middle of the map falls between hexes: it is one step nearer the player who moves later. Flags
    mirror each other the same way.
+   Every objective stands on clear ground: open ground, a hill or a village, with no cliff on any of its
+   edges, and at least two sides a unit can come in by without fording a river.
 6. **Annihilation**: a unit counts when it is destroyed or breaks. Units lost on your turn score for
    you; one of your units destroyed by a free attack as it disengages scores for that enemy.
 7. A player whose units are all gone is out of the game, and loses their turns.

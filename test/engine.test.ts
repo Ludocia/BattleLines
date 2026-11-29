@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { neighbors, distance, line, label, facingToward, arcOf, FACING_NAMES, inBounds } from '../src/shared/hex.js';
 import { TERRAIN, edgeKey, stepCost, hasBridge, RIVER_CROSSING_COST, ROAD_STEP_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK } from '../src/shared/terrain.js';
-import { SCENARIOS, HILL_TARGET, FLAG_POINTS, flagHex, middleHex, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ERAS, MAP_SIZES, eraDatasheets, generateMap, buildMap } from '../src/shared/setup.js';
+import { SCENARIOS, HILL_TARGET, FLAG_POINTS, flagHex, middleHex, clearObjective, OBJECTIVE_TERRAIN, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ERAS, MAP_SIZES, eraDatasheets, generateMap, buildMap } from '../src/shared/setup.js';
 import { resolvePlayerTurn, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, SUPPORT_MAX, HEIGHT_CAP, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody } from '../src/shared/engine.js';
 import type { GameEvent, AttackEvent, MoraleEvent, Datasheet, GameState, HexKey, PlayerOrders, Unit } from '../src/shared/types.js';
 
@@ -860,6 +860,24 @@ test('objectives are placed evenly between opposing starting zones (#77)', () =>
     const mid = middleHex(size);
     assert.equal(zd(size, 0, mid) - zd(size, 1, mid), 1, `${size.id}: one step nearer east`);
     assert.ok(Math.abs(zd(size, 2, mid) - zd(size, 3, mid)) <= 1);
+  }
+});
+
+test('objectives stand on clear ground (#107): no cliff, two ways in, open ground, a hill or a village', () => {
+  const players = [0, 1].map((i) => ({ id: `p${i}`, side: i }));
+  for (const era of ['napoleonic', 'ww2']) {
+    for (const size of ['small', 'medium']) {
+      for (let seed = 1; seed <= 12; seed++) {
+        const st = createSetupState(era, size, 150, players, seed * 31, { scenario: 'hold', objectives: 5 });
+        for (const h of st.objectives) {
+          assert.ok(clearObjective(st.map, h), `${era} ${size} seed ${seed}: ${h} is clear`);
+          const [c, r] = h.split(',').map(Number);
+          assert.ok(OBJECTIVE_TERRAIN.includes(st.map.terrain[r * st.map.cols + c]), `${h} terrain`);
+        }
+        // The same seed always gives the same map, so links rebuild it exactly.
+        assert.deepEqual(createSetupState(era, size, 150, players, seed * 31, { scenario: 'hold', objectives: 5 }).map, st.map);
+      }
+    }
   }
 });
 

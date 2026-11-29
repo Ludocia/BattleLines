@@ -238,6 +238,50 @@ const centre = (size: MapSize) => key(Math.floor(size.cols / 2), Math.floor(size
 
 // ---------------------------------------------------------------- map generation
 
+/** Terrain an objective may stand on (#107): no marsh, forest or ruins to hide in or bog down. */
+export const OBJECTIVE_TERRAIN: TerrainType[] = ['open', 'hills', 'village'];
+/** An objective needs at least this many sides a unit can come in by (#107). */
+export const OBJECTIVE_APPROACHES = 2;
+const MAP_TRIES = 40;
+
+/**
+ * Whether an objective hex is fair to fight over (#107): no cliff on any of its edges, and at least
+ * OBJECTIVE_APPROACHES sides a unit can come in by, from a passable hex no more than a level away, without
+ * fording a river.
+ */
+export function clearObjective(map: GameMap, hex: HexKey): boolean {
+  const { cols, rows } = map;
+  const idx = (h: HexKey) => { const [c, r] = h.split(',').map(Number); return r * cols + c; };
+  const rivers = new Set(map.rivers);
+  const around = neighbors(hex, cols, rows);
+  if (around.some((n) => Math.abs(map.elevation[idx(n)] - map.elevation[idx(hex)]) >= 2)) return false;
+  const ways = around.filter((n) => !TERRAIN[map.terrain[idx(n)]].impassable && !rivers.has(edgeKey(hex, n)));
+  return ways.length >= OBJECTIVE_APPROACHES;
+}
+
+/**
+ * The battlefield for a game (#107): the map drawn from the game's seed, redrawn from related seeds (in a
+ * fixed order, so a link always rebuilds the same map) until every objective is clear; then each objective's
+ * hex is made open ground unless it is already open, a hill or a village.
+ */
+function battlefield(era: Era, size: MapSize, seed: number, objectives: HexKey[], zones: HexKey[]): GameMap {
+  let map = generateMap(era, size, seed, [...objectives, ...zones]);
+  for (let k = 1; k < MAP_TRIES && !objectives.every((h) => clearObjective(map, h)); k++) {
+    map = generateMap(era, size, (seed + k * 7919) >>> 0, [...objectives, ...zones]);
+  }
+  const at = (h: HexKey) => { const [c, r] = h.split(',').map(Number); return r * size.cols + c; };
+  for (const h of objectives) {
+    if (OBJECTIVE_TERRAIN.includes(map.terrain[at(h)])) continue;
+    map.terrain[at(h)] = 'open';
+    // Dense forest is only the heart of a forest: a neighbour no longer surrounded by forest thins out.
+    const forest = (t: TerrainType) => t === 'light_forest' || t === 'dense_forest';
+    for (const n of neighbors(h, size.cols, size.rows)) {
+      if (map.terrain[at(n)] === 'dense_forest' && !neighbors(n, size.cols, size.rows).every((m) => forest(map.terrain[at(m)]))) map.terrain[at(n)] = 'light_forest';
+    }
+  }
+  return map;
+}
+
 export function generateMap(era: Era, size: MapSize, seed: number, protectedHexes: HexKey[]): GameMap {
   return buildMap(era, size, seed, protectedHexes).map;
 }
@@ -569,7 +613,7 @@ export function createSetupState(eraId: string, sizeId: string, pointLimit: numb
     turn: 0,
     current: 0,
     turnLimit: opts.rounds ?? size.turnLimit,
-    map: generateMap(era, size, seed, [...objectives, ...zones]),
+    map: battlefield(era, size, seed, objectives, zones),
     datasheets: eraDatasheets(era),
     players: players.map((p) => ({ id: p.id, side: p.side })),
     units: [],
