@@ -54,12 +54,25 @@ export interface BoardContext {
   attackOptions?: (unitId: UnitId, hex: HexKey, facing: Facing) => AttackOption[];
   /** Called after each render so the page can wire up its own buttons (intro play button, actions). */
   afterRender?: (root: HTMLElement) => void;
+  /**
+   * Keep the zoom and the part of the map in view from the screen before (#75): pressing Play, or ending a
+   * turn, shouldn't move the map under the player's finger.
+   */
+  keepView?: boolean;
+  /** Hexes to open the map on (#75), when not the viewer's own units: the starting zone of the player about to deploy. */
+  focus?: HexKey[];
 }
+
+/** The zoom and the map point at the centre of the view, for `keepView` (#75). */
+let lastView: { game: string; zoom: number; x: number; y: number } | null = null;
 
 const SIZE = 24;                 // hex radius in map units (before zoom)
 const MARGIN = 14;
 const ZOOMS = [0.4, 0.5, 0.65, 0.8, 1, 1.25, 1.5, 2];
 const FOCUS_ZOOM = 1.25;         // minimum zoom when jumping to a unit
+// Opening a game (#75): fit the map to the screen unless its hexes would get too small to tap or click.
+const MIN_OPEN_ZOOM = { touch: 0.8, mouse: 0.65 };
+const MAX_OPEN_ZOOM = 1.5;
 
 export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   document.querySelectorAll('dialog.bl-dialog').forEach((d) => d.remove()); // a new screen closes any dialog (#44)
@@ -349,6 +362,14 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     renderMap();
     wrap.scrollLeft = cx * zoom - wrap.clientWidth / 2;
     wrap.scrollTop = cy * zoom - wrap.clientHeight / 2;
+    rememberView();
+  }
+
+  /** Note the zoom and the centre of the view, so the next screen of this game can keep them (#75). */
+  function rememberView(): void {
+    const wrap = document.getElementById('mapwrap');
+    if (!wrap) return;
+    lastView = { game: ctx.gameName, zoom, x: (wrap.scrollLeft + wrap.clientWidth / 2) / zoom, y: (wrap.scrollTop + wrap.clientHeight / 2) / zoom };
   }
 
   function zoomStep(dir: 1 | -1): void {
@@ -688,7 +709,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const on = outcomeOn(unit.id);
       if (on) turn.push(on);
       if (unit.own && unit.id === selected && canOrder()) turn.push(...orderNotes(unit));
-    } else if (ctx.mode === 'deploy' && unit.own) turn.push(`${ds.points} points${unit.id.startsWith('new') ? ' · click it to take it off the map' : ''}`);
+    } else if (ctx.mode === 'deploy' && unit.own) turn.push(`${ds.points} points${unit.id.startsWith('new') ? ` · ${tapOrClick.toLowerCase()} it to take it off the map` : ''}`);
     return `<div class="info-head"><span class="counter mini" style="background:${color};border-color:${color};color:#fff">${esc(ds.code)}</span>
         <div><b>${esc(title)}</b><div class="small">${esc(ds.name)}${unit.own ? '' : ` · ${esc(player(unit.owner)?.name ?? '')}`}</div></div></div>
       <div class="info-str">Strength <b>${unit.strength}/${ds.strength}</b> ${strengthBar(unit.strength, ds.strength, color)}</div>
@@ -774,7 +795,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <div class="tablewrap"><table class="unittable roster">
         <thead><tr><th></th><th>Unit</th><th>Mv</th><th>Climb</th><th>Str</th><th title="Fire / range in hexes (– close combat only)">Fire</th><th title="Morale (★ rallies nearby friends)">Mor</th><th>Pts</th><th></th></tr></thead>
         <tbody>${rows}</tbody></table></div>
-      <p class="small">${placing ? `Click a highlighted hex in your starting zone to place a ${esc(view.datasheets[placing].name)}. Click a placed unit to remove it.` : 'Press Place, then click hexes in your starting zone (highlighted on the map).'}</p>
+      <p class="small">${placing ? `${tapOrClick} a highlighted hex in your starting zone to place a ${esc(view.datasheets[placing].name)}. ${tapOrClick} a placed unit to remove it.` : `Press Place, then ${tapOrClick.toLowerCase()} hexes in your starting zone (highlighted on the map).`}</p>
       <div class="row"><button data-action="finish-deploy" data-major ${placements.length && !busy ? '' : 'disabled'}>${busy ? 'Finishing…' : 'Finish deployment'}</button>
         <button class="secondary" data-action="auto-deploy" data-major title="${placements.length && !autoPlaced ? `Replace the units you have placed with a random set of ${esc(army.name)} units` : `Draw a random set of ${esc(army.name)} units (mostly cheaper ones) and place them in your zone; press again for another`}">${!placements.length ? 'Deploy army for me' : autoPlaced ? 'Deploy again for me' : 'Deploy for me instead'}</button></div></div>`;
   }
@@ -918,15 +939,27 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     infobox.innerHTML = html;
     infobox.hidden = false;
     const f = frame.getBoundingClientRect();
+    // Narrow screens (#75): the box spans the map, at the top or bottom, whichever is away from the hex it describes.
+    if (f.width < 600) {
+      const poly = wrap.querySelector(`polygon.hex[data-hex="${unit?.hex ?? terrainHex}"]`)?.getBoundingClientRect();
+      const lower = poly ? (poly.top + poly.bottom) / 2 - f.top > f.height / 2 : true;
+      infobox.classList.add('docked');
+      infobox.style.left = '6px';
+      infobox.style.top = lower ? '6px' : `${Math.max(6, f.height - infobox.offsetHeight - 6)}px`;
+      return;
+    }
+    infobox.classList.remove('docked');
     let x: number; let y: number;
     const following = (hovered || (!unit && hoveredHex)) && pointer;
-    if (following) { x = pointer!.x - f.left + 18; y = pointer!.y - f.top + 18; }
+    // Clear the hex under the pointer (#75), so the box doesn't cover what it describes.
+    const off = Math.max(18, SIZE * zoom + 6);
+    if (following) { x = pointer!.x - f.left + off; y = pointer!.y - f.top + off; }
     else {
       const poly = wrap.querySelector(`polygon.hex[data-hex="${unit?.hex ?? terrainHex}"]`)?.getBoundingClientRect();
       x = poly ? poly.right - f.left + 6 : 10; y = poly ? poly.top - f.top : 10;
     }
     const w = infobox.offsetWidth; const h = infobox.offsetHeight;
-    if (x + w > f.width - 6) x = Math.max(6, (following ? pointer!.x - f.left - 18 : x - 60) - w);
+    if (x + w > f.width - 6) x = Math.max(6, (following ? pointer!.x - f.left - off : x - 60) - w);
     if (y + h > f.height - 6) y = Math.max(6, f.height - h - 6);
     infobox.style.left = `${x}px`;
     infobox.style.top = `${y}px`;
@@ -1116,13 +1149,49 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const clearBtn = app.querySelector<HTMLButtonElement>('[data-clear]');
     if (clearBtn) clearBtn.disabled = !Object.keys(toOrders()).length;
     showInfo();
+    if (ctx.mode === 'deploy') {
+      // Deploying on a phone (#75): the Place buttons are below the map, so say over it what's being placed.
+      const left = (ctx.deploy?.pointLimit ?? 0) - spent();
+      say(placing ? `Placing ${view.datasheets[placing].name} (${view.datasheets[placing].points} points): ${tapOrClick.toLowerCase()} hexes in your starting zone. ${left} points left.` : '', true);
+    }
     if (window.scrollX !== winX || window.scrollY !== winY) window.scrollTo(winX, winY);
     ctx.afterRender?.(app);
   }
 
   render();
   if (ctx.intro) openReports(ctx.intro); // opening a link: what has happened, and whose turn it is (#44)
-  // Start centred on the player's own forces (or the middle of the map).
-  const mine = myUnits();
-  centerOn(mine.length ? mine[Math.floor(mine.length / 2)].hex : `${Math.floor(view.map.cols / 2)},${Math.floor(view.map.rows / 2)}`, false);
+  openingView();
+  wrap.addEventListener('scroll', () => rememberView(), { passive: true });
+
+  /**
+   * Where the map opens (#75): the screen before's view, when this screen continues it (keepView); otherwise
+   * fitted to the screen, unless hexes would get too small to tap, and centred on the forces of the player
+   * whose turn it is (their starting zone while deploying), or the middle of the map.
+   */
+  function openingView(): void {
+    const mine = myUnits().length ? myUnits() : view.units.filter((u) => u.owner === ctx.current);
+    const focus = mine.length ? mine.map((u) => u.hex) : ctx.mode === 'deploy' && zone.size ? [...zone] : ctx.focus?.length ? ctx.focus : [middle];
+    // The middle of the group (map units): the average position of its hexes.
+    const pts = focus.map((hx) => px(hx));
+    const cx = pts.reduce((a, p) => a + p.x, 0) / pts.length;
+    const cy = pts.reduce((a, p) => a + p.y, 0) / pts.length;
+    const centre = () => { wrap.scrollLeft = cx * zoom - wrap.clientWidth / 2; wrap.scrollTop = cy * zoom - wrap.clientHeight / 2; };
+    if (ctx.keepView && lastView?.game === ctx.gameName) {
+      const kept = lastView;
+      setZoom(kept.zoom);
+      wrap.scrollLeft = kept.x * zoom - wrap.clientWidth / 2;
+      wrap.scrollTop = kept.y * zoom - wrap.clientHeight / 2;
+      // The map may be narrower here (deploying has a side panel): if the group has left the view, bring it back.
+      const vx = cx * zoom - wrap.scrollLeft;
+      const vy = cy * zoom - wrap.scrollTop;
+      if (vx < 0 || vy < 0 || vx > wrap.clientWidth || vy > wrap.clientHeight) centre();
+      rememberView();
+      return;
+    }
+    const { w, h } = baseSize();
+    const fit = Math.min(wrap.clientWidth / w, wrap.clientHeight / h);
+    setZoom(Math.min(MAX_OPEN_ZOOM, Math.max(touch || frame.clientWidth < 600 ? MIN_OPEN_ZOOM.touch : MIN_OPEN_ZOOM.mouse, fit)));
+    centre();
+    rememberView();
+  }
 }

@@ -107,7 +107,12 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   green low ground through yellow and tan to brown high ground (lakes stay blue), and an icon in the hex
   shows its terrain (#53, `src/client/terrain-art.ts`); open ground has no icon. Edges with a drop of 2 or
   more are drawn as cliffs. Icons are hidden when zoomed far out; a unit's info box gives its exact height.
-- The map scrolls and zooms. Hovering over a unit (a long press, or tapping an enemy, on a touch screen, #43) shows an info box with its
+- The map scrolls and zooms. It opens fitted to the screen, unless hexes would get too small to tap (80% on
+  touch screens, 65% with a mouse), centred on the forces of the player whose turn it is, or their starting
+  zone while deploying (#75). Screens that continue one another (pressing Play, ending a turn) keep the zoom and
+  the part of the map in view, so the map doesn't move under the player's finger. On narrow screens the info box
+  spans the map at the top or bottom, away from the hex it describes, and while units are being placed a message
+  over the map says which. Hovering over a unit (a long press, or tapping an enemy, on a touch screen, #43) shows an info box with its
   details and what will happen to it this turn. Orders are given on the map alone (#39): click your unit,
   then a highlighted hex to move it (planned from where it started the turn, so clicking again re-plans
   the move), drag sideways on its new position to turn it, and click a marked enemy to attack (moving or

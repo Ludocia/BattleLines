@@ -80,7 +80,7 @@ table.stats td { padding: 3px 0; }
 
 /* Map */
 svg .hex { stroke: #00000022; stroke-width: 1; cursor: pointer; }
-svg .reach { fill: #fff; opacity: .35; pointer-events: none; }
+svg .reach { fill: #fff; fill-opacity: .5; stroke: #3b3a2f; stroke-opacity: .55; stroke-width: 2; pointer-events: none; } /* stronger (#75) */
 svg .objective { fill: none; stroke: #8a3b12; stroke-width: 2.5; stroke-dasharray: 4 3; pointer-events: none; }
 svg .unit { pointer-events: none; }
 svg .unit text { font: bold 13px sans-serif; fill: #fff; text-anchor: middle; dominant-baseline: central; }
@@ -286,3 +286,6 @@ body:has(dialog.bl-dialog[open]) .header-actions { visibility: hidden; }
 .map-msg[hidden] { display: none; }
 .maptools .undo { display: inline-flex; gap: 4px; margin-left: 8px; }
 .not-sent { background: #f8efd6; color: #7a5b0d; padding: 6px 10px; border-radius: 4px; }
+/* Phones (#75): the info box spans the map, at the top or bottom; deploying keeps the unit list in reach */
+.infobox.docked { width: auto; right: 6px; }
+@media (max-width: 960px) { .game:not(.no-side) .mapwrap { height: 48vh; } }

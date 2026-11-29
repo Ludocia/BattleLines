@@ -416,6 +416,7 @@ function gameScreen(game: Game, hash: string): void {
     view: boardView(state, null),
     mode: 'review',
     reports: reportSections(link, turnsSince(link, state.current)),
+    focus: state.phase === 'deploy' ? zoneOf(state, playerId(state.current)) : undefined, // open on the starting zone (#75)
     intro: state.phase === 'deploy'
       ? { title: `Turn 0 · ${who} deploys`, play: `Deploy ${who}'s army`,
         text: `${who} picks an army from the ${ERAS[state.era].name} and places units in their starting zone, up to ${state.pointLimit} points.` }
@@ -449,6 +450,7 @@ function deployScreen(game: Game): void {
     me: playerId(me),
     view: boardView(state, playerId(me)),
     mode: 'deploy',
+    keepView: true, // continues the turn-start screen: the map stays put (#75)
     reports: reportSections(link, turnsSince(link, me)),
     notice: checkNotice(game, me),
     deploy: {
@@ -479,6 +481,7 @@ function playScreen(game: Game): void {
     me: playerId(me),
     view: boardView(state, playerId(me)),
     mode: 'orders',
+    keepView: true, // continues the turn-start screen: the map stays put (#75)
     reports: reportSections(link, turnsSince(link, me)),
     notice,
     preview: (orders) => previewTurn(state, orders),
@@ -514,6 +517,7 @@ function sentScreen(game: Game, hash: string, me: number, events: GameEvent[]): 
     view: boardView(state, playerId(me)),
     mode: 'review',
     reports: [{ title: events.some((e) => e.type === 'deploy') ? 'Your deployment' : 'Your turn', events }],
+    keepView: true,
     notice: { kind: 'ok', html: `Turn complete. ${esc(t.text)}` },
     actions: [{ id: 'send-again', label: 'Send the link again' }],
     afterRender: (root) => {

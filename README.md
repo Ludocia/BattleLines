@@ -13,6 +13,8 @@ turn at a time.
 The main button for each step (Create game, Deploy, Finish deployment, End turn) is always in the header
 at the top of the page, so you never need to scroll to find it. The map has the whole screen: the game,
 round, scenario and scores are in a slim bar above it, and the **Report** button shows what has happened.
+The map opens on the forces of the player whose turn it is (their starting zone while deploying), fitted to the
+screen where the hexes stay big enough to tap.
 
 1. **Set up.** Open the site, which starts with a short page about the game and the games your browser
    remembers, and press **Start a new game**. Choose the era, the map size, the point limit, the scenario, the
