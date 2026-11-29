@@ -1198,7 +1198,15 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       placing = null;
       return render();
     }
-    if (action === 'army-change') { army = null; placements = []; placing = null; selected = null; return render(); }
+    if (action === 'army-change') {
+      const change = () => { army = null; placements = []; placing = null; selected = null; render(); };
+      if (!placements.length) return change();
+      // Placed units would be lost (#86): ask first.
+      const dlg = openDialog('Change army?', `<p>The ${plural(placements.length, 'unit')} you've placed will be removed, and you'll choose an army again.</p>
+        <div class="row dlg-buttons"><button data-change>Change army</button><button class="secondary" data-dialog-close>Keep my units</button></div>`);
+      dlg.querySelector('[data-change]')!.addEventListener('click', () => { dlg.close(); change(); });
+      return;
+    }
     if (action === 'place') {
       const type = target.closest<HTMLElement>('[data-type]')!.dataset.type!;
       placing = placing === type ? null : type;
