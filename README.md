@@ -31,15 +31,19 @@ round, scenario and scores are in a slim bar above it, and the **Report** button
    - press on its new position and drag left or right to turn it;
    - click an enemy it can reach (marked in red) to attack or fire at it, and again to cancel. Attacks are
      always optional, and moving or turning the unit cancels its attack, so pick the target last.
+   A short message over the map says what each click did, or why it did nothing (for example, a hex too far to
+   reach); the unit stays selected. Clicking one of your other units selects it; to move the selected unit into
+   the hex a friend is leaving, click that hex a second time. **Undo** takes back the last change, **Clear all**
+   clears every order, and Escape puts the selected unit down.
    As you plan, the page shows exactly what your orders will do: every attack, with its tally sheet.
 4. **End your turn.** Your units move, then attack or fire at the enemies you picked; badly damaged enemies check
-   their morale; then you score for the objectives you hold. **End turn** opens a box showing exactly what
-   your turn will do and the link for the next player, with buttons to copy, email or share it. It also
+   their morale; then you score for the objectives you hold. **End turn** opens a box, **Review and send your
+   turn**, showing exactly what your turn will do and the link for the next player, with buttons to copy, email or share it. It also
    shows an **email card**: one of several battle pictures with a call to action ("Click here for your next
    turn"), and a short message you can edit, which starts as "Player 2, it's your turn." **Copy card** copies
    both: paste into an email (Gmail and others) and the picture opens the game. **Share…** and **Email…** send
-   your message with the link. **Cancel**
-   takes you back to your orders; once you've sent the link, **Done** shows the result. Shared links show a
+   your message with the link. Nothing is final until the link is sent: **Back to orders**
+   takes you back to change them; once you've sent the link, **Done** shows the result. Shared links show a
    Battle Lines preview card in chat apps and social media.
 5. **Pass it on.** The next player opens the link, sees a report of every turn since they last moved,
    and plays their turn. Each link starts with whose turn it is, for example `…/#Deploy-Cara/…` or `…/#Round3-Bob/…`.

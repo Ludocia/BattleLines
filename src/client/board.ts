@@ -117,8 +117,16 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     .map(([id, o]) => [id, { path: o.path, ...(o.facing !== undefined ? { facing: o.facing } : {}), ...(o.target ? { target: o.target } : {}) }]));
   let pv: TurnPreview | null = null; // what ending the turn now would do
   const pvAttacks = (): AttackEvent[] => (pv?.events ?? []).filter((e): e is AttackEvent => e.type === 'attack');
+  // Undo (#74): every change to the orders saves the orders before it.
+  const history: Record<UnitId, Plan>[] = [];
+  const saveForUndo = () => { history.push(JSON.parse(JSON.stringify(orders))); if (history.length > 200) history.shift(); };
   // Moving or turning a unit clears its attack order (#39): pick the target again from the new position.
-  const setPath = (id: UnitId, path: HexKey[]) => { orders[id] = { ...orders[id], path, target: undefined }; dirty = true; };
+  const setPath = (id: UnitId, path: HexKey[]) => { saveForUndo(); orders[id] = { ...orders[id], path, target: undefined }; dirty = true; };
+  /** A move a tap on a friend's hex put off (#74): tapping the same hex again moves `unit` there. */
+  let follow: { unit: UnitId; hex: HexKey } | null = null;
+  /** Touch screens have no hover: their help text says "tap" rather than "click" (#75). */
+  const touch = window.matchMedia?.('(hover: none)').matches ?? false;
+  const tapOrClick = touch ? 'Tap' : 'Click';
   const reportEvents = () => ctx.reports.flatMap((r) => r.events);
 
   /** Where a unit will end up and which way it will face, if its orders are carried out. */
@@ -203,16 +211,44 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const wasPinned = pinned;
     pinned = null;
     pinnedHex = null;
+    say(''); // a new click replaces the last message (#74)
+    const routeTo = (u: OwnUnit, to: HexKey, routes: Map<HexKey, { cost: number; prev: HexKey }>) => {
+      const steps: HexKey[] = [];
+      for (let h = to; routes.has(h); h = routes.get(h)!.prev) steps.unshift(h);
+      setPath(u.id, steps);
+    };
+    // A second tap on a friend's hex (#74): move the unit that was selected before into it, as the friend leaves.
+    const followed = follow && follow.hex === hex && canOrder() ? ownUnit(follow.unit) : undefined;
+    follow = null;
+    if (followed) {
+      const { routes, stops } = reachable(followed);
+      selected = followed.id;
+      if (stops.has(hex)) { routeTo(followed, hex, routes); say(`${followed.name} will move into the hex as the unit there leaves.`); }
+      return render();
+    }
     if (unit && canOrder()) {
+      // One of your units standing on the hex is selected first (#74); the selected unit can still follow it in.
+      const standing = myUnits().find((u) => u.hex === hex && u.id !== unit.id);
+      if (standing) {
+        const { stops } = reachable(unit);
+        selected = standing.id;
+        pinned = hovered = null;
+        hoverBlock = hex;
+        if (stops.has(hex)) {
+          follow = { unit: unit.id, hex };
+          say(`Selected ${standing.name}. ${tapOrClick} the hex again to move ${unit.name} into it as ${standing.name} leaves.`);
+        }
+        return render();
+      }
       // (#39) Click a highlighted hex to move there by the cheapest route; its starting hex to stay put;
       // its planned position does nothing (press and drag there to turn it).
       if (hex === unit.hex && pathOf(unit.id).length) { setPath(unit.id, []); return render(); }
       if (hex === plannedEnd(unit).hex) return render();
       const { routes, stops } = reachable(unit);
-      if (stops.has(hex)) {
-        const steps: HexKey[] = [];
-        for (let h = hex; routes.has(h); h = routes.get(h)!.prev) steps.unshift(h);
-        setPath(unit.id, steps);
+      if (stops.has(hex)) { routeTo(unit, hex, routes); return render(); }
+      // Not a place it can go (#74): keep the unit selected and say why, rather than dropping the selection.
+      if (!units().some((u) => u.hex === hex)) {
+        say(`${unit.name} can't go there: ${unreachableWhy(unit, hex, routes)}`);
         return render();
       }
     }
@@ -233,7 +269,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       return render();
     }
     if (unit && canOrder() && here && !here.own && targetOptions(unit).some((o) => o.target.id === here.id)) {
-      setTarget(unit.id, orders[unit.id]?.target === here.id ? null : here.id); // click again to cancel
+      const cancel = orders[unit.id]?.target === here.id; // click again to cancel, and say so (#74)
+      setTarget(unit.id, cancel ? null : here.id);
+      say(cancel ? `${unit.name} will not attack ${sideOf(here.owner)} ${here.name}.` : `${unit.name} will attack ${sideOf(here.owner)} ${here.name}.`);
       return render();
     }
     if (here && !here.own && ctx.mode !== 'deploy') { // an enemy: show its info box, keep the selection
@@ -246,6 +284,47 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     pinned = null;
     hovered = null;
     hoverBlock = selected ? hex : null;
+    render();
+  }
+
+  /** Why a unit can't end its move on a hex (#74), in a few words. */
+  function unreachableWhy(u: OwnUnit, hex: HexKey, routes: Map<HexKey, { cost: number; prev: HexKey }>): string {
+    if (terrainAt(hex).impassable) return 'no unit can enter a lake.';
+    if (routes.has(hex)) return 'another of your units is there, or will end its move there.';
+    if (distance(u.hex, hex) > u.move) return `too far (it moves ${u.move}).`;
+    return 'the way is blocked: steep ground, a river it must stop at, or an enemy it must stop next to.';
+  }
+
+  /** A short message over the map (#74): what a click did, or why it did nothing. Sticky messages stay until replaced. */
+  let msgTimer = 0;
+  function say(text: string, sticky = false): void {
+    const box = document.getElementById('mapmsg');
+    if (!box) return;
+    clearTimeout(msgTimer);
+    box.textContent = text;
+    box.hidden = !text;
+    if (text && !sticky) msgTimer = window.setTimeout(() => { box.hidden = true; }, 4000);
+  }
+
+  /** Undo the last change to the orders (#74). */
+  function undo(): void {
+    const before = history.pop();
+    if (!before) return;
+    orders = before;
+    follow = null;
+    dirty = true;
+    say('Undone.');
+    render();
+  }
+
+  /** Clear every order this turn (#74); Undo brings them back. */
+  function clearOrders(): void {
+    if (!Object.keys(toOrders()).length) return;
+    saveForUndo();
+    orders = {};
+    follow = null;
+    dirty = true;
+    say('All orders cleared. Undo brings them back.');
     render();
   }
 
@@ -523,6 +602,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   }
   /** Order a unit to attack an enemy, or (null) not to attack. Attacks are optional (#31). */
   function setTarget(unitId: UnitId, enemyId: UnitId | null): void {
+    saveForUndo();
     orders[unitId] = { ...orders[unitId], path: pathOf(unitId), target: enemyId ?? undefined };
     dirty = true;
   }
@@ -632,7 +712,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (freeOn.length) notes.push(`<span class="warn">Leaving its position draws a free attack from ${freeOn.map((e) => esc(unitDesc(e.attacker, e.attackerOwner, e.attackerType))).join(' and ')}.</span>`);
     if (lost) notes.push(`<span class="warn">${esc(sideOf(lost.owner))} ${esc(lost.name)} is out of reach from there: no attack.</span>`);
     if (pinners.length) notes.push(`Can't fire: ${pinners.map((e) => `${esc(sideOf(e.owner))} ${esc(e.name)}`).join(' and ')} ${pinners.length > 1 ? 'face' : 'faces'} it.`);
-    notes.push(`<span class="how">Click a highlighted hex to move${pathOf(own.id).length ? ' (or its own hex to stay)' : ''} · drag sideways on it to turn${opts.length ? ' · click a red-marked enemy to attack (again to cancel)' : ''}</span>`);
+    const act = tapOrClick.toLowerCase();
+    notes.push(`<span class="how">${tapOrClick} a highlighted hex to move${pathOf(own.id).length ? ' (or its own hex to stay)' : ''} · drag sideways on it to turn${opts.length ? ` · ${act} a red-marked enemy to attack (again to cancel)` : ''}</span>`);
     return notes;
   }
 
@@ -794,6 +875,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <span id="zoomlevel" class="small"></span>
       <button class="secondary small-btn" data-zoom="in" aria-label="Zoom in">+</button>
       <button class="secondary small-btn" data-zoom="fit">Fit map</button>
+      ${ctx.mode === 'orders' ? /* #74 */ '<span class="undo"><button class="secondary small-btn" data-undo title="Undo the last change to your orders">↶ Undo</button><button class="secondary small-btn" data-clear title="Clear all your orders this turn">Clear all</button></span>' : ''}
       ${!setup && !viewOnly ? /* no use during deployment (#62), once the battle is over (#82) or the turn is sent (#83) */ `<span class="cycle"><button class="secondary small-btn" data-cycle="-1" aria-label="Previous unit" title="Previous unit">◀</button><span class="small">your units</span><button class="secondary small-btn" data-cycle="1" aria-label="Next unit" title="Next unit">▶</button></span>` : ''}
       ${setup /* deployment has its own hint (#63) */ ? `<span class="small hint-inline hint-hover">Hover over a unit or terrain for details${ctx.mode === 'deploy' ? ' · press Place, then click a hex in your starting zone · click a placed unit to take it off' : ''}</span>
       <span class="small hint-inline hint-touch">Tap a unit for its details, hold on terrain for its effects${ctx.mode === 'deploy' ? ' · tap Place, then a hex in your starting zone · tap a placed unit to take it off' : ''}</span>`
@@ -804,6 +886,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     </div>
     <div class="mapframe">
       <div class="mapwrap" id="mapwrap"></div>
+      <div class="map-msg" id="mapmsg" role="status" hidden></div>
       <div class="infobox" id="infobox" hidden></div>
     </div>
     <div class="legend">${(Object.keys(TERRAIN) as (keyof typeof TERRAIN)[]).map((id) => `<span>${legendIcon(id)}${TERRAIN[id].name}</span>`).join('')}
@@ -866,7 +949,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   // Turning (#39): press on the selected unit's planned position and drag left or right; every
   // ROTATE_STEP pixels turns it one hexside (right = clockwise). Works with a mouse or a finger.
   const ROTATE_STEP = 28;
-  let rotating: { x: number; from: Facing; unit: UnitId; moved: boolean } | null = null;
+  let rotating: { x: number; from: Facing; unit: UnitId; moved: boolean; saved?: boolean } | null = null;
   let swallowClick = false;
   wrap.addEventListener('pointerdown', (ev) => {
     if (ev.button !== 0) return;
@@ -884,6 +967,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (!rotating.moved && Math.abs(ev.clientX - rotating.x) > 6) rotating.moved = true;
     const facing = (((rotating.from - steps) % 6) + 6) % 6 as Facing;
     if (rotating.moved && facing !== plannedEnd(ownUnit(rotating.unit)!).facing) {
+      if (!rotating.saved) { saveForUndo(); rotating.saved = true; }
       orders[rotating.unit] = { ...orders[rotating.unit], path: pathOf(rotating.unit), facing, target: undefined };
       dirty = true;
       pinned = null;
@@ -956,6 +1040,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   app.querySelector('.maptools')!.addEventListener('click', (ev) => {
     const z = (ev.target as Element).closest<HTMLElement>('[data-zoom]')?.dataset.zoom;
     if ((ev.target as Element).closest('[data-reports]')) return openReports();
+    if ((ev.target as Element).closest('[data-undo]')) return undo();
+    if ((ev.target as Element).closest('[data-clear]')) return clearOrders();
     const cycle = (ev.target as Element).closest<HTMLElement>('[data-cycle]')?.dataset.cycle;
     if (cycle) {
       const mine = myUnits();
@@ -1000,6 +1086,13 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (input.dataset.action === 'replay') { showReplay = input.checked; renderMap(); }
   });
   window.onbeforeunload = (e) => { if (dirty) e.preventDefault(); };
+  // Escape (#74) puts the selected unit down, unless a dialog is open (Escape closes that instead).
+  document.onkeydown = (ev) => {
+    if (ev.key !== 'Escape' || document.querySelector('dialog[open]') || !selected) return;
+    selected = pinned = null;
+    follow = null;
+    render();
+  };
 
 
   function render(): void {
@@ -1018,6 +1111,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     side.querySelectorAll<HTMLElement>('[data-scroll]').forEach((el) => { el.scrollTop = scrolls.get(el.dataset.scroll!) ?? 0; });
     side.scrollTop = sideTop;
     if (pinned && !units().some((u) => u.id === pinned)) pinned = null;
+    const undoBtn = app.querySelector<HTMLButtonElement>('[data-undo]');
+    if (undoBtn) undoBtn.disabled = !history.length;
+    const clearBtn = app.querySelector<HTMLButtonElement>('[data-clear]');
+    if (clearBtn) clearBtn.disabled = !Object.keys(toOrders()).length;
     showInfo();
     if (window.scrollX !== winX || window.scrollY !== winY) window.scrollTo(winX, winY);
     ctx.afterRender?.(app);

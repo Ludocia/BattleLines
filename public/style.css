@@ -279,3 +279,10 @@ svg .ticon { pointer-events: none; }
 /* While a dialog is open the page behind it can't be used: hide the header's copies of its buttons, so a
    dialog's own button isn't shown twice (#79). */
 body:has(dialog.bl-dialog[open]) .header-actions { visibility: hidden; }
+/* Order feedback (#74): a short message over the map, and Undo / Clear all */
+.map-msg { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 16; max-width: min(520px, calc(100% - 24px));
+  background: var(--header); color: var(--bg); padding: 8px 14px; border-radius: 6px; font-size: 14px; line-height: 1.35;
+  box-shadow: 0 4px 14px rgba(0,0,0,.25); pointer-events: none; text-align: center; }
+.map-msg[hidden] { display: none; }
+.maptools .undo { display: inline-flex; gap: 4px; margin-left: 8px; }
+.not-sent { background: #f8efd6; color: #7a5b0d; padding: 6px 10px; border-radius: 4px; }

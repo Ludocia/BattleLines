@@ -93,7 +93,7 @@ const CARD_ALT: Record<CardKind, string> = {
 const cardUrl = (id: string) => new URL(`cards/${id}.jpg`, document.baseURI).href;
 
 /** What to send with a link: who it's for, the card to show and the default message. */
-interface Sending { title: string; text: string; subject: string; kind: CardKind; message: string }
+interface Sending { title: string; text: string; subject: string; kind: CardKind; message: string; pending?: string }
 
 function shareCard(hash: string, s: Sending): string {
   const url = urlFor(hash);
@@ -196,11 +196,14 @@ function wireShare(root: HTMLElement, hash: string, s: Sending, onShared?: () =>
  * is saved or sent until a share button is used (onShared, once); then Done shows the result. Cancel or ×
  * goes back to giving orders.
  */
-function sendDialog(title: string, summaryHtml: string, hash: string, sending: Sending, onShared: () => void, onDone: () => void): void {
+function sendDialog(title: string, summaryHtml: string, hash: string, sending: Sending, onShared: () => void, onDone: () => void, back = 'Cancel'): void {
   let shared = false;
+  // Before the link is sent the turn isn't final (#74): say so, and name the way back.
+  const card = sending.pending ? { ...sending, text: sending.pending } : sending;
   const dlg = openDialog(title, `${summaryHtml ? `<div class="dlg-summary">${summaryHtml}</div>` : ''}
-    ${shareCard(hash, sending)}
-    <div class="row dlg-buttons"><button data-done hidden>Done</button><button class="secondary" data-dialog-close>Cancel</button></div>`);
+    ${sending.pending ? `<p class="small not-sent">Nothing is sent yet: your turn is final once you copy, email or share the link below. ${esc(back)} lets you change it.</p>` : ''}
+    ${shareCard(hash, card)}
+    <div class="row dlg-buttons"><button data-done hidden>Done</button><button class="secondary" data-dialog-close>${esc(back)}</button></div>`);
   wireShare(dlg, hash, sending, () => {
     if (!shared) { shared = true; onShared(); }
     dlg.querySelector<HTMLButtonElement>('[data-done]')!.hidden = false;
@@ -215,9 +218,11 @@ function sendText(state: GameState, link: GameLink, events: GameEvent[]): Sendin
   const deploying = state.phase === 'deploy';
   const subject = finished ? `Battle Lines: ${link.name} — the battle is over`
     : `Battle Lines: ${link.name} — ${deploying ? 'your turn to deploy' : 'your move'}, ${next}`;
-  if (finished) return { title: 'Send the final link to everyone', text: 'The battle is over. This link shows the final position.', subject, kind: 'final', message: 'The battle is over. See how it ended!' };
+  if (finished) return { title: 'Send the final link to everyone', text: 'The battle is over. This link shows the final position.', subject, kind: 'final', message: 'The battle is over. See how it ended!',
+    pending: 'Once you send this link, your last turn is done and everyone can see how the battle ended.' };
   return { title: `Send this link to ${next}`, subject, kind: deploying ? 'deploy' : 'turn',
     message: deploying ? `${next}, it's your turn to deploy.` : `${next}, it's your turn.`,
+    pending: `Once you send this link, your ${events.some((e) => e.type === 'deploy') ? 'deployment' : 'turn'} is done and ${next} ${deploying ? 'deploys' : 'moves'} next.`,
     text: deploying ? `Your army is in place. ${next} deploys next.`
       : state.turn === 1 && events.some((e) => e.type === 'deploy') ? `Everyone has deployed: the battle begins! ${next} moves first.`
         : `Your turn is done. ${next} moves next.` };
@@ -455,7 +460,7 @@ function deployScreen(game: Game): void {
         const ended = deploy(game, d);
         const hash = await encodeGame(ended.link);
         const t = sendText(ended.state, ended.link, ended.events);
-        sendDialog('Finish deployment', summaryHtml, hash, t, () => commitTurn(ended, hash, me), () => sentScreen(ended, hash, me, ended.events));
+        sendDialog('Review and send your deployment', summaryHtml, hash, t, () => commitTurn(ended, hash, me), () => sentScreen(ended, hash, me, ended.events), 'Back to deployment');
       },
     },
   });
@@ -482,7 +487,7 @@ function playScreen(game: Game): void {
       const ended = endTurn(game, orders);
       const hash = await encodeGame(ended.link);
       const t = sendText(ended.state, ended.link, ended.events);
-      sendDialog('End turn', summaryHtml, hash, t, () => commitTurn(ended, hash, me), () => sentScreen(ended, hash, me, ended.events));
+      sendDialog('Review and send your turn', summaryHtml, hash, t, () => commitTurn(ended, hash, me), () => sentScreen(ended, hash, me, ended.events), 'Back to orders');
     },
   });
 }
@@ -513,7 +518,7 @@ function sentScreen(game: Game, hash: string, me: number, events: GameEvent[]): 
     actions: [{ id: 'send-again', label: 'Send the link again' }],
     afterRender: (root) => {
       const btn = root.querySelector<HTMLButtonElement>('[data-action-id="send-again"]');
-      if (btn) btn.onclick = () => sendDialog('Send the link', '', hash, t, () => {}, () => {});
+      if (btn) btn.onclick = () => sendDialog('Send the link', '', hash, { ...t, pending: undefined }, () => {}, () => {}, 'Close');
     },
   });
 }

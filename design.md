@@ -111,7 +111,11 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   details and what will happen to it this turn. Orders are given on the map alone (#39): click your unit,
   then a highlighted hex to move it (planned from where it started the turn, so clicking again re-plans
   the move), drag sideways on its new position to turn it, and click a marked enemy to attack (moving or
-  turning the unit clears its attack order). There are
+  turning the unit clears its attack order). Orders are never dropped silently (#74): a click that can't be
+  carried out keeps the selection and a short message over the map says why, and every change can be undone
+  (Undo keeps the orders as they were before each change; Clear all empties them). A click on a hex where one of
+  the player's units stands selects that unit; a second click on the same hex moves the previously selected
+  unit in as the friend leaves, so a column can still follow its leader (#23). There are
   no unit tables or orders boxes, to keep the screen clear (#34). Selecting a unit doesn't open its info
   box; it shows when the mouse is over the unit's starting hex (#41).
 - The site root is a landing page (#68): what the game is, how a game goes, and the games this browser
