@@ -52,7 +52,7 @@ export interface BoardContext {
   /** Exactly what ending the turn with these orders would do (orders mode). */
   preview?: (orders: PlayerOrders) => TurnPreview;
   /** The enemies a unit could attack from a hex, each with its tally sheet. */
-  attackOptions?: (unitId: UnitId, hex: HexKey, facing: Facing) => AttackOption[];
+  attackOptions?: (unitId: UnitId, hex: HexKey, facing: Facing, supporters: Record<UnitId, number>) => AttackOption[];
   /** Called after each render so the page can wire up its own buttons (intro play button, actions). */
   afterRender?: (root: HTMLElement) => void;
   /**
@@ -288,8 +288,11 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     }
     if (unit && canOrder() && here && !here.own && targetOptions(unit).some((o) => o.target.id === here.id)) {
       const cancel = orders[unit.id]?.target === here.id; // click again to cancel, and say so (#74)
+      const option = targetOptions(unit).find((o) => o.target.id === here.id)!;
       setTarget(unit.id, cancel ? null : here.id);
-      say(cancel ? `${unit.name} will not attack ${sideOf(here.owner)} ${here.name}.` : `${unit.name} will attack ${sideOf(here.owner)} ${here.name}.`);
+      say(cancel ? `${unit.name} will not attack ${sideOf(here.owner)} ${here.name}.`
+        : option.hits ? `${unit.name} will attack ${sideOf(here.owner)} ${here.name}: ${plural(option.hits, 'hit')}.`
+          : `${unit.name} will attack ${sideOf(here.owner)} ${here.name}, but do no damage: ${noDamageWhy(option)}.`);
       return render();
     }
     if (here && !here.own && ctx.mode !== 'deploy') { // an enemy: show its info box, keep the selection
@@ -303,6 +306,12 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     hovered = null;
     hoverBlock = selected ? hex : null;
     render();
+  }
+
+  /** Why an attack would do no damage (#73): attack against defence, and what holds the attack down or the defence up. */
+  function noDamageWhy(o: AttackOption): string {
+    const against = o.tally.filter((l) => (l.side === 'attack' && l.value < 0) || (l.side === 'defence' && /^cover/.test(l.label))).map((l) => l.label.replace(/ \(.*\)$/, ''));
+    return `attack ${o.attack} against defence ${o.defence}${against.length ? ` (${against.join(', ')})` : ''}`;
   }
 
   /** Why a unit can't end its move on a hex (#74), in a few words. */
@@ -497,7 +506,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       for (const hex of reachable(sel).stops) { const p = px(hex); out.push(`<polygon class="reach" points="${hexPoints(p.x, p.y)}"/>`); }
       for (const o of targetOptions(sel)) {
         const p = px(o.target.hex);
-        out.push(`<polygon class="target-mark${orders[sel.id]?.target === o.target.id ? ' on' : ''}" points="${hexPoints(p.x, p.y, SIZE * 0.86)}"/>`);
+        // An attack that would do no damage is marked grey (#73).
+        out.push(`<polygon class="target-mark${orders[sel.id]?.target === o.target.id ? ' on' : ''}${o.hits ? '' : ' none'}" points="${hexPoints(p.x, p.y, SIZE * 0.86)}"/>`);
       }
     }
     if (showReplay) {
@@ -690,7 +700,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   function targetOptions(u: OwnUnit): AttackOption[] {
     const hex = pv?.endHex[u.id] ?? plannedEnd(u).hex;
     const facing = pv?.endFacing[u.id] ?? plannedEnd(u).facing;
-    return ctx.attackOptions?.(u.id, hex, facing) ?? [];
+    // Support (#73): the player's other units already attacking each enemy this turn.
+    const supporters: Record<UnitId, number> = {};
+    for (const e of pvAttacks()) if (!e.free && e.attacker !== u.id) supporters[e.target] = (supporters[e.target] ?? 0) + 1;
+    return ctx.attackOptions?.(u.id, hex, facing, supporters) ?? [];
   }
   /** Order a unit to attack an enemy, or (null) not to attack. Attacks are optional (#31). */
   function setTarget(unitId: UnitId, enemyId: UnitId | null): void {

@@ -499,7 +499,7 @@ function playScreen(game: Game): void {
     reports: reportSections(link, turnsSince(link, me)),
     notice,
     preview: (orders) => previewTurn(state, orders),
-    attackOptions: (unitId, hex, facing) => attackOptions(state, unitId, hex, facing),
+    attackOptions: (unitId, hex, facing, supporters) => attackOptions(state, unitId, hex, facing, supporters),
     onEndTurn: async (orders, summaryHtml) => {
       const ended = endTurn(game, orders);
       const hash = await encodeGame(ended.link);

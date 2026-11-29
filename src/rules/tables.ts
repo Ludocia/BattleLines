@@ -30,8 +30,8 @@ function unitsTables(): string {
     out.push(`### ${era.name}`, '', era.description, '');
     for (const army of era.armies) {
       out.push(`**${army.name}.** ${army.description}`, '');
-      out.push(table(['Unit', 'Points', 'Move', 'Climb', 'Strength', 'Fire', 'Range', 'Morale', 'Rally', 'Sight'],
-        Object.values(army.units).map((u) => [u.name, u.points, u.move, u.climb, u.strength,
+      out.push(table(['Unit', 'Points', 'Move', 'Climb', 'Strength', 'Defence', 'Fire', 'Range', 'Morale', 'Rally', 'Sight'],
+        Object.values(army.units).map((u) => [u.name, u.points, u.move, u.climb, u.strength, u.defence,
           u.range ? u.fire : '–', u.range || '–', u.morale, u.rally || '–', u.sight])), '');
     }
   }

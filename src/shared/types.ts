@@ -29,6 +29,8 @@ export interface Datasheet {
   move: number;
   sight: number;
   strength: number;
+  /** Base defence in close combat, before cover; against fire it is one less (#73). */
+  defence: number;
   /** The largest change in elevation the unit can make in one step (most units 1). */
   climb: number;
   /** Steadiness in a morale check: a badly damaged unit holds while its morale tally beats its losses. */

@@ -240,10 +240,14 @@ function resolveMovement(state: GameState, ordersByPlayer: Record<PlayerId, Play
 
 // ---------------------------------------------------------------- combat (PLACEHOLDER numbers)
 
-export const BASE_DEFENCE = 3;
 export const ARC_BONUS = { front: 0, flank: 1, rear: 2 } as const;
-/** Defence against a ranged attack, before cover. */
-export const FIRE_DEFENCE = 2;
+/** Defence against fire is the target's defence plus this (#73): one less than in close combat. */
+export const FIRE_DEFENCE_OFFSET = -1;
+/** Support (#73): +1 attack for each other unit attacking the same target this turn, up to +2. */
+export const SUPPORT_BONUS = 1;
+export const SUPPORT_MAX = 2;
+/** Worn down (#73): close-combat attack falls by 1 for every this many points of strength lost. */
+export const WEAR_STEP = 2;
 /** Fire at this many hexes or fewer is at full strength; −1 for each hex beyond. */
 export const FIRE_FULL_RANGE = 2;
 
@@ -254,14 +258,18 @@ type AttackResult = Pick<AttackEvent, 'ranged' | 'arc' | 'tally' | 'attack' | 'd
  * `attackerHex` is where the attacker will be when it attacks (after moving). Next to the target it is
  * close combat; further away it is a ranged attack (fire).
  */
-export function combatTally(state: GameState, attacker: Unit, attackerHex: HexKey, target: Unit): AttackResult {
+export function combatTally(state: GameState, attacker: Unit, attackerHex: HexKey, target: Unit, supporters = 0): AttackResult {
   const arc = arcOf(target.hex, target.facing, attackerHex);
   const cover = terrainAt(state.map, target.hex);
   const range = distance(attackerHex, target.hex);
   const ranged = range > 1;
+  const ds = stats(state, attacker);
+  const lost = ds.strength - attacker.strength;
   const tally: TallyLine[] = ranged
-    ? [{ side: 'attack', label: `${attacker.name} fire`, value: stats(state, attacker).fire }]
-    : [{ side: 'attack', label: `${attacker.name} strength`, value: attacker.strength }];
+    ? [{ side: 'attack', label: `${attacker.name} fire`, value: ds.fire }]
+    // Close combat (#73): the unit's full strength, falling by half the strength it has lost (rounded down).
+    : [{ side: 'attack', label: `${attacker.name} strength`, value: ds.strength }];
+  if (!ranged && lost >= WEAR_STEP) tally.push({ side: 'attack', label: `worn down (lost ${lost} strength)`, value: -Math.floor(lost / WEAR_STEP) });
   if (ranged && range > FIRE_FULL_RANGE) tally.push({ side: 'attack', label: `range (${range} hexes)`, value: FIRE_FULL_RANGE - range });
   if (ARC_BONUS[arc]) tally.push({ side: 'attack', label: `${arc} attack`, value: ARC_BONUS[arc] });
   if (!ranged && hasBridge(state.map, attackerHex, target.hex)) tally.push({ side: 'attack', label: 'across a bridge', value: BRIDGE_ATTACK });
@@ -269,9 +277,14 @@ export function combatTally(state: GameState, attacker: Unit, attackerHex: HexKe
   const height = elevationAt(state.map, attackerHex) - elevationAt(state.map, target.hex);
   if (height > 0) tally.push({ side: 'attack', label: `higher ground (${height} above)`, value: height });
   if (height < 0) tally.push({ side: 'attack', label: `${ranged ? 'firing' : 'attacking'} uphill (${-height} below)`, value: height });
+  if (supporters > 0) {
+    tally.push({ side: 'attack', label: `support (${supporters} other unit${supporters === 1 ? '' : 's'} attacking it)`, value: Math.min(supporters * SUPPORT_BONUS, SUPPORT_MAX) });
+  }
+  // Defence (#73): the target's own defence, one less against fire.
+  const td = stats(state, target);
   tally.push(ranged
-    ? { side: 'defence', label: 'base defence against fire', value: FIRE_DEFENCE }
-    : { side: 'defence', label: 'base defence', value: BASE_DEFENCE });
+    ? { side: 'defence', label: `${target.name} defence against fire`, value: td.defence + FIRE_DEFENCE_OFFSET }
+    : { side: 'defence', label: `${target.name} defence`, value: td.defence });
   if (cover.defense > 0) tally.push({ side: 'defence', label: `cover (${cover.name.toLowerCase()})`, value: cover.defense });
   if (cover.defense < 0) tally.push({ side: 'defence', label: `exposed (${cover.name.toLowerCase()})`, value: cover.defense });
   const attack = tally.filter((t) => t.side === 'attack').reduce((n, t) => n + t.value, 0);
@@ -316,11 +329,17 @@ function resolveCombat(state: GameState, attacker: PlayerId, orders: PlayerOrder
   // enemy faces it (#32), in range, in front and in sight (fire). All attacks land together, after movement.
   const units = alive(state);
   const hits = new Map<UnitId, number>();
+  // Who attacks whom, then the support each attack gets (#73): the other units attacking the same target.
+  const attacks: [Unit, Unit][] = [];
   for (const u of units) {
     if (u.owner !== attacker || !orders[u.id]?.target) continue;
     const t = targetsFrom(state, u, u.hex).find((x) => x.id === orders[u.id].target);
-    if (!t) continue;
-    const result = combatTally(state, u, u.hex, t);
+    if (t) attacks.push([u, t]);
+  }
+  const on = new Map<UnitId, number>();
+  for (const [, t] of attacks) on.set(t.id, (on.get(t.id) ?? 0) + 1);
+  for (const [u, t] of attacks) {
+    const result = combatTally(state, u, u.hex, t, on.get(t.id)! - 1);
     events.push({ type: 'attack', attacker: u.id, attackerOwner: u.owner, attackerType: u.type, attackerHex: u.hex,
       target: t.id, targetOwner: t.owner, targetType: t.type, targetHex: t.hex, ...result });
     if (result.hits) hits.set(t.id, (hits.get(t.id) || 0) + result.hits);
@@ -549,8 +568,12 @@ export interface AttackOption extends AttackResult {
 }
 
 /** Every enemy a unit could attack from `hex`, with the tally sheet for each. */
-export function attackOptions(state: GameState, unitId: UnitId, hex: HexKey, facing?: Facing): AttackOption[] {
+/**
+ * The enemies a unit could attack from a hex, each with its tally. `supporters` gives, for each enemy, how
+ * many of the player's other units are attacking it this turn (#73), so the tally includes their support.
+ */
+export function attackOptions(state: GameState, unitId: UnitId, hex: HexKey, facing?: Facing, supporters: Record<UnitId, number> = {}): AttackOption[] {
   const unit = state.units.find((u) => u.id === unitId);
   if (!unit) return [];
-  return targetsFrom(state, unit, hex, facing ?? unit.facing).map((target) => ({ target, ...combatTally(state, unit, hex, target) }));
+  return targetsFrom(state, unit, hex, facing ?? unit.facing).map((target) => ({ target, ...combatTally(state, unit, hex, target, supporters[target.id] ?? 0) }));
 }

@@ -183,6 +183,7 @@ main.rules nav.contents ul { margin: 0; padding-left: 18px; columns: 2; }
 /* Enemies the selected unit can attack or fire at (#31); solid when ordered */
 svg .target-mark { fill: none; stroke: #b3261e; stroke-width: 2.5; stroke-dasharray: 5 4; pointer-events: none; }
 svg .target-mark.on { stroke-width: 4; stroke-dasharray: none; }
+svg .target-mark.none { stroke: #7a7364; } /* would do no damage (#73) */
 .small.warn { color: var(--err); }
 
 /* Info box over the map (#34): a unit's details and what happens to it this turn */

@@ -3,19 +3,22 @@ import assert from 'node:assert/strict';
 import { neighbors, distance, line, label, facingToward, arcOf, FACING_NAMES, inBounds } from '../src/shared/hex.js';
 import { TERRAIN, edgeKey, stepCost, hasBridge, RIVER_CROSSING_COST, ROAD_STEP_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK } from '../src/shared/terrain.js';
 import { SCENARIOS, HILL_TARGET, FLAG_POINTS, flagHex, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ERAS, MAP_SIZES, eraDatasheets, generateMap, buildMap } from '../src/shared/setup.js';
-import { resolvePlayerTurn, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, BASE_DEFENCE, FIRE_DEFENCE, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody } from '../src/shared/engine.js';
+import { resolvePlayerTurn, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, SUPPORT_MAX, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody } from '../src/shared/engine.js';
 import type { GameEvent, AttackEvent, MoraleEvent, Datasheet, GameState, HexKey, PlayerOrders, Unit } from '../src/shared/types.js';
 
 /** Simple unit types for rule tests (the eras' own units are tested separately). */
 const TEST_UNITS: Record<string, Datasheet> = {
-  infantry: { name: 'Infantry', code: 'I', points: 20, move: 4, sight: 5, strength: 4, climb: 1, morale: 3, rally: 0, fire: 0, range: 0 },
-  scout: { name: 'Scout', code: 'S', points: 15, move: 6, sight: 7, strength: 2, climb: 2, morale: 2, rally: 0, fire: 0, range: 0 },
-  heavy: { name: 'Heavy', code: 'H', points: 40, move: 3, sight: 4, strength: 6, climb: 1, morale: 4, rally: 1, fire: 0, range: 0 },
-  rifle: { name: 'Rifles', code: 'R', points: 20, move: 4, sight: 6, strength: 3, climb: 1, morale: 3, rally: 0, fire: 4, range: 4 },
+  infantry: { name: 'Infantry', code: 'I', points: 20, move: 4, sight: 5, strength: 4, defence: 3, climb: 1, morale: 3, rally: 0, fire: 0, range: 0 },
+  scout: { name: 'Scout', code: 'S', points: 15, move: 6, sight: 7, strength: 2, defence: 3, climb: 2, morale: 2, rally: 0, fire: 0, range: 0 },
+  heavy: { name: 'Heavy', code: 'H', points: 40, move: 3, sight: 4, strength: 6, defence: 3, climb: 1, morale: 4, rally: 1, fire: 0, range: 0 },
+  rifle: { name: 'Rifles', code: 'R', points: 20, move: 4, sight: 6, strength: 3, defence: 3, climb: 1, morale: 3, rally: 0, fire: 4, range: 4 },
 };
 const START = [
   ['1,4', '1,7', '2,5', '0,6'], ['14,4', '14,7', '13,6', '15,5'], ['6,1', '9,1', '7,2', '8,0'], ['6,10', '9,10', '8,9', '7,11'],
 ];
+/** The test units' defence (#73): the old flat close-combat defence, so these tests keep their numbers. */
+const BASE_DEFENCE = 3;
+const FIRE_DEFENCE = BASE_DEFENCE + FIRE_DEFENCE_OFFSET;
 const ROSTER = ['infantry', 'infantry', 'scout', 'heavy'];
 
 /** A battle on a flat, open 16×12 map, each player with four units at fixed hexes. */
@@ -283,7 +286,7 @@ test('combat: no dice, hits = attack - defence, every modifier on the tally', ()
   const onB = play(s, 0, hit('a', 'b')).events.find((e): e is AttackEvent => e.type === 'attack')!;
   assert.equal(onB.arc, 'rear');
   assert.deepEqual(onB.tally.map((l) => [l.side, l.label, l.value]), [
-    ['attack', 'A strength', 6], ['attack', 'rear attack', 2], ['defence', 'base defence', BASE_DEFENCE]]);
+    ['attack', 'A strength', 6], ['attack', 'rear attack', 2], ['defence', 'B defence', BASE_DEFENCE]]);
   assert.equal(onB.attack, 8);
   assert.equal(onB.defence, 3);
   assert.equal(onB.hits, 5);
@@ -302,6 +305,50 @@ test('combat: no dice, hits = attack - defence, every modifier on the tally', ()
   assert.equal(inWoods.hits, 4);
 });
 
+test('combat (#73): defence comes from the target\'s datasheet, one less against fire', () => {
+  const s = openState();
+  s.datasheets = { ...s.datasheets, heavy: { ...s.datasheets.heavy, defence: 5 } };
+  s.units = [unit('a', 'p0', 'infantry', '5,5'), unit('b', 'p1', 'heavy', '6,5')];
+  const close = combatTally(s, s.units[0], '5,5', s.units[1]);
+  assert.deepEqual(close.tally.filter((l) => l.side === 'defence').map((l) => [l.label, l.value]), [['B defence', 5]]);
+  s.units = [unit('r', 'p0', 'rifle', '3,5', { facing: facingToward('3,5', '6,5') }), unit('b', 'p1', 'heavy', '6,5')];
+  const shot = combatTally(s, s.units[0], '3,5', s.units[1]);
+  assert.deepEqual(shot.tally.filter((l) => l.side === 'defence').map((l) => [l.label, l.value]), [['B defence against fire', 5 + FIRE_DEFENCE_OFFSET]]);
+});
+
+test('combat (#73): each other unit attacking the same target adds 1, up to SUPPORT_MAX', () => {
+  const s = openState();
+  // Three infantry around one heavy enemy; all attack it.
+  s.units = [unit('t', 'p1', 'heavy', '6,5'), unit('a', 'p0', 'infantry', '5,5'), unit('b', 'p0', 'infantry', '7,5'), unit('c', 'p0', 'infantry', '6,4'), unit('d', 'p0', 'infantry', '7,4')];
+  const all = { a: { path: [], target: 't' }, b: { path: [], target: 't' }, c: { path: [], target: 't' }, d: { path: [], target: 't' } };
+  const attacks = play(s, 0, all).events.filter((e): e is AttackEvent => e.type === 'attack');
+  assert.equal(attacks.length, 4);
+  for (const e of attacks) {
+    const support = e.tally.find((l) => l.label.startsWith('support'));
+    assert.deepEqual([support?.label, support?.value], ['support (3 other units attacking it)', SUPPORT_MAX], 'capped');
+  }
+  // Alone: no support line.
+  const one = play(s, 0, { a: { path: [], target: 't' } }).events.find((e): e is AttackEvent => e.type === 'attack')!;
+  assert.equal(one.tally.some((l) => l.label.startsWith('support')), false);
+  // Two: +1 each.
+  const two = play(s, 0, { a: { path: [], target: 't' }, b: { path: [], target: 't' } }).events.filter((e): e is AttackEvent => e.type === 'attack');
+  assert.deepEqual(two.map((e) => e.tally.find((l) => l.label.startsWith('support'))?.value), [1, 1]);
+  // The attack options show the support a unit would get by joining.
+  assert.equal(attackOptions(s, 'a', '5,5', undefined, { t: 2 })[0].tally.find((l) => l.label.startsWith('support'))?.value, 2);
+});
+
+test('combat (#73): a damaged unit\'s close-combat attack falls by half the strength it has lost', () => {
+  const s = openState();
+  const at = (strength: number) => {
+    s.units = [unit('a', 'p0', 'heavy', '5,5', { strength }), unit('b', 'p1', 'infantry', '6,5', { facing: facingToward('6,5', '5,5') })];
+    return combatTally(s, s.units[0], '5,5', s.units[1]);
+  };
+  assert.equal(at(6).attack, 6, 'full strength');
+  assert.equal(at(5).attack, 6, 'lost 1: rounds down to nothing');
+  assert.deepEqual(at(2).tally.filter((l) => l.side === 'attack').map((l) => [l.label, l.value]), [['A strength', 6], ['worn down (lost 4 strength)', -2]]);
+  assert.equal(at(2).attack, 4, 'was 2 when attack equalled strength');
+});
+
 test('ranged attacks: fire at an enemy in range, in the front arc and in sight', () => {
   const s = openState();
   const shooter = unit('a', 'p0', 'rifle', '4,5', { facing: facingToward('4,5', '7,5') });
@@ -310,7 +357,7 @@ test('ranged attacks: fire at an enemy in range, in the front arc and in sight',
   assert.equal(shot.ranged, true);
   assert.deepEqual(shot.tally.filter((l) => l.side === 'attack').slice(0, 2).map((l) => [l.label, l.value]), [['A fire', 4], ['range (3 hexes)', -1]]);
   assert.equal(shot.attack, 4 - 1 + ARC_BONUS[shot.arc]);
-  assert.deepEqual(shot.tally.filter((l) => l.side === 'defence').map((l) => [l.label, l.value]), [['base defence against fire', FIRE_DEFENCE]]);
+  assert.deepEqual(shot.tally.filter((l) => l.side === 'defence').map((l) => [l.label, l.value]), [['B defence against fire', FIRE_DEFENCE]]);
   assert.equal(shot.hits, Math.max(0, shot.attack - shot.defence));
   // Out of range, behind the shooter, or out of sight: no shot.
   assert.equal(play(s, 0, {}).events.some((e) => e.type === 'attack'), false, 'no order, no shot');

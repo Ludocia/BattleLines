@@ -31,7 +31,7 @@ screen where the hexes stay big enough to tap.
    ◀ ▶, then:
    - click a highlighted hex to move it there (click another to change your mind, or its own hex to stay);
    - press on its new position and drag left or right to turn it;
-   - click an enemy it can reach (marked in red) to attack or fire at it, and again to cancel. Attacks are
+   - click an enemy it can reach (marked in red, or grey if the attack would do no damage) to attack or fire at it, and again to cancel. Attacks are
      always optional, and moving or turning the unit cancels its attack, so pick the target last.
    A short message over the map says what each click did, or why it did nothing (for example, a hex too far to
    reach); the unit stays selected. Clicking one of your other units selects it; to move the selected unit into
@@ -76,7 +76,7 @@ screen where the hexes stay big enough to tap.
 - **Elevation**: every hex has a height. Most units can climb or descend only one level per step
   (light troops can manage two), so steep drops act as cliffs. Attacking from higher ground is stronger;
   attacking uphill is weaker.
-- **Units with datasheets**: each with its own point cost, move, climb, sight, strength, fire, range and morale. Light troops
+- **Units with datasheets**: each with its own point cost, move, climb, sight, strength, defence, fire, range and morale. Light troops
   climb two levels per step; the rest climb one. The game shows each unit's stats in plain words, with a line on
   what it's good at (for example, cavalry: fast, close combat only, for objectives and flank attacks).
   Every unit faces one of the six hexsides; attacks on a unit's flank or rear are stronger.
@@ -86,7 +86,7 @@ screen where the hexes stay big enough to tap.
   steady it; straying far from the army's main body weakens it. If its morale doesn't beat its losses, it
   disbands. Like combat, the check is a tally you see before you end your turn.
 - **Nothing hidden**: every player sees the whole battlefield, as in chess.
-- **No dice**: combat is decided by a tally of modifiers (strength, flank or rear, height, cover), and the
+- **No dice**: combat is decided by a tally of modifiers (strength against the target's defence, flank or rear, height, cover, and support from other units attacking the same target), and the
   page shows you the tally and the result of every attack before you end your turn. When the link
   comes back to you, your browser replays the other players' moves from the position you sent and
   tells you if anything doesn't match.
