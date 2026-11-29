@@ -59,7 +59,9 @@ this order:
 3. **Combat**: each of your units that you ordered to attack attacks its target, if it can reach it
    (sections 6 and 7).
 4. **Morale**: badly damaged units check their morale (section 8).
-5. **Scoring**: you score as the scenario says (section 9).
+5. **Scoring**: in **Annihilation**, you score for the enemy units you brought down. Holding objectives and
+   flags scores once a round instead: when the last player's turn of a round ends, every player scores
+   for what they hold then (section 9).
 
 Only the player whose turn it is moves and attacks. The other players' units stand still and don't
 strike back on your turn; they act on their own turns.
@@ -184,24 +186,33 @@ lake and out again, but never through it. Every hex also has an
 <!-- generated:scenarios -->
 | Scenario | How to win |
 | --- | --- |
-| **Hold the Field** | Objectives in the middle of the map. At the end of your turn, score 1 for each objective you hold. |
-| **King of the Hill** | One objective at the centre. Score 1 at the end of each of your turns you hold it: the first to 5 wins at once. |
+| **Hold the Field** | Objectives in the middle of the map. At the end of each round, every player scores 1 for each objective they hold. |
+| **King of the Hill** | One objective at the centre. At the end of each round, whoever holds it scores 1: the first to 5 wins at once. |
 | **Annihilation** | No objectives. Score the point value of every enemy unit you destroy, or that breaks and disbands. |
-| **Capture the Flags** | Each player has a flag in front of their starting zone. At the end of your turn, score 2 for each enemy flag you hold. |
+| **Capture the Flags** | Each player has a flag in front of their starting zone. At the end of each round, every player scores 2 for each enemy flag they hold. |
 | **Decisive Ground** | Objectives in the middle of the map, but no running score: when the battle ends, each player scores 1 for each objective they hold. |
 <!-- /generated -->
 
 2. You **hold** an objective when one of your units stands on it with no enemy next to it.
-3. **Hold the Field** and **Decisive Ground** have one, three or five objectives in the middle of the
+3. **Holding scores once a round.** In **Hold the Field**, **King of the Hill** and **Capture the Flags**,
+   points for holding objectives and flags are scored at the end of each round, after the last player's
+   turn, for every player at once, in turn order. Holding an objective at the end of your own turn scores
+   nothing by itself: you must still hold it when the round ends.
+4. **Hold the Field** and **Decisive Ground** have one, three or five objectives in the middle of the
    map, chosen at setup. **King of the Hill** has one, at the centre. **Capture the Flags** gives each
    player a flag, drawn in their colour, a little in front of their starting zone; holding your own
    flag scores nothing. **Annihilation** has none.
-4. **Annihilation**: a unit counts when it is destroyed or breaks. Units lost on your turn score for
+5. **Objectives are placed fairly.** Objectives come in pairs, each opposite the other across the middle
+   of the map, so opposing starting zones (west and east, north and south) are the same distance from
+   them. A single middle objective (one or five objectives, or King of the Hill) can't be exactly even, as
+   the middle of the map falls between hexes: it is one step nearer the player who moves later. Flags
+   mirror each other the same way.
+6. **Annihilation**: a unit counts when it is destroyed or breaks. Units lost on your turn score for
    you; one of your units destroyed by a free attack as it disengages scores for that enemy.
-5. A player whose units are all gone is out of the game, and loses their turns.
-6. The battle ends after the last round, or as soon as only one army is left, or, in **King of the
-   Hill**, as soon as a player reaches the target.
-7. When it ends, the player with the most points wins; if only one army is left, it wins. Players with
+7. A player whose units are all gone is out of the game, and loses their turns.
+8. The battle ends after the last round, or as soon as only one army is left, or, in **King of the
+   Hill**, at the end of the round in which a player reaches the target.
+9. When it ends, the player with the most points wins; if only one army is left, it wins. Players with
    no units left can't win. A tie shares the victory.
 
 ## 10. Armies and units

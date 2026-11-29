@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { neighbors, distance, line, label, facingToward, arcOf, FACING_NAMES, inBounds } from '../src/shared/hex.js';
 import { TERRAIN, edgeKey, stepCost, hasBridge, RIVER_CROSSING_COST, ROAD_STEP_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK } from '../src/shared/terrain.js';
-import { SCENARIOS, HILL_TARGET, FLAG_POINTS, flagHex, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ERAS, MAP_SIZES, eraDatasheets, generateMap, buildMap } from '../src/shared/setup.js';
+import { SCENARIOS, HILL_TARGET, FLAG_POINTS, flagHex, middleHex, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ERAS, MAP_SIZES, eraDatasheets, generateMap, buildMap } from '../src/shared/setup.js';
 import { resolvePlayerTurn, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, SUPPORT_MAX, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody } from '../src/shared/engine.js';
 import type { GameEvent, AttackEvent, MoraleEvent, Datasheet, GameState, HexKey, PlayerOrders, Unit } from '../src/shared/types.js';
 
@@ -799,30 +799,53 @@ test('scenarios: objectives by scenario, and setup choices for rounds and object
   assert.equal(Object.keys(SCENARIOS).length, 5);
 });
 
-test('scenarios: Hold the Field scores each turn; Decisive Ground only when the battle ends', () => {
+test('scenarios: Hold the Field scores once a round, for every player (#77); Decisive Ground only when the battle ends', () => {
   for (const scenario of ['hold', 'decisive']) {
     const s = openState(2, scenario);
-    const obj = s.objectives[0];
-    s.units = [unit('a', 'p0', 'infantry', obj), unit('z', 'p1', 'infantry', '15,11')];
-    const mid = play(s, 0, {});
-    assert.equal(scoreEvents(mid.events).length, scenario === 'hold' ? 1 : 0, scenario);
-    // The last turn of the last round: p1 moves, play wraps, the battle ends.
+    const [o0, o1] = s.objectives;
+    s.units = [unit('a', 'p0', 'infantry', o0), unit('b', 'p1', 'infantry', o1), unit('z', 'p1', 'infantry', '15,11')];
+    // p0's turn isn't the end of the round: nobody scores.
+    assert.equal(scoreEvents(play(s, 0, {}).events).length, 0, scenario);
+    // p1's turn ends the round: in Hold the Field both players score for what they hold, p0 first.
+    const roundEnd = resolvePlayerTurn({ ...s, current: 1 }, {});
+    assert.deepEqual(scoreEvents(roundEnd.events).map((e) => [e.player, e.reason, e.hex]), scenario === 'hold' ? [['p0', 'hold', o0], ['p1', 'hold', o1]] : [], scenario);
+    // The last turn of the last round: the battle ends.
     const last = resolvePlayerTurn({ ...s, current: 1, turn: s.turnLimit }, {});
     assert.equal(last.state.finished, true);
     const final = scoreEvents(last.events);
-    assert.deepEqual(final.map((e) => [e.player, e.reason, e.hex]), scenario === 'decisive' ? [['p0', 'final', obj]] : [], scenario);
-    if (scenario === 'decisive') assert.deepEqual(last.state.result!.winners, ['p0']);
+    assert.deepEqual(final.map((e) => [e.player, e.reason, e.hex]), scenario === 'decisive' ? [['p0', 'final', o0], ['p1', 'final', o1]] : [['p0', 'hold', o0], ['p1', 'hold', o1]], scenario);
+  }
+});
+
+test('objectives are placed evenly between opposing starting zones (#77)', () => {
+  const zd = (size: typeof MAP_SIZES.small, side: number, h: string) => Math.min(...startingZone(size, side).map((z) => distance(z, h)));
+  const players = [0, 1, 2, 3].map((i) => ({ id: `p${i}`, side: i }));
+  for (const size of Object.values(MAP_SIZES)) {
+    for (const opts of [{ scenario: 'hold', objectives: 3 }, { scenario: 'hold', objectives: 5 }, { scenario: 'flags' }]) {
+      const st = createSetupState('napoleonic', size.id, 150, players, 1, opts);
+      // Pairs of opposite hexes: west and east (and north and south) see the same distances.
+      const paired = opts.scenario === 'flags' ? st.objectives : st.objectives.slice(1);
+      const dists = (side: number) => paired.map((h) => zd(size, side, h)).sort((a, b) => a - b);
+      assert.deepEqual(dists(0), dists(1), `${size.id} ${opts.scenario}: west and east`);
+      assert.deepEqual(dists(2), dists(3), `${size.id} ${opts.scenario}: north and south`);
+    }
+    // A single middle objective is within a step of even, the step going to the later player.
+    const mid = middleHex(size);
+    assert.equal(zd(size, 0, mid) - zd(size, 1, mid), 1, `${size.id}: one step nearer east`);
+    assert.ok(Math.abs(zd(size, 2, mid) - zd(size, 3, mid)) <= 1);
   }
 });
 
 test('scenarios: King of the Hill is won at once by the first to hold the hill long enough', () => {
   const s = openState(2, 'hill');
   s.units = [unit('a', 'p0', 'infantry', s.objectives[0]), unit('z', 'p1', 'infantry', '15,11')];
-  s.scores.p0 = HILL_TARGET - 2;
-  assert.equal(play(s, 0, {}).state.finished, false);
   s.scores.p0 = HILL_TARGET - 1;
-  const r = play(s, 0, {});
-  assert.equal(r.state.finished, true);
+  assert.equal(play(s, 0, {}).state.finished, false, 'p0\'s turn: the round goes on, nobody scores yet');
+  s.scores.p0 = HILL_TARGET - 2;
+  assert.equal(resolvePlayerTurn({ ...s, current: 1 }, {}).state.finished, false, 'end of round: p0 scores, but not enough');
+  s.scores.p0 = HILL_TARGET - 1;
+  const r = resolvePlayerTurn({ ...s, current: 1 }, {});
+  assert.equal(r.state.finished, true, 'the round ends with p0 on the hill');
   assert.deepEqual(r.state.result!.winners, ['p0']);
   assert.match(r.state.result!.reason, /hill/);
 });
@@ -842,6 +865,6 @@ test('scenarios: Capture the Flags scores for enemy flags held, not your own', (
   const s = openState(2, 'flags');
   const [own, theirs] = s.objectives;
   s.units = [unit('a', 'p0', 'infantry', theirs), unit('b', 'p0', 'infantry', own), unit('z', 'p1', 'infantry', '8,11')];
-  const r = play(s, 0, {});
+  const r = resolvePlayerTurn({ ...s, current: 1 }, {}); // the end of the round (#77)
   assert.deepEqual(scoreEvents(r.events).map((e) => [e.player, e.points, e.reason, e.hex]), [['p0', FLAG_POINTS, 'flag', theirs]]);
 });

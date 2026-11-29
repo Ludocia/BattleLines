@@ -169,13 +169,13 @@ export const FLAG_POINTS = 2;
 
 export const SCENARIOS: Record<string, Scenario> = {
   hold: { id: 'hold', name: 'Hold the Field', objectives: 'choose',
-    description: 'Objectives in the middle of the map. At the end of your turn, score 1 for each objective you hold.' },
+    description: 'Objectives in the middle of the map. At the end of each round, every player scores 1 for each objective they hold.' },
   hill: { id: 'hill', name: 'King of the Hill', objectives: 'centre',
-    description: `One objective at the centre. Score 1 at the end of each of your turns you hold it: the first to ${HILL_TARGET} wins at once.` },
+    description: `One objective at the centre. At the end of each round, whoever holds it scores 1: the first to ${HILL_TARGET} wins at once.` },
   annihilation: { id: 'annihilation', name: 'Annihilation', objectives: 'none',
     description: 'No objectives. Score the point value of every enemy unit you destroy, or that breaks and disbands.' },
   flags: { id: 'flags', name: 'Capture the Flags', objectives: 'flags',
-    description: `Each player has a flag in front of their starting zone. At the end of your turn, score ${FLAG_POINTS} for each enemy flag you hold.` },
+    description: `Each player has a flag in front of their starting zone. At the end of each round, every player scores ${FLAG_POINTS} for each enemy flag they hold.` },
   decisive: { id: 'decisive', name: 'Decisive Ground', objectives: 'choose',
     description: 'Objectives in the middle of the map, but no running score: when the battle ends, each player scores 1 for each objective they hold.' },
 };
@@ -183,20 +183,55 @@ export const DEFAULT_SCENARIO = 'hold';
 export const ROUND_OPTIONS = [6, 8, 10, 12, 15];
 export const OBJECTIVE_OPTIONS = [1, 3, 5];
 
-/** Capture the Flags: each player's flag, a little in front of the middle of their starting zone. */
+/**
+ * The hex opposite another (#77): a half turn about the middle of the map. With the hex grid's offset rows
+ * this is an exact symmetry, and it swaps the west and east starting zones and the north and south ones,
+ * so a hex and its opposite are the same distance from opposing zones.
+ */
+export function opposite(size: MapSize, hex: HexKey): HexKey {
+  const [c, r] = hex.split(',').map(Number);
+  return key(size.cols - 1 - c, size.rows - 1 - r);
+}
+
+/** How far a hex is from a starting zone: steps to its nearest hex. */
+const zoneDistance = (size: MapSize, side: number, hex: HexKey) => Math.min(...startingZone(size, side).map((z) => distance(z, hex)));
+
+/**
+ * The hex for a single objective in the middle (#77): of the hexes around the middle of the map, the one
+ * whose distances to the west and east zones (and the north and south ones) are most nearly equal. The
+ * middle of an even-sized map falls between hexes, so one side may be a step nearer: that step goes to the
+ * player who moves later (east, and south), to offset the first player's first move.
+ */
+export function middleHex(size: MapSize): HexKey {
+  const { cols, rows } = size;
+  const near: HexKey[] = [];
+  for (let r = Math.floor(rows / 2) - 1; r <= Math.floor(rows / 2); r++) for (let c = Math.floor(cols / 2) - 1; c <= Math.floor(cols / 2); c++) near.push(key(c, r));
+  const we = (h: HexKey) => zoneDistance(size, 0, h) - zoneDistance(size, 1, h);
+  const ns = (h: HexKey) => zoneDistance(size, 2, h) - zoneDistance(size, 3, h);
+  const imbalance = (h: HexKey) => Math.abs(we(h)) + Math.abs(ns(h));
+  const toLater = (h: HexKey) => (we(h) >= 0 ? 1 : 0) + (ns(h) >= 0 ? 1 : 0);
+  return near.reduce((best, h) => (imbalance(h) < imbalance(best) || (imbalance(h) === imbalance(best) && toLater(h) > toLater(best)) ? h : best));
+}
+
+/** Capture the Flags: each player's flag, a little in front of the middle of their starting zone; opposite flags mirror each other (#77). */
 export function flagHex(size: MapSize, side: number): HexKey {
   const { cols, rows, zoneDepth: d } = size;
   const cx = Math.floor(cols / 2);
   const cy = Math.floor(rows / 2);
-  return side === 0 ? key(d + 1, cy) : side === 1 ? key(cols - d - 2, cy) : side === 2 ? key(cx, d + 1) : key(cx, rows - d - 2);
+  const west = key(d + 1, cy);
+  const north = key(cx, d + 1);
+  return side === 0 ? west : side === 1 ? opposite(size, west) : side === 2 ? north : opposite(size, north);
 }
 
+/**
+ * Objectives in the middle of the map (#77): one in the middle for an odd count, then pairs of opposite
+ * hexes (each pair the same distance from opposing starting zones), a quarter of the way in from the corners.
+ */
 function objectiveHexes(size: MapSize, count = size.objectives): HexKey[] {
-  const cx = Math.floor(size.cols / 2);
-  const cy = Math.floor(size.rows / 2);
-  const dx = Math.floor(size.cols / 4);
-  const dy = Math.floor(size.rows / 4);
-  return [key(cx, cy), key(cx - dx, cy - dy), key(cx + dx, cy + dy), key(cx + dx, cy - dy), key(cx - dx, cy + dy)].slice(0, count);
+  const a = key(Math.floor(size.cols / 4), Math.floor(size.rows / 4));
+  const b = key(size.cols - 1 - Math.floor(size.cols / 4), Math.floor(size.rows / 4));
+  const pairs = [a, opposite(size, a), b, opposite(size, b)];
+  return [...(count % 2 ? [middleHex(size)] : []), ...pairs].slice(0, count);
 }
 
 const centre = (size: MapSize) => key(Math.floor(size.cols / 2), Math.floor(size.rows / 2));
@@ -519,7 +554,7 @@ export function createSetupState(eraId: string, sizeId: string, pointLimit: numb
   if (!scenario) throw new Error(`Unknown scenario ${opts.scenario}`);
   const objectives =
     scenario.objectives === 'none' ? [] :
-    scenario.objectives === 'centre' ? [centre(size)] :
+    scenario.objectives === 'centre' ? [middleHex(size)] :
     scenario.objectives === 'flags' ? players.map((p) => flagHex(size, p.side)) :
     objectiveHexes(size, opts.objectives ?? size.objectives);
   const objectiveOwners = scenario.objectives === 'flags' ? players.map((p) => p.id) : objectives.map(() => null);

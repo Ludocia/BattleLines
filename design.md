@@ -25,9 +25,10 @@ fog of war was dropped because it complicated play and invited players to dig in
    - The player opens the link. They see the battlefield and a report of every turn since they last moved,
      and press "Play <name>'s turn".
    - Their browser replays the other players' orders from the position it sent last time and checks the
-     result matches the link ("✓ Checked").
-   - They give orders (move paths and end-of-turn facing) and end their turn. Their units move, then attack,
-     then score.
+     result matches the link (a warning shows only if it doesn't, #66).
+   - They give orders (move paths and end-of-turn facing) and end their turn. Their units move, then attack.
+     Annihilation scores units brought down at once; holding objectives and flags scores once a round, for
+     every player, when the last player's turn of the round ends (#77).
    - The page produces the link for the next player, with buttons to copy, email or share it.
 4. **Rounds:** a round ends when every player has moved. The game ends after the last round, or when only
    one army is left.

@@ -39,7 +39,8 @@ screen where the hexes stay big enough to tap.
    clears every order, and Escape puts the selected unit down.
    As you plan, the page shows exactly what your orders will do: every attack, with its tally sheet.
 4. **End your turn.** Your units move, then attack or fire at the enemies you picked; badly damaged enemies check
-   their morale; then you score for the objectives you hold. **End turn** opens a box, **Review and send your
+   their morale. At the end of each round (after the last player's turn), every player scores for the objectives
+   they hold. **End turn** opens a box, **Review and send your
    turn**, showing exactly what your turn will do and the link for the next player, with buttons to copy, email or share it. It also
    shows an **email card**: one of several battle pictures with a call to action ("Click here for your next
    turn"), and a short message you can edit, which starts as "Player 2, it's your turn." **Copy card** copies

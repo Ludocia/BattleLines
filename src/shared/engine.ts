@@ -424,16 +424,28 @@ export function holderOf(state: GameState, hex: HexKey): PlayerId | null {
   return on && enemiesAdjacent(units, on).length === 0 ? on.owner : null;
 }
 
+const addScore = (state: GameState, events: GameEvent[], e: Omit<ScoreEvent, 'type'>) => { state.scores[e.player] += e.points; events.push({ type: 'score', ...e }); };
+
+/**
+ * Holding scores once a round (#77): when the last player's turn ends, every player scores for the
+ * objectives they hold then (Hold the Field, King of the Hill) or the enemy flags they hold (Capture the Flags).
+ */
+function scoreRound(state: GameState, events: GameEvent[]): void {
+  for (const p of state.players) {
+    if (state.scenario === 'hold' || state.scenario === 'hill') {
+      for (const hex of state.objectives) if (holderOf(state, hex) === p.id) addScore(state, events, { player: p.id, points: 1, reason: 'hold', hex });
+    } else if (state.scenario === 'flags') {
+      state.objectives.forEach((hex, i) => {
+        if (state.objectiveOwners[i] !== p.id && holderOf(state, hex) === p.id) addScore(state, events, { player: p.id, points: FLAG_POINTS, reason: 'flag', hex });
+      });
+    }
+  }
+}
+
+/** Scoring at the end of a turn: Annihilation's points for units brought down. Holding scores once a round (scoreRound). */
 function resolveScoring(state: GameState, scorer: PlayerId, events: GameEvent[]): void {
-  const score = (e: Omit<ScoreEvent, 'type'>) => { state.scores[e.player] += e.points; events.push({ type: 'score', ...e }); };
-  if (state.scenario === 'hold' || state.scenario === 'hill') {
-    for (const hex of state.objectives) if (holderOf(state, hex) === scorer) score({ player: scorer, points: 1, reason: 'hold', hex });
-  } else if (state.scenario === 'flags') {
-    state.objectives.forEach((hex, i) => {
-      const owner = state.objectiveOwners[i];
-      if (owner !== scorer && holderOf(state, hex) === scorer) score({ player: scorer, points: FLAG_POINTS, reason: 'flag', hex });
-    });
-  } else if (state.scenario === 'annihilation') {
+  const score = (e: Omit<ScoreEvent, 'type'>) => addScore(state, events, e);
+  if (state.scenario === 'annihilation') {
     // Every unit lost this turn scores its point value for whoever brought it down: the active player
     // for enemies, or the enemy whose free attack hit one of the active player's moving units.
     for (const e of events) {
@@ -482,7 +494,9 @@ export function resolvePlayerTurn(prevState: GameState, orders: PlayerOrders): T
     if (hasUnits(state, state.players[idx].id)) { next = idx; break; }
   }
   const ownersAlive = new Set(alive(state).map((u) => u.owner));
-  const hillWon = state.scenario === 'hill' && state.scores[active] >= HILL_TARGET;
+  // The round is over (#77): holding scores now, for every player.
+  if (wrapped && ownersAlive.size > 1) scoreRound(state, events);
+  const hillWon = state.scenario === 'hill' && state.players.some((p) => state.scores[p.id] >= HILL_TARGET);
   if (ownersAlive.size <= 1 || hillWon || (wrapped && state.turn >= state.turnLimit)) {
     // Decisive Ground: the objectives count once, when the battle ends.
     if (state.scenario === 'decisive') {
@@ -492,11 +506,12 @@ export function resolvePlayerTurn(prevState: GameState, orders: PlayerOrders): T
       }
     }
     const best = Math.max(...state.players.map((p) => (ownersAlive.has(p.id) ? state.scores[p.id] : -Infinity)));
-    const winners = hillWon ? [active] : state.players.filter((p) => ownersAlive.has(p.id) && state.scores[p.id] === best).map((p) => p.id);
+    // The most points wins, ties share the victory; in King of the Hill, the most points once someone reaches the target.
+    const winners = state.players.filter((p) => ownersAlive.has(p.id) && state.scores[p.id] === best).map((p) => p.id);
     state.finished = true;
     state.result = {
       winners,
-      reason: hillWon ? `Held the hill for ${HILL_TARGET} turns.` : ownersAlive.size <= 1 ? 'Only one army remains.' : 'Turn limit reached.',
+      reason: hillWon ? `Held the hill for ${HILL_TARGET} rounds.` : ownersAlive.size <= 1 ? 'Only one army remains.' : 'Turn limit reached.',
     };
     events.push({ type: 'gameover', ...state.result });
   }
