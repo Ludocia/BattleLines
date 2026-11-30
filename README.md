@@ -38,8 +38,9 @@ screen where the hexes stay big enough to tap.
    The Rules page opens with **How to fight**, six ideas for a first battle, and the box that opens each of the
    first three rounds gives one of them as a tip.
    A short message over the map says what each click did, or why it did nothing (for example, a hex too far to
-   reach); the unit stays selected. Clicking one of your other units selects it, unless it's already ordered to
-   move away: then the selected unit moves into the hex it's leaving. **Undo** takes back the last change and says
+   reach); the unit stays selected. A unit ordered to move is drawn where it will end, with a faded phantom where
+   it starts, so clicking one of your units always selects it, and the hex a unit is leaving can be clicked to
+   move another unit in. **Undo** takes back the last change and says
    what it was (several re-plans of one unit's move count as one change), **Clear all** clears every order, and
    Escape puts the selected unit down. On a phone, **Fit map** keeps the hexes big enough to tap, fitting the map's
    height and scrolling sideways; zoomed out further, the first tap zooms in.

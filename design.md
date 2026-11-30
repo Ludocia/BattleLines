@@ -125,9 +125,11 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   the move), drag sideways on its new position to turn it, and click a marked enemy to attack (moving or
   turning the unit clears its attack order). Orders are never dropped silently (#74): a click that can't be
   carried out keeps the selection and a short message over the map says why, and every change can be undone
-  (Undo keeps the orders as they were before each change; Clear all empties them). A click on a hex where one of
-  the player's units stands moves the selected unit in if that unit is already ordered to leave (#103), so a
-  column can still follow its leader (#23); otherwise it selects that unit. There are
+  (Undo keeps the orders as they were before each change; Clear all empties them). A unit ordered to move is
+  drawn, and clicked, where it will end (`shownHex`, from the preview's `endHex`), with a phantom where it starts
+  (#117); so a click on one of the player's units always selects it, and the hex it is leaving is empty and can
+  be clicked to move another unit in, so a column can still follow its leader (#23). (This replaces #103's
+  one-click rule.) There are
   no unit tables or orders boxes, to keep the screen clear (#34). Selecting a unit doesn't open its info
   box; it shows when the mouse is over the unit's starting hex (#41).
 - The threat overlay (#104) is exact, not an estimate: `threatsTo` in the engine takes the state after the

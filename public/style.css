@@ -339,3 +339,6 @@ svg .path.trail-halo { stroke: #fffbe9; stroke-width: 5.5; opacity: .8; }
 svg .path.trail { stroke-width: 2.5; stroke-dasharray: 6 4; opacity: .9; }
 .tip { background: #f1ecdc; border-left: 3px solid var(--accent); padding: 6px 10px; }
 svg .claim-flag { pointer-events: none; } /* Hold the Field flags (#127) */
+/* Where a unit ordered to move starts (#117): a faded phantom; the unit is drawn where it will end. */
+svg .planned.phantom { opacity: .45; }
+svg .planned.phantom circle { stroke-dasharray: 3 3; }

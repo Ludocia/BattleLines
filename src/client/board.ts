@@ -195,6 +195,22 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     return { hex, facing: u.facing, auto: true };
   }
 
+  /**
+   * Where a unit is drawn and clicked (#117): one of the player's units with a move order shows where it will
+   * end (where the rules say it will stop), facing its planned facing, with a phantom where it started; every
+   * other unit, where it stands.
+   */
+  function shownHex(u: VisibleUnit): HexKey {
+    if (!u.own || ctx.mode !== 'orders' || !pathOf(u.id).length) return u.hex;
+    return pv?.endHex[u.id] ?? plannedEnd(u).hex;
+  }
+  function shownFacing(u: VisibleUnit): Facing {
+    if (!u.own || ctx.mode !== 'orders') return u.facing;
+    return pv?.endFacing[u.id] ?? plannedEnd(u).facing;
+  }
+  /** The unit shown on a hex (#117), if any. */
+  const unitAt = (hex: HexKey): VisibleUnit | undefined => units().find((u) => shownHex(u) === hex);
+
   function baseSize() {
     const { cols, rows } = view.map;
     return {
@@ -270,17 +286,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     say(''); // a new click replaces the last message (#74)
     const routeTo = (u: OwnUnit, to: HexKey, routes: Map<HexKey, { cost: number; prev: HexKey }>) => setPath(u.id, routeSteps(routes, to));
     if (unit && canOrder()) {
-      // A hex where one of your units stands (#103): if that unit is already ordered to leave and the selected
-      // unit can end its move there, one click moves the selected unit in; otherwise it selects that unit.
-      const standing = myUnits().find((u) => u.hex === hex && u.id !== unit.id);
+      // Another of your units, where it is shown (#117): a click always selects it. A unit ordered to move is
+      // shown where it will end, so the hex it leaves is empty, with a phantom, and can be clicked to move in.
+      const standing = myUnits().find((u) => shownHex(u) === hex && u.id !== unit.id);
       if (standing) {
-        const { routes, stops } = reachable(unit);
-        if (pathOf(standing.id).length && stops.has(hex)) {
-          routeTo(unit, hex, routes);
-          blockTerrainBox(hex);
-          say(`${unit.name} will move into the hex ${standing.name} is leaving.`);
-          return render();
-        }
         selected = standing.id;
         pinned = hovered = null;
         hoverBlock = hex;
@@ -288,7 +297,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       }
       // (#39) Click a highlighted hex to move there by the cheapest route; its starting hex to stay put;
       // its planned position does nothing (press and drag there to turn it).
-      if (hex === unit.hex && pathOf(unit.id).length) { setPath(unit.id, []); say(`${unit.name} will stay where it is.`); return render(); } // #99
+      if (hex === unit.hex && pathOf(unit.id).length) { setPath(unit.id, []); say(`${unit.name} will stay where it is.`); return render(); } // #99: its phantom
+      // A hex another of your units is leaving (#117): say so when the selected unit moves in.
+      const leaving = myUnits().find((u) => u.hex === hex && u.id !== unit.id && pathOf(u.id).length);
       if (hex === plannedEnd(unit).hex) return render();
       const { routes, stops } = reachable(unit);
       if (stops.has(hex)) {
@@ -297,12 +308,13 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         // A detour (#95): say why the route is longer than the hex is far.
         const steps = pathOf(unit.id).length;
         const d = distance(unit.hex, hex);
-        if (steps > d) say(`${unit.name} will move ${plural(steps, 'hex', 'hexes')} to reach a hex ${d} away: it goes round, as the direct way is blocked or slower (a river it must stop at, a cliff, steep or slow ground, or an enemy).`);
+        if (leaving) say(`${unit.name} will move into the hex ${leaving.name} is leaving.`);
+        else if (steps > d) say(`${unit.name} will move ${plural(steps, 'hex', 'hexes')} to reach a hex ${d} away: it goes round, as the direct way is blocked or slower (a river it must stop at, a cliff, steep or slow ground, or an enemy).`);
         else say(`${unit.name} will move ${plural(steps, 'hex', 'hexes')}.`); // confirm the order (#97)
         return render();
       }
       // Not a place it can go (#74): keep the unit selected and say why, rather than dropping the selection.
-      if (!units().some((u) => u.hex === hex)) {
+      if (!unitAt(hex)) {
         say(`${unit.name} can't go there: ${unreachableWhy(unit, hex, routes)}`);
         return render();
       }
@@ -316,7 +328,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         return render();
       }
     }
-    const here = units().find((u) => u.hex === hex);
+    const here = unitAt(hex);
     if (ctx.mode === 'deploy' && here?.id.startsWith('new')) { // a unit placed this turn: take it off the map
       placements.splice(Number(here.id.slice(3)), 1);
       autoPlaced = false;
@@ -443,7 +455,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   function focusUnit(id: UnitId): void {
     selected = id;
     pinned = null;
-    const hex = units().find((u) => u.id === id)?.hex;
+    const found = units().find((u) => u.id === id);
+    const hex = found ? shownHex(found) : undefined;
     if (hex && zoom < FOCUS_ZOOM) setZoom(FOCUS_ZOOM);
     render();
     if (hex) centerOn(hex, true);
@@ -638,12 +651,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       if (path.length) {
         out.push(`<polyline class="path${u.id === selected ? ' active' : ''}" points="${polyline([u.hex, ...path])}" stroke="#fff" stroke-dasharray="6 4"/>`);
       }
-      // Planned end position and facing, as a dashed outline.
-      const end = plannedEnd(u);
-      const endHex = pv?.endHex[u.id] ?? end.hex; // where the rules say it will actually stop
-      if (path.length || end.facing !== u.facing) {
-        const p = px(endHex);
-        out.push(`<g class="planned"><circle cx="${p.x}" cy="${p.y}" r="${SIZE * 0.6}" stroke="${colorOf(u.owner)}"/>${facingWedge(endHex, end.facing, colorOf(u.owner), 'facing planned-facing')}</g>`);
+      // A phantom where a unit ordered to move starts (#117): the unit itself is drawn where it will end.
+      if (path.length) {
+        const p = px(u.hex);
+        out.push(`<g class="planned phantom"><circle cx="${p.x}" cy="${p.y}" r="${SIZE * 0.6}" stroke="${colorOf(u.owner)}"/>${facingWedge(u.hex, u.facing, colorOf(u.owner), 'facing planned-facing')}</g>`);
       }
     }
     // The attacks this turn would make, with their hits.
@@ -671,8 +682,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       for (const hex of zone) { const p = px(hex); out.push(`<polygon class="zone${placing ? ' active' : ''}" points="${hexPoints(p.x, p.y)}"/>`); }
     }
     for (const u of units()) {
-      const p = px(u.hex);
-      out.push(`<g class="unit${u.id === selected ? ' is-selected' : ''}" data-unit="${esc(u.id)}" data-hex="${u.hex}">${facingWedge(u.hex, u.facing, colorOf(u.owner))}<circle class="body" cx="${p.x}" cy="${p.y}" r="${SIZE * 0.6}" fill="${colorOf(u.owner)}"/>`
+      const at = shownHex(u);
+      const p = px(at);
+      out.push(`<g class="unit${u.id === selected ? ' is-selected' : ''}${at !== u.hex ? ' moving' : ''}" data-unit="${esc(u.id)}" data-hex="${at}">${facingWedge(at, shownFacing(u), colorOf(u.owner))}<circle class="body" cx="${p.x}" cy="${p.y}" r="${SIZE * 0.6}" fill="${colorOf(u.owner)}"/>`
         + `<text x="${p.x}" y="${p.y - 1}">${esc(u.code)}</text>`
         + `<circle cx="${p.x + SIZE * 0.5}" cy="${p.y - SIZE * 0.45}" r="7" fill="#fffdf8" stroke="${colorOf(u.owner)}"/>`
         + `<text class="str" x="${p.x + SIZE * 0.5}" y="${p.y - SIZE * 0.45}">${u.strength}</text></g>`);
@@ -680,7 +692,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     // The selected unit's planned position is a handle (#39): press and drag left or right to turn it.
     const handleUnit = ownUnit(selected);
     if (handleUnit && canOrder()) {
-      const h = plannedEnd(handleUnit).hex;
+      const h = shownHex(handleUnit);
       const p = px(h);
       out.push(`<polygon class="turn-handle" data-hex="${h}" points="${hexPoints(p.x, p.y)}"><title>Drag left or right to turn</title></polygon>`
         + `<text class="turn-hint" x="${p.x}" y="${p.y + SIZE * 1.05}">⟲ drag ⟳</text>`);
@@ -1325,7 +1337,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     <div class="legend">${(Object.keys(TERRAIN) as (keyof typeof TERRAIN)[]).map((id) => `<span>${legendIcon(id)}${TERRAIN[id].name}</span>`).join('')}
       <span class="elev-scale">elevation ${ELEVATION_COLORS.slice(0, 5).map((col, i) => `<i style="background:${col}" title="elevation ${i}">${i}</i>`).join('')}</span>
       <span><i class="line-key road-key"></i>road</span><span><i class="line-key river-key"></i>river</span><span><i class="line-key bridge-key"></i>bridge</span>
-      ${view.scenario === 'hold' ? '<span>◌ objective; flag and ring: whose flag is on it</span>' : `<span>◌ objective${view.objectiveOwners.some(Boolean) ? ' (flag: its owner\'s colour)' : ''}; ring: held, in the holder's colour; red dashes: contested</span>`}<span><i class="cliff-key"></i>cliff (2+ levels)</span>${setup ? '' : `<span>dashed outline = planned move</span><span><svg class="key-svg" viewBox="-10 -10 20 20" width="16" height="16"><g class="attack-from strong"><circle r="5"/><path d="M-8,0h16M0,-8v16"/></g></svg>a hex your selected unit could attack from</span>`}${ctx.threats ? `<span>with ⚠ Threats on, enemies that could strike a hex: ${[1, 2, 3].map((n) => `<svg class="key-svg" viewBox="-11 -11 22 22" width="18" height="18"><polygon class="threat t${n}" points="${hexPoints(0, 0, 10)}"/>${n > 1 ? `<polygon class="threat-edge t${n}" points="${hexPoints(0, 0, 7.5)}"/>` : ''}</svg>${n === 3 ? '3+' : n}`).join(' ')}</span>` : ''}</div>
+      ${view.scenario === 'hold' ? '<span>◌ objective; flag and ring: whose flag is on it</span>' : `<span>◌ objective${view.objectiveOwners.some(Boolean) ? ' (flag: its owner\'s colour)' : ''}; ring: held, in the holder's colour; red dashes: contested</span>`}<span><i class="cliff-key"></i>cliff (2+ levels)</span>${setup ? '' : `<span>faded dashed circle = where a unit ordered to move starts (it is drawn where it will end)</span><span><svg class="key-svg" viewBox="-10 -10 20 20" width="16" height="16"><g class="attack-from strong"><circle r="5"/><path d="M-8,0h16M0,-8v16"/></g></svg>a hex your selected unit could attack from</span>`}${ctx.threats ? `<span>with ⚠ Threats on, enemies that could strike a hex: ${[1, 2, 3].map((n) => `<svg class="key-svg" viewBox="-11 -11 22 22" width="18" height="18"><polygon class="threat t${n}" points="${hexPoints(0, 0, 10)}"/>${n > 1 ? `<polygon class="threat-edge t${n}" points="${hexPoints(0, 0, 7.5)}"/>` : ''}</svg>${n === 3 ? '3+' : n}`).join(' ')}</span>` : ''}</div>
   </div>
   <aside class="side" id="side"></aside>
 </div>`;
@@ -1354,7 +1366,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const f = frame.getBoundingClientRect();
     // Narrow screens (#75): the box spans the map, at the top or bottom, whichever is away from the hex it describes.
     if (f.width < 600) {
-      const poly = wrap.querySelector(`polygon.hex[data-hex="${unit?.hex ?? terrainHex}"]`)?.getBoundingClientRect();
+      const poly = wrap.querySelector(`polygon.hex[data-hex="${unit ? shownHex(unit) : terrainHex}"]`)?.getBoundingClientRect();
       const lower = poly ? (poly.top + poly.bottom) / 2 - f.top > f.height / 2 : true;
       infobox.classList.add('docked');
       infobox.style.left = '6px';
@@ -1368,7 +1380,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const off = Math.max(18, SIZE * zoom + 6);
     if (following) { x = pointer!.x - f.left + off; y = pointer!.y - f.top + off; }
     else {
-      const poly = wrap.querySelector(`polygon.hex[data-hex="${unit?.hex ?? terrainHex}"]`)?.getBoundingClientRect();
+      const poly = wrap.querySelector(`polygon.hex[data-hex="${unit ? shownHex(unit) : terrainHex}"]`)?.getBoundingClientRect();
       x = poly ? poly.right - f.left + 6 : 10; y = poly ? poly.top - f.top : 10;
     }
     const w = infobox.offsetWidth; const h = infobox.offsetHeight;
@@ -1380,10 +1392,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   wrap.addEventListener('mousemove', (ev) => {
     const hex = (ev.target as Element).closest<SVGElement>('[data-hex]')?.dataset.hex;
     if (hoverBlock && hex !== hoverBlock) hoverBlock = null;
-    const id = hex && hex !== hoverBlock ? units().find((u) => u.hex === hex)?.id ?? null : null;
+    const id = hex && hex !== hoverBlock ? unitAt(hex)?.id ?? null : null;
     pointer = { x: ev.clientX, y: ev.clientY };
     // Terrain only where no unit stands, and not on a hex just given an order (#97): its box would cover the confirmation.
-    const bare = hex && hex !== hoverBlock && !units().some((u) => u.hex === hex) ? hex : null;
+    const bare = hex && hex !== hoverBlock && !unitAt(hex) ? hex : null;
     if (bare !== hoveredHex) {
       clearTimeout(hexTimer);
       if (hoveredHex) { hoveredHex = null; if (!id) showInfo(); }
@@ -1439,7 +1451,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     cancelPress();
     if (ev.pointerType !== 'touch') return;
     const hex = (ev.target as Element).closest<SVGElement>('[data-hex]')?.dataset.hex;
-    const unit = hex ? units().find((u) => u.hex === hex) : undefined;
+    const unit = hex ? unitAt(hex) : undefined;
     if (!unit && !(hex && terrainHtml(hex))) return; // a unit, or a hex (every hex has a box since #96)
     press = { x: ev.clientX, y: ev.clientY, timer: window.setTimeout(() => {
       press = null;
