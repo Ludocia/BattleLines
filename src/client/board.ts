@@ -472,8 +472,17 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   function zoomToFit(): void {
     const wrap = document.getElementById('mapwrap')!;
     const { w, h } = baseSize();
-    setZoom(Math.min(wrap.clientWidth / w, wrap.clientHeight / h, 2));
+    const both = Math.min(wrap.clientWidth / w, wrap.clientHeight / h, 2);
+    // On a phone (#120) the whole map is too small to tap: fit its height instead, and scroll sideways.
+    if (smallScreen() && both < MIN_OPEN_ZOOM.touch) {
+      setZoom(Math.min(2, Math.max(MIN_OPEN_ZOOM.touch, wrap.clientHeight / h)));
+      say(`Fitted to the map's height, so the hexes are big enough to tap: scroll sideways for the rest, or press − to see it all.`);
+      return;
+    }
+    setZoom(both);
   }
+  /** A touch screen, or a narrow one: hexes must stay big enough to tap (#120). */
+  const smallScreen = () => touch || (document.getElementById('mapwrap')?.clientWidth ?? 1000) < 600;
 
   function centerOn(hex: HexKey, smooth: boolean): void {
     const wrap = document.getElementById('mapwrap');
@@ -1440,6 +1449,13 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (swallowClick) { swallowClick = false; return; }
     if (drag?.moved) return;
     const hex = (ev.target as Element).closest<SVGElement>('[data-hex]')?.dataset.hex;
+    // Too small to tap (#120): the first tap zooms in around that point, so it can't hit the wrong hex.
+    if (hex && touch && zoom < MIN_OPEN_ZOOM.touch - 0.01) {
+      const r = wrap.getBoundingClientRect();
+      setZoom(MIN_OPEN_ZOOM.touch, { x: (ev.clientX - r.left + wrap.scrollLeft) / zoom, y: (ev.clientY - r.top + wrap.scrollTop) / zoom });
+      say('Zoomed in so the hexes are big enough to tap: tap again to choose.');
+      return;
+    }
     if (hex) onHexClick(hex);
   });
 
@@ -1457,6 +1473,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const at = mine.findIndex((u) => u.id === selected);
       return focusUnit(mine[(at + Number(cycle) + mine.length) % mine.length].id);
     }
+    if (z === 'in' || z === 'out') say('');
     if (z === 'in') zoomStep(1);
     else if (z === 'out') zoomStep(-1);
     else if (z === 'fit') zoomToFit();
