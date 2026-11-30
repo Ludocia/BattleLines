@@ -293,7 +293,7 @@ function setupScreen(): void {
         <label>Scenario <select name="scenario">${scenarioOptions}</select></label>
         <p class="hint" id="scenario-about"></p>
         <label id="objectives-row">Number of objectives <select name="objectives">${OBJECTIVE_OPTIONS.map((n) => `<option value="${n}">${n}</option>`).join('')}</select></label>
-        <label>Rounds <select name="rounds"></select></label>
+        <label>Rounds <select name="rounds"></select><span class="small hint rounds-note" hidden></span></label>
         <label>Point limit (per player) <select name="points">${pointOptions}</select></label>
         <label>Number of players <select name="count"></select></label>
         <div id="names"></div>
@@ -361,6 +361,10 @@ function setupScreen(): void {
     // The rounds a map size allows (#109): at least 8 on a Small map.
     roundsSel.innerHTML = roundOptions(size.id).map((n) => `<option value="${n}">${n} rounds</option>`).join('');
     roundsSel.value = String(size.turnLimit);
+    // Say why some choices are missing (#122).
+    const note = form.querySelector<HTMLElement>('.rounds-note')!;
+    note.textContent = size.minRounds ? ` A ${size.name.replace(/ \(.*$/, '')} map takes at least ${size.minRounds} rounds, so the armies have time to meet.` : '';
+    note.hidden = !size.minRounds;
     objSel.value = String(size.objectives);
   };
   scSel.onchange = fillScenario;

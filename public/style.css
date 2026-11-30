@@ -333,3 +333,6 @@ svg .target-mark.far { stroke-width: 1.8; stroke-dasharray: 2 4; }
 svg .attack-from { pointer-events: none; fill: none; stroke: #b3261e; stroke-width: 1.6; stroke-opacity: .7; }
 svg .attack-from.strong { stroke-width: 2.4; stroke-opacity: 1; }
 .key-svg { vertical-align: -3px; margin-right: 3px; }
+/* Last turn's moves (#124): dashed in the mover's colour on a pale halo, so they don't read as rivers. */
+svg .path.trail-halo { stroke: #fffbe9; stroke-width: 5.5; opacity: .8; }
+svg .path.trail { stroke-width: 2.5; stroke-dasharray: 6 4; opacity: .9; }
