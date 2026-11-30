@@ -535,6 +535,8 @@ function playScreen(game: Game): void {
     preview: (orders) => previewTurn(state, orders),
     threats: threatsFor(state, playerId(me)),
     attackOptions: (unitId, hex, facing, supporters) => attackOptions(state, unitId, hex, facing, supporters),
+    // The first-game coach (#144) starts on until this browser has seen a battle through to the end.
+    coach: !recentGames().some((g) => g.status === 'finished'),
     onEndTurn: async (orders, summaryHtml) => {
       const ended = endTurn(game, orders);
       const hash = await encodeGame(ended.link);

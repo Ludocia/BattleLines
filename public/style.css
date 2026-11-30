@@ -343,3 +343,4 @@ svg .claim-flag { pointer-events: none; } /* Hold the Field flags (#127) */
 svg .planned.phantom { opacity: .45; }
 svg .planned.phantom circle { stroke-dasharray: 3 3; }
 .card-note { display: block; margin-top: 4px; }
+.maptools .coach-toggle[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }

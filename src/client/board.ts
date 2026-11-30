@@ -60,6 +60,8 @@ export interface BoardContext {
   actions?: { id: string; label: string }[];
   /** End turn (#44): the page shows the link and sharing options, with this summary of what the turn does. */
   onEndTurn?: (orders: PlayerOrders, summaryHtml: string) => Promise<void>;
+  /** Whether the first-game coach (#144) starts on, unless the player has turned it on or off. */
+  coach?: boolean;
   /** Concede the battle (#143), once the player has confirmed. */
   onConcede?: (summaryHtml: string) => Promise<void>;
   /** Exactly what ending the turn with these orders would do (orders mode). */
@@ -80,6 +82,10 @@ export interface BoardContext {
   /** Open the result box when the board opens (#78): a finished game's link, or the turn that ended it. */
   showResult?: boolean;
 }
+
+/** The first-game coach (#144): on or off as the player last set it, remembered by the browser. */
+const COACH_KEY = 'battlelines:coach';
+const coachSetting = (): boolean | null => { try { const v = localStorage.getItem(COACH_KEY); return v === 'on' ? true : v === 'off' ? false : null; } catch { return null; } };
 
 /** Whether the threat display is on (#104): it stays on from screen to screen until turned off. */
 let threatsOn = false;
@@ -309,7 +315,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       if (stops.has(hex)) {
         const prev = orders[unit.id]?.target;
         routeTo(unit, hex, routes);
-        const kept = keepTarget(unit, prev) + dangerNote(unit);
+        const kept = keepTarget(unit, prev) + dangerNote(unit) + coachMove(unit);
         blockTerrainBox(hex);
         // A detour (#95): say why the route is longer than the hex is far.
         const steps = pathOf(unit.id).length;
@@ -347,8 +353,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       setTarget(unit.id, cancel ? null : here.id);
       blockTerrainBox(hex);
       say(cancel ? `${unit.name} will not attack ${sideOf(here.owner)} ${here.name}.`
-        : !weak(option) ? `${unit.name} will attack ${sideOf(here.owner)} ${here.name}: ${plural(option.hits, 'hit')}, ${tallyShort(option)}.${joins(option)}`
-          : `${unit.name} will attack ${sideOf(here.owner)} ${here.name}, but only for the minimum ${plural(option.hits, 'hit')}: ${tallyShort(option)}.${joins(option)}`);
+        : !weak(option) ? `${unit.name} will attack ${sideOf(here.owner)} ${here.name}: ${plural(option.hits, 'hit')}, ${tallyShort(option)}.${joins(option)}${coachAttack(unit, option)}`
+          : `${unit.name} will attack ${sideOf(here.owner)} ${here.name}, but only for the minimum ${plural(option.hits, 'hit')}: ${tallyShort(option)}.${joins(option)}${coachAttack(unit, option)}`);
       return render();
     }
     if (unit && canOrder() && here && !here.own) { // an enemy it can reach only by moving (#113)
@@ -411,6 +417,37 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     return ` Next turn ${plural(list.length, 'enemy', 'enemies')} could strike it there: up to ${plural(all.hits, 'hit')}${list.length > 1 ? ' together' : ''}${all.hits >= all.strength ? ', enough to destroy it' : ''}.`;
   }
 
+  // ---- the first-game coach (#144): a tip at the moment a common mistake is being made, once a turn each.
+  let coachOn = coachSetting() ?? !!ctx.coach;
+  const coachSaid = new Set<string>();
+  const tip = (kind: string, text: string) => { if (!coachOn || coachSaid.has(kind)) return ''; coachSaid.add(kind); return ` Coach: ${text}`; };
+  /** After a move order: a unit about to be ganged up on, or left next to an enemy it isn't attacking. */
+  function coachMove(u: OwnUnit): string {
+    if (!coachOn) return '';
+    const end = plannedEnd(u);
+    const t = ctx.threats?.(toOrders());
+    const list = t?.byHex[end.hex] ?? [];
+    if (t && list.length > 1 && t.together(list, u.id, end.hex, end.facing).hits >= u.strength) {
+      return tip('gang', 'several enemies could gang up on it there. Keep your units close together, where they can strike back together, or stop out of reach.');
+    }
+    if (!orders[u.id]?.target && others().some((e) => distance(e.hex, end.hex) === 1)) {
+      return tip('adjacent', 'a unit that stops next to an enemy without attacking it will be attacked first, on the enemy\'s turn. Attack it, or stop out of reach.');
+    }
+    return '';
+  }
+  /** After an attack order: a flank or rear attack in reach, or a friend that could join in for support. */
+  function coachAttack(u: OwnUnit, o: AttackOption): string {
+    if (!coachOn) return '';
+    if (o.arc === 'front' && (attackReach(u).all.get(o.target.id) ?? []).some((r) => r.option.arc !== 'front')) {
+      return tip('flank', 'attacking an enemy\'s side (+1) or rear (+2) hits harder than its front. The crosshairs show where your unit could attack from.');
+    }
+    const supported = o.tally.some((l) => l.label.startsWith('support'));
+    if (!supported && myUnits().some((m) => m.id !== u.id && !orders[m.id]?.target && attackReach(m).best.has(o.target.id))) {
+      return tip('support', 'each of your other units attacking the same enemy this turn adds +1 (up to +2). Gang up on one enemy at a time.');
+    }
+    return '';
+  }
+
   /** The steps of the cheapest route to a hex, from `reachable`'s routes. */
   function routeSteps(routes: Map<HexKey, { cost: number; prev: HexKey }>, to: HexKey): HexKey[] {
     const steps: HexKey[] = [];
@@ -446,8 +483,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const o = r.option;
     const how = o.ranged ? 'fire at' : 'attack';
     const where = path.length ? `move ${plural(path.length, 'hex', 'hexes')}${r.facing !== undefined ? ', turn' : ''} and ${how}` : r.facing !== undefined ? `turn and ${how}` : how;
-    say(!weak(o) ? `${unit.name} will ${where} ${sideOf(enemy.owner)} ${enemy.name}: ${plural(o.hits, 'hit')}, ${tallyShort(o)}.${path.length ? ` ${danger === null ? 'The best place to attack from' : danger ? `The safest good place to attack from, though ${plural(danger, 'enemy', 'enemies')} could strike it there next turn` : 'The safest good place to attack from: no enemy can strike it there next turn'}; move it elsewhere to change it.` : ''}`
-      : `${unit.name} will ${where} ${sideOf(enemy.owner)} ${enemy.name}, but only for the minimum ${plural(o.hits, 'hit')} from anywhere it can reach: ${tallyShort(o)}.`);
+    say(!weak(o) ? `${unit.name} will ${where} ${sideOf(enemy.owner)} ${enemy.name}: ${plural(o.hits, 'hit')}, ${tallyShort(o)}.${path.length ? ` ${danger === null ? 'The best place to attack from' : danger ? `The safest good place to attack from, though ${plural(danger, 'enemy', 'enemies')} could strike it there next turn` : 'The safest good place to attack from: no enemy can strike it there next turn'}; move it elsewhere to change it.` : ''}${coachAttack(unit, o)}`
+      : `${unit.name} will ${where} ${sideOf(enemy.owner)} ${enemy.name}, but only for the minimum ${plural(o.hits, 'hit')} from anywhere it can reach: ${tallyShort(o)}.${coachAttack(unit, o)}`);
   }
 
   /** A tap or click that gave an order (#97): no terrain box on that hex until the pointer leaves it. */
@@ -1438,7 +1475,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <button class="secondary small-btn" data-zoom="in" aria-label="Zoom in">+</button>
       <button class="secondary small-btn" data-zoom="fit">Fit map</button>
       ${ctx.threats && !view.finished ? `<button class="secondary small-btn threat-toggle" data-threats aria-pressed="${threatsOn}" title="Shade the hexes enemy units could strike on their next turn">⚠ Threats</button>` : ''}
-      ${ctx.mode === 'orders' ? /* #74 */ '<span class="undo"><button class="secondary small-btn" data-undo title="Undo the last change to your orders">↶ Undo</button><button class="secondary small-btn" data-clear title="Clear all your orders this turn">Clear all</button></span>' : ''}${ctx.onConcede ? '<button class="secondary small-btn concede" data-concede title="Give up the battle">Concede</button>' : ''}
+      ${ctx.mode === 'orders' ? /* #74 */ '<span class="undo"><button class="secondary small-btn" data-undo title="Undo the last change to your orders">↶ Undo</button><button class="secondary small-btn" data-clear title="Clear all your orders this turn">Clear all</button></span>' : ''}${ctx.mode === 'orders' ? `<button class="secondary small-btn coach-toggle" data-coach aria-pressed="${coachOn}" title="Tips for a first battle, at the moment they matter">Coach</button>` : ''}${ctx.onConcede ? '<button class="secondary small-btn concede" data-concede title="Give up the battle">Concede</button>' : ''}
       ${!setup && !viewOnly ? /* no use during deployment (#62), once the battle is over (#82) or the turn is sent (#83) */ `<span class="cycle"><button class="secondary small-btn" data-cycle="-1" aria-label="Previous unit" title="Previous unit">◀</button><span class="small">your units</span><button class="secondary small-btn" data-cycle="1" aria-label="Next unit" title="Next unit">▶</button></span>` : ''}
       ${setup /* deployment has its own hint (#63) */ ? `<span class="small hint-inline hint-hover">Hover over a unit or terrain for details${ctx.mode === 'deploy' ? ' · press Place, then click a hex in your starting zone · click a placed unit to take it off' : ''}</span>
       <span class="small hint-inline hint-touch">Tap a unit for its details, hold on terrain for its effects${ctx.mode === 'deploy' ? ' · tap Place, then a hex in your starting zone · tap a placed unit to take it off' : ''}</span>`
@@ -1634,6 +1671,14 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (tt) { threatsOn = !threatsOn; tt.setAttribute('aria-pressed', String(threatsOn)); say(threatsOn ? 'Shaded: where enemy units could strike on their next turn, darker where more of them can. Rest on (or press and hold) a hex for which units and how hard.' : ''); return render(); }
     if ((ev.target as Element).closest('[data-clear]')) return clearOrders();
     if ((ev.target as Element).closest('[data-concede]')) return askConcede();
+    const cb = (ev.target as Element).closest<HTMLButtonElement>('[data-coach]');
+    if (cb) {
+      coachOn = !coachOn;
+      try { localStorage.setItem(COACH_KEY, coachOn ? 'on' : 'off'); } catch { /* not remembered */ }
+      cb.setAttribute('aria-pressed', String(coachOn));
+      say(coachOn ? 'Coach on: a tip when a move or attack could go better, at most once a turn for each.' : 'Coach off.');
+      return;
+    }
     const cycle = (ev.target as Element).closest<HTMLElement>('[data-cycle]')?.dataset.cycle;
     if (cycle) {
       const mine = myUnits();

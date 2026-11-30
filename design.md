@@ -156,6 +156,11 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   enemies could strike next turn (#133, from the same `threatsTo` as the overlay); a move or turn keeps the
   attack order if the target is still in reach and says so (#134); a unit that can't attack anyone says why
   (#135); and every move order reports the threats where the unit will stand, with `threatTogether` (#136).
+- The first-game coach (#144) lives in the board: after a move or attack order it checks four common
+  mistakes (left next to an enemy without attacking, ganged up on by threats that together destroy it, a
+  front attack with a flank or rear hex in reach, a lone attack a friend could support) and adds one tip,
+  each at most once a turn. It starts on until the browser remembers a finished game; the Coach button's
+  choice is kept in localStorage (`battlelines:coach`).
 - On a touch or narrow screen (#120), Fit map never goes below the opening zoom's tappable size: it fits the
   map's height and scrolls sideways, and below that size a tap zooms in around the point instead of acting.
 - The site root is a landing page (#68): what the game is, how a game goes, and the games this browser

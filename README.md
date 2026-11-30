@@ -36,7 +36,10 @@ screen where the hexes stay big enough to tap.
      attack only after moving has a dotted mark, and a crosshair marks each hex it could attack from: clicking that
      enemy moves the unit to the best hex for the attack, turned to face it.
    The Rules page opens with **How to fight**, six ideas for a first battle, and the box that opens each of the
-   first three rounds gives one of them as a tip.
+   first three rounds gives one of them as a tip. Until you have seen a battle through to the end, the **Coach**
+   adds a tip to an order when it could go better (a unit left next to an enemy it isn't attacking, one that
+   several enemies could gang up on, a flank attack in reach, a friend that could join in); the Coach button
+   turns it on or off.
    A short message over the map says what each click did, or why it did nothing (for example, a hex too far to
    reach); the unit stays selected. A unit ordered to move is drawn where it will end, with a faded phantom where
    it starts, so clicking one of your units always selects it, and the hex a unit is leaving can be clicked to
