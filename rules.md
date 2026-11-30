@@ -6,7 +6,7 @@ dice: the page shows exactly what your orders will do before you end your turn. 
 the game as it plays on the [live site](https://ludocia.github.io/BattleLines/).
 
 <!-- generated:version -->
-These rules are version **19**, the same as the game's link version: a link from another version won't open.
+These rules are version **20**, the same as the game's link version: a link from another version won't open.
 <!-- /generated -->
 
 The numbers in these rules are placeholders while the game is being playtested, and will change.
@@ -246,6 +246,10 @@ lake and out again, but never through it. Every hex also has an
    mirror each other the same way.
    Every objective stands on clear ground: open ground, a hill or a village, with no cliff on any of its
    edges, and at least two sides a unit can come in by without fording a river.
+   The battlefield is also fair by **movement**, not just distance: opposing sides need about the same
+   movement to reach their nearest objective, and all of them, counting slow ground, climbs, roads and
+   bridges, and a stop at the bank for every river forded. The game draws battlefields until one is fair
+   (within 3 movement points), and keeps the fairest if none is.
 6. **Annihilation**: a unit counts when it is destroyed or breaks. Units lost on your turn score for
    you; one of your units destroyed by a free attack as it disengages scores for that enemy.
 7. A player whose units are all gone is out of the game, and loses their turns.

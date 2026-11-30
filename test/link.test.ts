@@ -219,3 +219,12 @@ test('Hold the Field flags (#127) travel in the link', async () => {
   const none = await deployedGame(2);
   assert.equal(none.link.s.o, undefined, 'left out while there are no flags');
 });
+
+test('the map draw travels in the link (#141), and a link naming an impossible draw is refused', async () => {
+  const g = newGame(2);
+  assert.equal(typeof g.link.mt, 'number');
+  const back = await viaLink(g);
+  assert.deepEqual(back.state.map, g.state.map);
+  const bad = structuredClone(g); bad.link.mt = 9999;
+  await assert.rejects(viaLink(bad), LinkError);
+});

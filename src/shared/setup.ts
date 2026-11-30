@@ -2,7 +2,7 @@
 // starting zones, and turn 0, when each player in turn picks an army and places units.
 // The eras, armies and numbers here are PLACEHOLDERS until the rules and datasheets are written.
 import { key, neighbors, facingToward, distance, inBounds, FACING_ANGLES } from './hex.js';
-import { TERRAIN, edgeKey } from './terrain.js';
+import { TERRAIN, edgeKey, stepCost, hasRiver, hasRoad } from './terrain.js';
 import { createRng } from './rng.js';
 import type { Datasheet, DeployEvent, Facing, GameMap, GameState, HexKey, PlayerId, TerrainType, Unit } from './types.js';
 
@@ -246,7 +246,7 @@ const centre = (size: MapSize) => key(Math.floor(size.cols / 2), Math.floor(size
 export const OBJECTIVE_TERRAIN: TerrainType[] = ['open', 'hills', 'village'];
 /** An objective needs at least this many sides a unit can come in by (#107). */
 export const OBJECTIVE_APPROACHES = 2;
-const MAP_TRIES = 40;
+export const MAP_TRIES = 40;
 
 /**
  * Whether an objective hex is fair to fight over (#107): no cliff on any of its edges, and at least
@@ -263,15 +263,102 @@ export function clearObjective(map: GameMap, hex: HexKey): boolean {
   return ways.length >= OBJECTIVE_APPROACHES;
 }
 
+/** What stopping at a river bank costs, in movement, when judging fairness (#141): most of a turn's move. */
+export const FORD_STOP_COST = 3;
+/** How much more one side's movement to the objectives may cost than another's, for a fair map (#141). */
+export const FAIR_TOLERANCE = 3;
+
+/**
+ * The cheapest movement from a starting zone to each objective (#141), as an infantry unit would move:
+ * road steps are cheap, a river without a bridge means stopping at the bank (FORD_STOP_COST more), and
+ * cliffs (two levels or more) can't be climbed.
+ */
+export function objectiveCosts(map: GameMap, zone: HexKey[], objectives: HexKey[]): number[] {
+  const { cols, rows } = map;
+  const idx = (h: HexKey) => { const [c, r] = h.split(',').map(Number); return r * cols + c; };
+  const best = new Map<HexKey, number>(zone.filter((h) => !TERRAIN[map.terrain[idx(h)]].impassable).map((h) => [h, 0]));
+  // A binary heap of [cost, hex], so a big map stays quick (the map is rebuilt each time a link opens).
+  const heap: [number, HexKey][] = [];
+  const push = (e: [number, HexKey]) => {
+    heap.push(e);
+    for (let i = heap.length - 1; i > 0;) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; }
+  };
+  const pop = (): [number, HexKey] => {
+    const top = heap[0]; const last = heap.pop()!;
+    if (heap.length) {
+      heap[0] = last;
+      for (let i = 0; ;) {
+        const l = 2 * i + 1; const r = l + 1; let m = i;
+        if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+        if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+        if (m === i) break;
+        [heap[m], heap[i]] = [heap[i], heap[m]]; i = m;
+      }
+    }
+    return top;
+  };
+  for (const h of best.keys()) push([0, h]);
+  const wanted = new Set(objectives);
+  let found = 0;
+  while (heap.length && found < wanted.size) {
+    const [cost, h] = pop();
+    if (cost > best.get(h)!) continue;
+    if (wanted.has(h)) found++;
+    for (const n of neighbors(h, cols, rows)) {
+      if (Math.abs(map.elevation[idx(n)] - map.elevation[idx(h)]) >= 2) continue;
+      const step = stepCost(map, h, n);
+      if (!Number.isFinite(step)) continue;
+      const c = cost + step + (hasRiver(map, h, n) && !hasRoad(map, h, n) ? FORD_STOP_COST : 0);
+      if (!best.has(n) || c < best.get(n)!) { best.set(n, c); push([c, n]); }
+    }
+  }
+  return objectives.map((o) => best.get(o) ?? Infinity);
+}
+
+/**
+ * How unfair a map's objectives are between opposing starting zones (#141): for each pair of opposing sides
+ * (west and east, north and south, which the objectives mirror, #77), the difference in movement to each
+ * side's nearest objective plus the difference in the average movement to all of them; the worst pair
+ * counts. 0 is perfectly even; FAIR_TOLERANCE or less counts as fair.
+ */
+export function unfairness(map: GameMap, zones: HexKey[][], objectives: HexKey[]): number {
+  if (!objectives.length || zones.length < 2) return 0;
+  let worst = 0;
+  for (let i = 0; i + 1 < zones.length; i += 2) worst = Math.max(worst, pairUnfairness(map, [zones[i], zones[i + 1]], objectives));
+  return worst;
+}
+
+function pairUnfairness(map: GameMap, zones: HexKey[][], objectives: HexKey[]): number {
+  const costs = zones.map((z) => objectiveCosts(map, z, objectives));
+  const nearest = costs.map((c) => Math.min(...c));
+  const mean = costs.map((c) => c.reduce((a, b) => a + b, 0) / c.length);
+  const spread = (xs: number[]) => Math.max(...xs) - Math.min(...xs);
+  return spread(nearest) + spread(mean);
+}
+
 /**
  * The battlefield for a game (#107): the map drawn from the game's seed, redrawn from related seeds (in a
  * fixed order, so a link always rebuilds the same map) until every objective is clear; then each objective's
  * hex is made open ground unless it is already open, a hill or a village.
  */
-function battlefield(era: Era, size: MapSize, seed: number, objectives: HexKey[], zones: HexKey[]): GameMap {
-  let map = generateMap(era, size, seed, [...objectives, ...zones]);
-  for (let k = 1; k < MAP_TRIES && !objectives.every((h) => clearObjective(map, h)); k++) {
-    map = generateMap(era, size, (seed + k * 7919) >>> 0, [...objectives, ...zones]);
+function battlefield(era: Era, size: MapSize, seed: number, objectives: HexKey[], sideZones: HexKey[][], mapTry?: number): { map: GameMap; mapTry: number } {
+  // Fair (#141) as well as clear (#107): redraw until every objective is clear and the movement to them is
+  // even between the sides; if no draw manages both, keep the clear one that is fairest (or the first).
+  // The draw chosen travels in the link (#141), so opening a game rebuilds just that one.
+  const zones = sideZones.flat();
+  const draw = (k: number) => generateMap(era, size, (seed + k * 7919) >>> 0, [...objectives, ...zones]);
+  let chosen = mapTry ?? 0;
+  let map = draw(chosen);
+  if (mapTry === undefined) {
+    let best: { map: GameMap; score: number; k: number } | null = null;
+    for (let k = 0; k < MAP_TRIES; k++) {
+      const m = k === 0 ? map : draw(k);
+      if (!objectives.every((h) => clearObjective(m, h))) continue;
+      const score = unfairness(m, sideZones, objectives);
+      if (!best || score < best.score) best = { map: m, score, k };
+      if (score <= FAIR_TOLERANCE) break;
+    }
+    if (best) { map = best.map; chosen = best.k; }
   }
   const at = (h: HexKey) => { const [c, r] = h.split(',').map(Number); return r * size.cols + c; };
   for (const h of objectives) {
@@ -283,7 +370,7 @@ function battlefield(era: Era, size: MapSize, seed: number, objectives: HexKey[]
       if (map.terrain[at(n)] === 'dense_forest' && !neighbors(n, size.cols, size.rows).every((m) => forest(map.terrain[at(m)]))) map.terrain[at(n)] = 'light_forest';
     }
   }
-  return map;
+  return { map, mapTry: chosen };
 }
 
 export function generateMap(era: Era, size: MapSize, seed: number, protectedHexes: HexKey[]): GameMap {
@@ -590,7 +677,11 @@ function riverNetwork(cols: number, rows: number, rng: ReturnType<typeof createR
 export interface SetupPlayer { id: PlayerId; side: number }
 
 /** Scenario choices made at setup; anything left out takes the scenario's and the map size's default. */
-export interface ScenarioOptions { scenario?: string; rounds?: number; objectives?: number }
+export interface ScenarioOptions {
+  scenario?: string; rounds?: number; objectives?: number;
+  /** Which draw of the map to use (#141), as found when the game was created; searched for if left out. */
+  mapTry?: number;
+}
 
 /** A new game at turn 0: map and objectives, no units yet; player 1 deploys first. */
 export function createSetupState(eraId: string, sizeId: string, pointLimit: number, players: SetupPlayer[], seed: number, opts: ScenarioOptions = {}): GameState {
@@ -606,7 +697,6 @@ export function createSetupState(eraId: string, sizeId: string, pointLimit: numb
     scenario.objectives === 'flags' ? players.map((p) => flagHex(size, p.side)) :
     objectiveHexes(size, opts.objectives ?? size.objectives);
   const objectiveOwners = scenario.objectives === 'flags' ? players.map((p) => p.id) : objectives.map(() => null);
-  const zones = players.flatMap((p) => startingZone(size, p.side));
   return {
     era: eraId,
     size: sizeId,
@@ -617,7 +707,7 @@ export function createSetupState(eraId: string, sizeId: string, pointLimit: numb
     turn: 0,
     current: 0,
     turnLimit: opts.rounds ?? size.turnLimit,
-    map: battlefield(era, size, seed, objectives, zones),
+    ...(() => { const b = battlefield(era, size, seed, objectives, players.map((p) => startingZone(size, p.side)), opts.mapTry); return { map: b.map, mapTry: b.mapTry }; })(),
     datasheets: eraDatasheets(era),
     players: players.map((p) => ({ id: p.id, side: p.side })),
     units: [],

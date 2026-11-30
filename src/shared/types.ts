@@ -89,6 +89,8 @@ export interface GameState {
   current: number;
   turnLimit: number;
   map: GameMap;
+  /** Which draw of the map the game uses (#141): the first clear and fair one. Travels in the link as `mt`. */
+  mapTry?: number;
   /** Copied into each game so later datasheet changes don't affect running games. */
   datasheets: Record<string, Datasheet>;
   players: { id: PlayerId; side: number }[];

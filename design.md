@@ -32,6 +32,9 @@ fog of war was dropped because it complicated play and invited players to dig in
      Flags. Hold the Field (#127, #108) keeps a flag per objective in the state (`claims`, packed as `o` and
      left out while there are none): a unit ending its move on an objective plants its side's flag (#131;
      passing through doesn't), and the flags score only when the battle ends.
+   - The battlefield (#107, #141) is redrawn from related seeds until every objective is clear and the
+     opposing sides' movement to the objectives is even (`objectiveCosts`, `unfairness`: river fords count
+     as a stop). The draw chosen travels in the link as `mt`, so opening a game rebuilds only that map.
    - The page produces the link for the next player, with buttons to copy, email or share it.
 4. **Rounds:** a round ends when every player has moved. The game ends after the last round, or when only
    one army is left.

@@ -1,7 +1,7 @@
 // Game lifecycle without a server: set up → turn 0 (each player deploys) → rounds of turns → game
 // over. Every turn produces a new link (see link.ts) that the player sends to the next player.
 // Nothing is hidden: every player sees the whole battlefield.
-import { createSetupState, resolveDeployment, ERAS, MAP_SIZES, POINT_LIMITS, MIN_PLAYERS, maxPlayers, SCENARIOS, roundOptions, OBJECTIVE_OPTIONS, type Deployment } from './setup.js';
+import { createSetupState, resolveDeployment, ERAS, MAP_SIZES, POINT_LIMITS, MIN_PLAYERS, maxPlayers, SCENARIOS, roundOptions, OBJECTIVE_OPTIONS, MAP_TRIES, type Deployment } from './setup.js';
 import { resolvePlayerTurn } from './engine.js';
 import { randomBattleName } from './names.js';
 import { decodeFragment, encodeFragment, LinkError, LINK_VERSION, sha256, toB64u } from './link.js';
@@ -47,6 +47,8 @@ export interface GameLink {
   sc: string;
   rounds: number;
   obj?: number;
+  /** Which draw of the map to use (#141); 0 when left out. */
+  mt?: number;
   /** Player names, in turn order (shuffled when the game was set up). */
   players: string[];
   s: PackedState;
@@ -71,14 +73,15 @@ export function packState(state: GameState): PackedState {
   };
 }
 
-type Setup = Pick<GameLink, 'era' | 'size' | 'points' | 'players' | 'seed' | 'sc' | 'rounds' | 'obj'>;
+type Setup = Pick<GameLink, 'era' | 'size' | 'points' | 'players' | 'seed' | 'sc' | 'rounds' | 'obj' | 'mt'>;
 
 function baseState(g: Setup): GameState {
   if (!ERAS[g.era]) throw new LinkError(`This link uses an era this version doesn't have (${g.era}).`);
   if (!MAP_SIZES[g.size]) throw new LinkError(`This link uses a map size this version doesn't have (${g.size}).`);
   if (!SCENARIOS[g.sc]) throw new LinkError(`This link uses a scenario this version doesn't have (${g.sc}).`);
+  if (g.mt !== undefined && !(Number.isInteger(g.mt) && g.mt >= 0 && g.mt < MAP_TRIES)) throw new LinkError('This link names a map this version can\'t draw.');
   return createSetupState(g.era, g.size, g.points, g.players.map((_, i) => ({ id: playerId(i), side: i })), g.seed,
-    { scenario: g.sc, rounds: g.rounds, objectives: g.obj });
+    { scenario: g.sc, rounds: g.rounds, objectives: g.obj, mapTry: g.mt });
 }
 
 export function unpackState(g: Setup, packed: PackedState): GameState {
@@ -185,6 +188,7 @@ export function createGame(g: NewGame): Game {
     h: [],
   };
   const state = baseState(link);
+  link.mt = state.mapTry ?? 0; // the fair draw found (#141), so opening the link needn't search
   link.s = packState(state);
   return { link, state };
 }

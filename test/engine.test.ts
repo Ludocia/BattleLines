@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { neighbors, distance, line, label, facingToward, arcOf, FACING_NAMES, inBounds } from '../src/shared/hex.js';
 import { TERRAIN, edgeKey, stepCost, hasBridge, RIVER_CROSSING_COST, ROAD_STEP_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK } from '../src/shared/terrain.js';
-import { SCENARIOS, HILL_TARGET, FLAG_POINTS, flagHex, middleHex, clearObjective, OBJECTIVE_TERRAIN, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ERAS, MAP_SIZES, eraDatasheets, generateMap, buildMap } from '../src/shared/setup.js';
+import { SCENARIOS, HILL_TARGET, objectiveCosts, unfairness, FAIR_TOLERANCE, FORD_STOP_COST, MAP_TRIES, FLAG_POINTS, flagHex, middleHex, clearObjective, OBJECTIVE_TERRAIN, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ERAS, MAP_SIZES, eraDatasheets, generateMap, buildMap } from '../src/shared/setup.js';
 import { resolvePlayerTurn, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, SUPPORT_MAX, HEIGHT_CAP, MIN_HITS, HIT_DIVISOR, hitsFor, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody, moveReach, moveRoutes, threatsTo, threatHits, threatTogether } from '../src/shared/engine.js';
 import type { GameEvent, AttackEvent, MoraleEvent, Datasheet, GameState, HexKey, PlayerOrders, Unit } from '../src/shared/types.js';
 
@@ -946,6 +946,28 @@ test('objectives are placed evenly between opposing starting zones (#77)', () =>
     assert.equal(zd(size, 0, mid) - zd(size, 1, mid), 1, `${size.id}: one step nearer east`);
     assert.ok(Math.abs(zd(size, 2, mid) - zd(size, 3, mid)) <= 1);
   }
+});
+
+test('objectives are fair by movement, not just distance (#141)', () => {
+  // The cost of reaching an objective counts rivers: a stop at the bank.
+  const s = openState();
+  const zone = ['2,5'];
+  assert.deepEqual(objectiveCosts(s.map, zone, ['4,5']), [2], 'two open steps');
+  s.map.rivers = [edgeKey('2,5', '3,5'), edgeKey('2,5', '3,4'), edgeKey('2,5', '2,4'), edgeKey('2,5', '2,6'), edgeKey('2,5', '1,5'), edgeKey('2,5', '3,6')];
+  const [c] = objectiveCosts(s.map, zone, ['4,5']);
+  assert.equal(c, 2 + RIVER_CROSSING_COST + FORD_STOP_COST, 'fording costs the crossing and the stop');
+  // New games: the map is redrawn until the opposing sides' movement to the objectives is even, and nearly always is.
+  let fair = 0; const N = 24;
+  for (let seed = 1; seed <= N; seed++) {
+    const g = createSetupState('napoleonic', 'small', 150, [{ id: 'p0', side: 0 }, { id: 'p1', side: 1 }], seed * 7717, { scenario: 'hold' });
+    const u = unfairness(g.map, [startingZone(MAP_SIZES.small, 0), startingZone(MAP_SIZES.small, 1)], g.objectives);
+    if (u <= FAIR_TOLERANCE) fair++;
+    assert.ok(g.mapTry! >= 0 && g.mapTry! < MAP_TRIES);
+    // Rebuilt from the draw chosen, the map is the same.
+    const again = createSetupState('napoleonic', 'small', 150, [{ id: 'p0', side: 0 }, { id: 'p1', side: 1 }], seed * 7717, { scenario: 'hold', mapTry: g.mapTry });
+    assert.deepEqual(again.map, g.map);
+  }
+  assert.ok(fair >= N - 1, `${fair} of ${N} maps fair`);
 });
 
 test('objectives stand on clear ground (#107): no cliff, two ways in, open ground, a hill or a village', () => {
