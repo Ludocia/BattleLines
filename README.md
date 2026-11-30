@@ -32,15 +32,22 @@ screen where the hexes stay big enough to tap.
    - click a highlighted hex to move it there (click another to change your mind, or its own hex to stay);
    - press on its new position and drag left or right to turn it;
    - click an enemy it can reach (marked in red, or grey if the attack would do no damage) to attack or fire at it, and again to cancel. Attacks are
-     always optional, and moving or turning the unit cancels its attack, so pick the target last.
+     always optional, and moving or turning the unit cancels its attack, so pick the target last. An enemy it could
+     attack only after moving has a dotted mark, and a crosshair marks each hex it could attack from: clicking that
+     enemy moves the unit to the best hex for the attack, turned to face it.
+   The Rules page opens with **How to fight**, six ideas for a first battle, and the box that opens each of the
+   first three rounds gives one of them as a tip.
    A short message over the map says what each click did, or why it did nothing (for example, a hex too far to
    reach); the unit stays selected. Clicking one of your other units selects it, unless it's already ordered to
-   move away: then the selected unit moves into the hex it's leaving. **Undo** takes back the last change, **Clear all**
-   clears every order, and Escape puts the selected unit down.
+   move away: then the selected unit moves into the hex it's leaving. **Undo** takes back the last change and says
+   what it was (several re-plans of one unit's move count as one change), **Clear all** clears every order, and
+   Escape puts the selected unit down. On a phone, **Fit map** keeps the hexes big enough to tap, fitting the map's
+   height and scrolling sideways; zoomed out further, the first tap zooms in.
    As you plan, the page shows exactly what your orders will do: every attack, with its tally sheet.
-   **⚠ Threats** shades every hex an enemy could attack or fire into on its next turn, darker where more
-   enemies reach, worked out from where your orders will leave things. Hover over a shaded hex, or one of your
-   units, to see which enemies and the most hits they could do.
+   **⚠ Threats** shades every hex an enemy could attack or fire into on its next turn, with a dashed red border
+   where two enemies reach and a solid one where three or more do, worked out from where your orders will leave
+   things. Hover over a shaded hex, or one of your units, to see which enemies, the most hits each could do, and
+   what they could do together.
 4. **End your turn.** Your units move, then attack or fire at the enemies you picked; badly damaged enemies check
    their morale. At the end of each round (after the last player's turn), every player scores for the objectives
    they hold. **End turn** opens a box, **Review and send your

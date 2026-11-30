@@ -132,7 +132,19 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   same moves `resolvePlayerTurn` allows, which a property test checks), and marks the hexes it could then attack
   in close combat or, unless pinned, fire into in range and line of sight. `threatHits` gives the most hits a
   threat could do to a unit standing in a hex, from the best of the hexes it can strike from, using the same
-  tally as combat. The **⚠ Threats** button turns the shading on; the board caches it by the orders.
+  tally as combat. `threatTogether` (#114) adds the threats up, each with support from the others, an upper
+  bound (two attackers may need the same hex). The **⚠ Threats** button turns the shading on; the board caches it
+  by the orders. Three levels (#116): shaded, then a dashed and a solid red border inside the hex.
+- Where a unit could attack from (#113) is worked out in the board, not the engine: for every hex the unit can
+  end its move on (`reachable`), and its own, the board asks `attackOptions` with the facing the move leaves it
+  in and with each facing toward an enemy in range (turning is free). The best attack on each enemy is the most
+  hits, then the shortest move, then no turn; clicking an enemy reachable only that way orders the move, the
+  turn and the attack as one Undo step. Cached per unit and orders.
+- Undo (#118) keeps the orders before each change; consecutive re-plans of one unit's move share a step, and
+  undoing names what changed by comparing the two sets of orders. Objectives are named by where they lie on the
+  map ("the west objective", #119), for the End turn box, the reports and the info boxes.
+- On a touch or narrow screen (#120), Fit map never goes below the opening zoom's tappable size: it fits the
+  map's height and scrolls sideways, and below that size a tap zooms in around the point instead of acting.
 - The site root is a landing page (#68): what the game is, how a game goes, and the games this browser
   remembers. It is plain HTML in `public/index.html`, so it shows before the script loads and link previews
   and search engines can read it; `main.ts` keeps a copy to show again whenever there is no game link. The
