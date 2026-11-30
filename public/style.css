@@ -322,8 +322,11 @@ table.result td .swatch { vertical-align: middle; }
 .placebar .left { margin-left: 4px; }
 /* Threats (#104): where enemy units could strike next turn */
 svg .threat { fill: #b3261e; stroke: none; pointer-events: none; }
-svg .threat.t1 { fill-opacity: .14; } svg .threat.t2 { fill-opacity: .24; } svg .threat.t3 { fill-opacity: .34; }
-.legend i.threat-key { background: rgba(179,38,30,.25); }
+svg .threat.t1 { fill-opacity: .12; } svg .threat.t2 { fill-opacity: .2; } svg .threat.t3 { fill-opacity: .3; }
+/* Distinct levels (#116): two enemies get a dashed red border inside the hex, three or more a solid one. */
+svg .threat-edge { fill: none; stroke: #b3261e; pointer-events: none; }
+svg .threat-edge.t2 { stroke-width: 2; stroke-dasharray: 5 4; stroke-opacity: .85; }
+svg .threat-edge.t3 { stroke-width: 3; }
 .maptools .threat-toggle[aria-pressed="true"] { background: #b3261e; color: #fff; }
 /* Enemies a unit could attack after moving, and the hexes it could attack from (#113). */
 svg .target-mark.far { stroke-width: 1.8; stroke-dasharray: 2 4; }

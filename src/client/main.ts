@@ -8,7 +8,7 @@
 import { mountBoard, SIDE_COLORS, SIDE_NAMES, type BoardContext, type BoardPlayer } from './board.js';
 import { esc, store, openDialog } from './util.js';
 import { ERAS, MAP_SIZES, POINT_LIMITS, MIN_PLAYERS, maxPlayers, zoneOf, SCENARIOS, roundOptions, OBJECTIVE_OPTIONS } from '../shared/setup.js';
-import { boardView, previewTurn, attackOptions, resolvePlayerTurn, threatsTo, threatHits } from '../shared/engine.js';
+import { boardView, previewTurn, attackOptions, resolvePlayerTurn, threatsTo, threatHits, threatTogether } from '../shared/engine.js';
 import {
   createGame, endTurn, deploy, readGame, encodeGame, verifyReplay, turnsSince, packState, playerId, playerIndex,
   type Game, type GameLink, type PackedState, type TurnRecord,
@@ -470,6 +470,10 @@ function threatsFor(state: GameState, viewer: PlayerId): NonNullable<BoardContex
       hits: (t, unitId, hex, facing) => {
         const u = after.units.find((x) => x.id === unitId);
         return u ? threatHits(after, t, { ...u, hex, facing }) : 0;
+      },
+      together: (list, unitId, hex, facing) => {
+        const u = after.units.find((x) => x.id === unitId);
+        return u ? { hits: threatTogether(after, list, { ...u, hex, facing }), strength: u.strength } : { hits: 0, strength: 0 };
       },
     };
   };

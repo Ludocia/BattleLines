@@ -46,7 +46,12 @@ export interface BoardContext {
    * Threats (#104): where the enemies could strike on their next turn, from the position the given orders
    * would leave (or the board as it stands), and the most hits one could do to a unit standing in a hex.
    */
-  threats?: (orders: PlayerOrders | null) => { byHex: Record<HexKey, Threat[]>; hits: (t: Threat, unitId: UnitId, hex: HexKey, facing: Facing) => number };
+  threats?: (orders: PlayerOrders | null) => {
+    byHex: Record<HexKey, Threat[]>;
+    hits: (t: Threat, unitId: UnitId, hex: HexKey, facing: Facing) => number;
+    /** The most hits all the threats could do together (#114), and the unit's strength after this turn. */
+    together: (list: Threat[], unitId: UnitId, hex: HexKey, facing: Facing) => { hits: number; strength: number };
+  };
   /** A notice above the board (HTML). */
   notice?: { kind: 'ok' | 'warn'; html: string };
   /** Opening a link (#44): a dialog with whose turn it is and the reports, with a button to start. */
@@ -612,7 +617,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       for (const [hex, list] of Object.entries(th.byHex)) {
         if (!inBounds(hex, cols, rows)) continue;
         const p = px(hex);
-        out.push(`<polygon class="threat t${Math.min(list.length, 3)}" points="${hexPoints(p.x, p.y)}"/>`);
+        // Three distinct levels (#116): shaded, then a dashed and a solid red border inside the hex.
+        const lvl = Math.min(list.length, 3);
+        out.push(`<polygon class="threat t${lvl}" points="${hexPoints(p.x, p.y)}"/>`);
+        if (lvl > 1) out.push(`<polygon class="threat-edge t${lvl}" points="${hexPoints(p.x, p.y, SIZE * 0.84)}"/>`);
       }
     }
     if (ctx.mode === 'deploy') {
@@ -761,7 +769,15 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const hits = mine ? th!.hits(t, mine.id, hex, facing as Facing) : null;
       return `${esc(sideOf(t.owner))} ${esc(t.name)} (${how}${hits === null ? '' : hits ? `, up to ${plural(hits, 'hit')}` : `, but can't hurt ${esc(mine!.name)} there`})`;
     });
-    return `<b>Threats next turn:</b> ${parts.join('; ')}${mine && list.length > 1 ? '. Each alone; together they would gain support.' : '.'}`;
+    // Together (#114): each with support from the others; enough to destroy the unit?
+    let all = '';
+    if (mine && list.length > 1) {
+      const t = th.together(list, mine.id, hex, facing as Facing);
+      all = t.hits ? ` <b>Together: up to ${plural(t.hits, 'hit')}${t.hits >= t.strength ? `, enough to destroy ${esc(mine.name)}` : ` (strength ${t.strength})`}.</b>` : ' Together they still can\'t hurt it.';
+    }
+    // Hit counts on a hex are for the selected unit standing there (#115): say so.
+    const whose = mine && plannedEnd(mine).hex !== hex ? `, if ${esc(mine.name)} stands here` : '';
+    return `<b>Threats next turn${whose}:</b> ${parts.join('; ')}.${all}`;
   }
 
   /** Who holds an objective hex (#76), for the info boxes; empty if the hex isn't an objective. */
@@ -1197,7 +1213,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     <div class="legend">${(Object.keys(TERRAIN) as (keyof typeof TERRAIN)[]).map((id) => `<span>${legendIcon(id)}${TERRAIN[id].name}</span>`).join('')}
       <span class="elev-scale">elevation ${ELEVATION_COLORS.slice(0, 5).map((col, i) => `<i style="background:${col}" title="elevation ${i}">${i}</i>`).join('')}</span>
       <span><i class="line-key road-key"></i>road</span><span><i class="line-key river-key"></i>river</span><span><i class="line-key bridge-key"></i>bridge</span>
-      <span>◌ objective${view.objectiveOwners.some(Boolean) ? ' (flag: its owner\'s colour)' : ''}; ring: held, in the holder's colour; red dashes: contested</span><span><i class="cliff-key"></i>cliff (2+ levels)</span>${setup ? '' : `<span>dashed outline = planned move</span><span><svg class="key-svg" viewBox="-10 -10 20 20" width="16" height="16"><g class="attack-from strong"><circle r="5"/><path d="M-8,0h16M0,-8v16"/></g></svg>a hex your selected unit could attack from</span>`}${ctx.threats ? '<span><i class="threat-key"></i>threat (with ⚠ Threats on)</span>' : ''}</div>
+      <span>◌ objective${view.objectiveOwners.some(Boolean) ? ' (flag: its owner\'s colour)' : ''}; ring: held, in the holder's colour; red dashes: contested</span><span><i class="cliff-key"></i>cliff (2+ levels)</span>${setup ? '' : `<span>dashed outline = planned move</span><span><svg class="key-svg" viewBox="-10 -10 20 20" width="16" height="16"><g class="attack-from strong"><circle r="5"/><path d="M-8,0h16M0,-8v16"/></g></svg>a hex your selected unit could attack from</span>`}${ctx.threats ? `<span>with ⚠ Threats on, enemies that could strike a hex: ${[1, 2, 3].map((n) => `<svg class="key-svg" viewBox="-11 -11 22 22" width="18" height="18"><polygon class="threat t${n}" points="${hexPoints(0, 0, 10)}"/>${n > 1 ? `<polygon class="threat-edge t${n}" points="${hexPoints(0, 0, 7.5)}"/>` : ''}</svg>${n === 3 ? '3+' : n}`).join(' ')}</span>` : ''}</div>
   </div>
   <aside class="side" id="side"></aside>
 </div>`;

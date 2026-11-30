@@ -688,9 +688,18 @@ export function threatsTo(state: GameState, viewer: PlayerId): Record<HexKey, Th
 }
 
 /** The most hits a threat could do to `target` standing at its hex (#104): the best of the hexes it could strike from, alone. */
-export function threatHits(state: GameState, t: Threat, target: Unit): number {
+export function threatHits(state: GameState, t: Threat, target: Unit, supporters = 0): number {
   const e = state.units.find((u) => u.id === t.unit);
   if (!e) return 0;
   return Math.max(0, ...t.from.filter((r) => (distance(r, target.hex) === 1 ? t.close : t.fire))
-    .map((r) => combatTally(state, { ...e, hex: r }, r, target).hits));
+    .map((r) => combatTally(state, { ...e, hex: r }, r, target, supporters).hits));
+}
+
+/**
+ * The most hits several threats could do to a unit together (#114): each attacks from its best hex with
+ * support from all the others, as the rules give when several units attack the same target in a turn.
+ * An upper bound: two attackers may need the same hex.
+ */
+export function threatTogether(state: GameState, threats: Threat[], target: Unit): number {
+  return threats.reduce((sum, t) => sum + threatHits(state, t, target, threats.length - 1), 0);
 }

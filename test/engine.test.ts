@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { neighbors, distance, line, label, facingToward, arcOf, FACING_NAMES, inBounds } from '../src/shared/hex.js';
 import { TERRAIN, edgeKey, stepCost, hasBridge, RIVER_CROSSING_COST, ROAD_STEP_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK } from '../src/shared/terrain.js';
 import { SCENARIOS, HILL_TARGET, FLAG_POINTS, flagHex, middleHex, clearObjective, OBJECTIVE_TERRAIN, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ERAS, MAP_SIZES, eraDatasheets, generateMap, buildMap } from '../src/shared/setup.js';
-import { resolvePlayerTurn, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, SUPPORT_MAX, HEIGHT_CAP, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody, moveReach, moveRoutes, threatsTo, threatHits } from '../src/shared/engine.js';
+import { resolvePlayerTurn, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, SUPPORT_MAX, HEIGHT_CAP, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody, moveReach, moveRoutes, threatsTo, threatHits, threatTogether } from '../src/shared/engine.js';
 import type { GameEvent, AttackEvent, MoraleEvent, Datasheet, GameState, HexKey, PlayerOrders, Unit } from '../src/shared/types.js';
 
 /** Simple unit types for rule tests (the eras' own units are tested separately). */
@@ -394,6 +394,19 @@ test('threats (#104): where enemies could strike next turn, exactly by the movem
   // A lake in the way: the infantry can't go through it.
   s.map.terrain[8 * 16 + 11] = 'water';
   assert.ok(!moveReach(s, s.units[1]).includes('11,8'));
+});
+
+test('threats together (#114): each attacks with support from the others', () => {
+  const s = openState();
+  s.map.terrain = s.map.terrain.map(() => 'open'); s.map.elevation = s.map.elevation.map(() => 0); s.map.rivers = []; s.map.roads = [];
+  s.units = [unit('a', 'p0', 'infantry', '7,5'), unit('i', 'p1', 'infantry', '9,5'), unit('j', 'p1', 'infantry', '9,7')];
+  const t = threatsTo(s, 'p0')['7,5'];
+  assert.equal(t.length, 2);
+  const alone = t.map((x) => threatHits(s, x, s.units[0]));
+  const both = threatTogether(s, t, s.units[0]);
+  assert.equal(both, t.reduce((n, x) => n + threatHits(s, x, s.units[0], 1), 0));
+  assert.ok(both > alone[0] + alone[1], `support adds hits: ${alone} alone, ${both} together`);
+  assert.equal(threatTogether(s, [t[0]], s.units[0]), alone[0], 'one threat alone has no support');
 });
 
 test('threats (#104): every hex moveReach finds, the rules engine really moves the unit to', () => {
