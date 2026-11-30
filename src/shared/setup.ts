@@ -171,7 +171,7 @@ export const FLAG_POINTS = 2;
 
 export const SCENARIOS: Record<string, Scenario> = {
   hold: { id: 'hold', name: 'Hold the Field', objectives: 'choose',
-    description: 'Objectives in the middle of the map. At the end of each round, every player scores 1 for each objective they hold.' },
+    description: 'Objectives in the middle of the map. Move a unit through or onto an objective to plant your flag there; it stays until an enemy unit moves through. When the battle ends, every player scores 1 for each objective with their flag.' },
   hill: { id: 'hill', name: 'King of the Hill', objectives: 'centre',
     description: `One objective at the centre. At the end of each round, whoever holds it scores 1: the first to ${HILL_TARGET} wins at once.` },
   annihilation: { id: 'annihilation', name: 'Annihilation', objectives: 'none',
@@ -624,6 +624,7 @@ export function createSetupState(eraId: string, sizeId: string, pointLimit: numb
     objectives,
     scenario: scenario.id,
     objectiveOwners,
+    claims: objectives.map(() => null),
     scores: Object.fromEntries(players.map((p) => [p.id, 0])),
     finished: false,
     result: null,

@@ -199,7 +199,7 @@ test('everyone sees the whole board; only the viewer\'s own units get orders dat
 });
 
 test('the board view says who holds each objective, and which are contested (#76)', () => {
-  const s = openState();
+  const s = openState(2, 'decisive'); // holding by standing (Hold the Field uses flags, #127)
   s.objectives = ['3,3', '8,8', '12,4'];
   s.units = [unit('a', 'p0', 'infantry', '3,3'), unit('b', 'p0', 'infantry', '8,8'), unit('c', 'p1', 'infantry', '9,8')];
   const v = boardView(s, 'p1');
@@ -884,22 +884,41 @@ test('scenarios: objectives by scenario, and setup choices for rounds and object
   assert.equal(Object.keys(SCENARIOS).length, 5);
 });
 
-test('scenarios: Hold the Field scores once a round, for every player (#77); Decisive Ground only when the battle ends', () => {
-  for (const scenario of ['hold', 'decisive']) {
-    const s = openState(2, scenario);
-    const [o0, o1] = s.objectives;
-    s.units = [unit('a', 'p0', 'infantry', o0), unit('b', 'p1', 'infantry', o1), unit('z', 'p1', 'infantry', '15,11')];
-    // p0's turn isn't the end of the round: nobody scores.
-    assert.equal(scoreEvents(play(s, 0, {}).events).length, 0, scenario);
-    // p1's turn ends the round: in Hold the Field both players score for what they hold, p0 first.
-    const roundEnd = resolvePlayerTurn({ ...s, current: 1 }, {});
-    assert.deepEqual(scoreEvents(roundEnd.events).map((e) => [e.player, e.reason, e.hex]), scenario === 'hold' ? [['p0', 'hold', o0], ['p1', 'hold', o1]] : [], scenario);
-    // The last turn of the last round: the battle ends.
-    const last = resolvePlayerTurn({ ...s, current: 1, turn: s.turnLimit }, {});
-    assert.equal(last.state.finished, true);
-    const final = scoreEvents(last.events);
-    assert.deepEqual(final.map((e) => [e.player, e.reason, e.hex]), scenario === 'decisive' ? [['p0', 'final', o0], ['p1', 'final', o1]] : [['p0', 'hold', o0], ['p1', 'hold', o1]], scenario);
-  }
+test('scenarios: Decisive Ground scores only when the battle ends', () => {
+  const s = openState(2, 'decisive');
+  const [o0, o1] = s.objectives;
+  s.units = [unit('a', 'p0', 'infantry', o0), unit('b', 'p1', 'infantry', o1), unit('z', 'p1', 'infantry', '15,11')];
+  assert.equal(scoreEvents(play(s, 0, {}).events).length, 0);
+  assert.equal(scoreEvents(resolvePlayerTurn({ ...s, current: 1 }, {}).events).length, 0, 'no running score at the end of a round');
+  const last = resolvePlayerTurn({ ...s, current: 1, turn: s.turnLimit }, {});
+  assert.equal(last.state.finished, true);
+  assert.deepEqual(scoreEvents(last.events).map((e) => [e.player, e.reason, e.hex]), [['p0', 'final', o0], ['p1', 'final', o1]]);
+});
+
+test('scenarios: Hold the Field plants flags by moving through objectives (#127) and scores them when the battle ends (#108)', () => {
+  const s = openState(2, 'hold');
+  const [o0] = s.objectives;
+  const [n1, n2] = neighbors(o0).filter((h) => inBounds(h, s.map.cols, s.map.rows));
+  const beyond = neighbors(o0).find((h) => h !== n1 && h !== n2 && inBounds(h, s.map.cols, s.map.rows) && distance(h, n1) === 2)!;
+  s.units = [unit('a', 'p0', 'infantry', n1), unit('b', 'p1', 'infantry', '15,11'), unit('z', 'p1', 'infantry', '15,10')];
+  assert.deepEqual(s.claims, s.objectives.map(() => null), 'no flags at the start');
+  // p0's unit passes through the objective and stops beyond it: its flag stays when it leaves.
+  const t1 = play(s, 0, { a: { path: [o0, beyond] } });
+  assert.deepEqual(t1.events.filter((e) => e.type === 'claim').map((e) => [(e as { owner: string }).owner, (e as { hex: string }).hex, (e as { from: unknown }).from]), [['p0', o0, null]]);
+  assert.equal(t1.state.claims[0], 'p0');
+  assert.equal(t1.state.units.find((u) => u.id === 'a')!.hex, beyond);
+  assert.equal(boardView(t1.state, 'p1').objectiveHolders[0], 'p0', 'the flag counts for p0 with nobody on it');
+  assert.equal(boardView(t1.state, 'p1').objectiveContested[0], false);
+  // The round ends: no running score in Hold the Field.
+  const s2 = { ...t1.state, units: t1.state.units.map((u) => (u.id === 'b' ? { ...u, hex: n2 } : u)) };
+  const t2 = play(s2, 1, { b: { path: [o0] } });
+  assert.equal(scoreEvents(t2.events).length, 0, 'no score at the end of a round');
+  assert.equal(t2.state.claims[0], 'p1', 'an enemy moving onto it replaces the flag');
+  assert.deepEqual(t2.events.filter((e) => e.type === 'claim').map((e) => (e as { from: unknown }).from), ['p0']);
+  // The battle ends: each flag scores 1 for its owner.
+  const last = play({ ...t2.state, turn: s.turnLimit }, 1, {});
+  assert.equal(last.state.finished, true);
+  assert.deepEqual(scoreEvents(last.events).map((e) => [e.player, e.reason, e.hex]), [['p1', 'final', o0]]);
 });
 
 test('objectives are placed evenly between opposing starting zones (#77)', () => {

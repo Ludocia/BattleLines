@@ -30,8 +30,9 @@ New to wargames? These six ideas win most battles. The rest of the rules give th
   only scratch for the minimum 1 hit (picking one says why). A dotted mark is an enemy it could attack after moving, and a crosshair marks
   each hex it could attack from. Nothing is final until you end your turn: the page shows exactly what
   will happen first.
-- **Points come from objectives.** In most scenarios you score by holding objectives at the end of each
-  round, not by destroying units (section 9). A unit on an objective with no enemy next to it holds it.
+- **Points come from objectives.** In most scenarios you score from objectives, not by destroying units
+  (section 9). In Hold the Field, move a unit through an objective to plant your flag; only the flags
+  standing when the battle ends score, so the last rounds decide it.
 
 ## 1. Setting up
 
@@ -81,9 +82,10 @@ this order:
 3. **Combat**: each of your units that you ordered to attack attacks its target, if it can reach it
    (sections 6 and 7).
 4. **Morale**: badly damaged units check their morale (section 8).
-5. **Scoring**: in **Annihilation**, you score for the enemy units you brought down. Holding objectives and
-   flags scores once a round instead: when the last player's turn of a round ends, every player scores
-   for what they hold then (section 9).
+5. **Scoring**: in **Annihilation**, you score for the enemy units you brought down. In **Hold the
+   Field**, moving through objectives plants your flag during movement, and the flags score when the
+   battle ends. In **King of the Hill** and **Capture the Flags**, holding scores once a round: when the
+   last player's turn of a round ends, every player scores for what they hold then (section 9).
 
 Only the player whose turn it is moves and attacks. The other players' units stand still and don't
 strike back on your turn; they act on their own turns.
@@ -215,18 +217,23 @@ lake and out again, but never through it. Every hex also has an
 <!-- generated:scenarios -->
 | Scenario | How to win |
 | --- | --- |
-| **Hold the Field** | Objectives in the middle of the map. At the end of each round, every player scores 1 for each objective they hold. |
+| **Hold the Field** | Objectives in the middle of the map. Move a unit through or onto an objective to plant your flag there; it stays until an enemy unit moves through. When the battle ends, every player scores 1 for each objective with their flag. |
 | **King of the Hill** | One objective at the centre. At the end of each round, whoever holds it scores 1: the first to 5 wins at once. |
 | **Annihilation** | No objectives. Score the point value of every enemy unit you destroy, or that breaks and disbands. |
 | **Capture the Flags** | Each player has a flag in front of their starting zone. At the end of each round, every player scores 2 for each enemy flag they hold. |
 | **Decisive Ground** | Objectives in the middle of the map, but no running score: when the battle ends, each player scores 1 for each objective they hold. |
 <!-- /generated -->
 
-2. You **hold** an objective when one of your units stands on it with no enemy next to it.
-3. **Holding scores once a round.** In **Hold the Field**, **King of the Hill** and **Capture the Flags**,
-   points for holding objectives and flags are scored at the end of each round, after the last player's
-   turn, for every player at once, in turn order. Holding an objective at the end of your own turn scores
-   nothing by itself: you must still hold it when the round ends.
+2. **Flags (Hold the Field).** A unit that moves through or onto an objective plants its side's flag
+   there, replacing any other. The flag stays when the unit moves on, until an enemy unit moves through or
+   onto the objective. Units standing on an objective or next to it don't change its flag: only moving
+   through it does. The flags score when the battle ends, 1 for each objective with your flag; there is
+   no running score.
+3. In the other scenarios you **hold** an objective when one of your units stands on it with no enemy
+   next to it. **Holding scores once a round** in **King of the Hill** and **Capture the Flags**: at the
+   end of each round, after the last player's turn, for every player at once, in turn order. Holding an
+   objective at the end of your own turn scores nothing by itself: you must still hold it when the round
+   ends. **Decisive Ground** scores what each player holds when the battle ends.
 4. **Hold the Field** and **Decisive Ground** have one, three or five objectives in the middle of the
    map, chosen at setup. **King of the Hill** has one, at the centre. **Capture the Flags** gives each
    player a flag, drawn in their colour, a little in front of their starting zone; holding your own

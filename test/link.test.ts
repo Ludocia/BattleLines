@@ -208,3 +208,14 @@ test('random era-appropriate battle and player names (#54, #55)', () => {
   assert.notEqual(g.link.name, 'Untitled battle');
   assert.equal(createGame({ gameName: 'My battle', era: 'ww2', size: 'small', points: 150, players: ['A', 'B'] }).link.name, 'My battle');
 });
+
+test('Hold the Field flags (#127) travel in the link', async () => {
+  const g = await deployedGame(2);
+  const state = structuredClone(g.state);
+  state.claims = state.objectives.map((_, i) => (i === 0 ? state.players[1].id : null));
+  g.link.s = packState(state);
+  const back = await viaLink(g);
+  assert.deepEqual(back.state.claims, state.claims);
+  const none = await deployedGame(2);
+  assert.equal(none.link.s.o, undefined, 'left out while there are no flags');
+});

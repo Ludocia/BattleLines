@@ -236,6 +236,17 @@ function resolveMovement(state: GameState, ordersByPlayer: Record<PlayerId, Play
     // A unit destroyed by a free attack as it left is reported as destroyed, not as halted (#71).
     if (m.stopped && m.reason && m.unit.strength > 0) events.push({ type: 'halt', unit: m.unit.id, owner: m.unit.owner, hex: m.unit.hex, reason: m.reason });
   }
+  // Hold the Field (#127): every objective a unit moved through or onto now has its side's flag.
+  if (state.scenario === 'hold') {
+    for (const m of movers.values()) {
+      for (const hex of m.traversed.slice(1)) {
+        const i = state.objectives.indexOf(hex);
+        if (i < 0 || state.claims[i] === m.unit.owner) continue;
+        events.push({ type: 'claim', unit: m.unit.id, owner: m.unit.owner, unitType: m.unit.type, hex, from: state.claims[i] });
+        state.claims[i] = m.unit.owner;
+      }
+    }
+  }
 }
 
 // ---------------------------------------------------------------- combat (PLACEHOLDER numbers)
@@ -426,6 +437,13 @@ function resolveMorale(state: GameState, hitIds: UnitId[], events: GameEvent[]):
 
 // ---------------------------------------------------------------- scoring and victory, by scenario (#37)
 
+/**
+ * Who an objective counts for: in Hold the Field, whose flag is on it (#127); otherwise who holds it.
+ */
+export function objectiveHolder(state: GameState, i: number): PlayerId | null {
+  return state.scenario === 'hold' ? state.claims[i] ?? null : holderOf(state, state.objectives[i]);
+}
+
 /** The player holding an objective: one of their units is on it with no enemy next to it. */
 export function holderOf(state: GameState, hex: HexKey): PlayerId | null {
   const units = alive(state);
@@ -441,7 +459,7 @@ const addScore = (state: GameState, events: GameEvent[], e: Omit<ScoreEvent, 'ty
  */
 function scoreRound(state: GameState, events: GameEvent[]): void {
   for (const p of state.players) {
-    if (state.scenario === 'hold' || state.scenario === 'hill') {
+    if (state.scenario === 'hill') { // Hold the Field scores only when the battle ends (#108)
       for (const hex of state.objectives) if (holderOf(state, hex) === p.id) addScore(state, events, { player: p.id, points: 1, reason: 'hold', hex });
     } else if (state.scenario === 'flags') {
       state.objectives.forEach((hex, i) => {
@@ -507,12 +525,12 @@ export function resolvePlayerTurn(prevState: GameState, orders: PlayerOrders): T
   if (wrapped && ownersAlive.size > 1) scoreRound(state, events);
   const hillWon = state.scenario === 'hill' && state.players.some((p) => state.scores[p.id] >= HILL_TARGET);
   if (ownersAlive.size <= 1 || hillWon || (wrapped && state.turn >= state.turnLimit)) {
-    // Decisive Ground: the objectives count once, when the battle ends.
-    if (state.scenario === 'decisive') {
-      for (const hex of state.objectives) {
-        const holder = holderOf(state, hex);
-        if (holder) { state.scores[holder] += 1; events.push({ type: 'score', player: holder, points: 1, reason: 'final', hex }); }
-      }
+    // Decisive Ground, and Hold the Field's flags (#108, #127): the objectives count once, when the battle ends.
+    if (state.scenario === 'decisive' || state.scenario === 'hold') {
+      state.objectives.forEach((hex, i) => {
+        const holder = objectiveHolder(state, i);
+        if (holder && ownersAlive.has(holder)) { state.scores[holder] += 1; events.push({ type: 'score', player: holder, points: 1, reason: 'final', hex }); }
+      });
     }
     const best = Math.max(...state.players.map((p) => (ownersAlive.has(p.id) ? state.scores[p.id] : -Infinity)));
     // The most points wins, ties share the victory; in King of the Hill, the most points once someone reaches the target.
@@ -544,10 +562,11 @@ export function boardView(state: GameState, viewer: PlayerId | null): PlayerView
     map: state.map,
     objectives: state.objectives,
     objectiveOwners: state.objectiveOwners,
-    objectiveHolders: state.objectives.map((hex) => holderOf(state, hex)),
+    objectiveHolders: state.objectives.map((_, i) => objectiveHolder(state, i)),
+    // Hold the Field has no contesting (#127): a flag stays until an enemy moves through.
     objectiveContested: state.objectives.map((hex) => {
       const on = alive(state).find((u) => u.hex === hex);
-      return !!on && holderOf(state, hex) === null;
+      return state.scenario !== 'hold' && !!on && holderOf(state, hex) === null;
     }),
     scenario: state.scenario,
     datasheets: state.datasheets,
@@ -586,7 +605,7 @@ export function previewTurn(state: GameState, orders: PlayerOrders): TurnPreview
   const mine = after.units.filter((u) => u.owner === active);
   const endHex = Object.fromEntries(mine.map((u) => [u.id, u.hex]));
   const endFacing = Object.fromEntries(mine.map((u) => [u.id, u.facing]));
-  return { events, endHex, endFacing, holders: after.objectives.map((hex) => holderOf(after, hex)) };
+  return { events, endHex, endFacing, holders: after.objectives.map((_, i) => objectiveHolder(after, i)) };
 }
 
 export interface AttackOption extends AttackResult {

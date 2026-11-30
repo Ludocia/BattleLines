@@ -25,6 +25,8 @@ export interface PackedState {
   s: number[];
   f: 0 | 1;
   w: GameResult | null;
+  /** Hold the Field (#127): each objective's flag, as a player index, or -1 for none. Left out while there are none. */
+  o?: number[];
 }
 
 /** One player-turn: orders given (or, on turn 0, the deployment) and what happened. */
@@ -65,6 +67,7 @@ export function packState(state: GameState): PackedState {
     s: state.players.map((p) => state.scores[p.id]),
     f: state.finished ? 1 : 0,
     w: state.result,
+    ...(state.claims.some(Boolean) ? { o: state.claims.map((c) => (c ? playerIndex(c) : -1)) } : {}),
   };
 }
 
@@ -97,6 +100,7 @@ export function unpackState(g: Setup, packed: PackedState): GameState {
   });
   state.finished = packed.f === 1;
   state.result = packed.w;
+  if (packed.o) state.claims = state.objectives.map((_, i) => (packed.o![i] >= 0 && packed.o![i] < state.players.length ? playerId(packed.o![i]) : null));
   return state;
 }
 

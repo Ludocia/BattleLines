@@ -596,6 +596,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       // Who holds it (#76): a ring in the holder's colour; red dashes when contested.
       const holder = view.objectiveHolders[i];
       if (holder) out.push(`<circle class="obj-held" cx="${p.x}" cy="${p.y}" r="${SIZE * 0.92}" style="stroke:${colorOf(holder)};fill:${colorOf(holder)}"/>`);
+      // Hold the Field (#127): the flag planted there, as a pennant in its owner's colour.
+      if (holder && view.scenario === 'hold') out.push(`<path class="claim-flag" d="M${p.x + SIZE * 0.35},${p.y - SIZE * 0.2} l0,-${SIZE * 0.75} l${SIZE * 0.5},${SIZE * 0.19} l-${SIZE * 0.5},${SIZE * 0.19}" fill="${colorOf(holder)}" stroke="${colorOf(holder)}" stroke-width="1.5"/>`);
       else if (view.objectiveContested[i]) out.push(`<circle class="obj-contested" cx="${p.x}" cy="${p.y}" r="${SIZE * 0.92}"/>`);
     });
     const sel = ownUnit(selected);
@@ -729,7 +731,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     // No hex coordinates in the text (#42): name the objective instead.
     const what = e.hex ? objectiveName(e.hex) : 'an objective';
     if (e.reason === 'flag') return `for holding ${player(owner ?? '')?.name ?? 'an enemy'}'s flag`;
-    if (e.reason === 'final') return `for holding ${what} when the battle ended`;
+    if (e.reason === 'final') return view.scenario === 'hold' ? `for the flag on ${what} when the battle ended` : `for holding ${what} when the battle ended`;
     return `for holding ${what}`;
   }
 
@@ -753,6 +755,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         ? `${unitDesc(e.unit, e.owner, e.unitType)} held: morale ${e.morale} against ${plural(e.losses, 'loss', 'losses')}.`
         : `${unitDesc(e.unit, e.owner, e.unitType)} broke and disbanded: morale ${e.morale} against ${plural(e.losses, 'loss', 'losses')}.`;
       case 'score': return `${player(e.player)?.name ?? 'Someone'} scored ${e.points} ${scoreWhy(e)}.`;
+      case 'claim': return `${unitDesc(e.unit, e.owner, e.unitType)} planted ${e.owner === ctx.me ? 'your' : `${player(e.owner)?.name ?? 'its side'}'s`} flag on ${objectiveName(e.hex)}${e.from ? `, replacing ${player(e.from)?.name ?? 'the enemy'}'s` : ''}.`;
       case 'gameover': return `Game over. ${e.reason}`;
       default: return (e as { type: string }).type;
     }
@@ -785,7 +788,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   function howToWinHtml(): string {
     const sc = SCENARIOS[view.scenario];
     if (!sc) return '';
-    const holds = view.objectives.length ? ' You <b>hold</b> an objective when one of your units stands on it with no enemy next to it.' : '';
+    const holds = !view.objectives.length ? '' : view.scenario === 'hold'
+      ? ' Only the flags standing when the battle ends score, so the last rounds decide it.'
+      : ' You <b>hold</b> an objective when one of your units stands on it with no enemy next to it.';
     const end = view.scenario === 'hill' ? '' : ` The battle ends after round ${ctx.turnLimit}, or as soon as only one army is left (it wins); otherwise the most points wins.`;
     return `<p><b>${esc(sc.name)}:</b> ${esc(sc.description)}${holds}${end}</p>`;
   }
@@ -848,6 +853,11 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const i = view.objectives.indexOf(hex);
     if (i < 0) return '';
     const holder = view.objectiveHolders[i];
+    if (view.scenario === 'hold') { // flags (#127)
+      const name = esc(objectiveName(hex).replace(/^the /, '').replace(/^./, (c) => c.toUpperCase()));
+      return holder ? `<b>${name}:</b> ${esc(player(holder)?.name ?? '')}'s flag. It scores 1 for them if it's still there when the battle ends; an enemy unit moving through or onto it replaces it.`
+        : `<b>${name}:</b> no flag yet. Move a unit through or onto it to plant yours; flags score when the battle ends.`;
+    }
     const what = view.objectiveOwners[i] ? `${esc(player(view.objectiveOwners[i]!)?.name ?? '')}'s flag` : esc(objectiveName(hex).replace(/^the /, '').replace(/^./, (c) => c.toUpperCase()));
     if (holder) return `<b>${what}:</b> held by ${esc(player(holder)?.name ?? '')}.`;
     if (view.objectiveContested[i]) return `<b>${what}:</b> contested: a unit stands on it, but an enemy is next to it, so nobody holds it.`;
@@ -1192,6 +1202,12 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
    * (its scores are in the list) and in scenarios that don't score for holding.
    */
   function roundScoring(): string {
+    // Hold the Field (#127, #108): flags, scored only when the battle ends.
+    if (view.scenario === 'hold' && pv && ctx.me && !pv.events.some((e) => e.type === 'gameover')) {
+      const mine = view.objectives.filter((_, i) => pv!.holders[i] === ctx.me).map((h) => objectiveName(h));
+      const theirs = view.objectives.map((h, i) => [h, pv!.holders[i]] as const).filter(([, p]) => p && p !== ctx.me).map(([h, p]) => `${objectiveName(h)} (${player(p!)?.name ?? 'the enemy'})`);
+      return `<p class="small round-scoring">Flags score only when the battle ends, after round ${ctx.turnLimit}. When your turn ends your flag will be on ${esc(mine.length ? andList(mine) : 'no objective')}${theirs.length ? `; the enemy's on ${esc(andList(theirs))}` : ''}.</p>`;
+    }
     if (!['hold', 'hill', 'flags'].includes(view.scenario) || !pv || !ctx.me || pv.events.some((e) => e.type === 'gameover')) return ''; // no round end to come
     const eliminated = new Set(view.eliminated);
     const left = ctx.players.filter((p) => !eliminated.has(p.id));
@@ -1206,7 +1222,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
 
   /** Objectives an enemy stands on that the player's units will contest when the turn ends (#119). */
   function contestLine(): string {
-    if (!['hold', 'hill', 'flags'].includes(view.scenario) || !pv || !ctx.me || pv.events.some((e) => e.type === 'gameover')) return ''; // no round end to come
+    if (!['hill', 'flags'].includes(view.scenario) || !pv || !ctx.me || pv.events.some((e) => e.type === 'gameover')) return ''; // no round end to come
     // Contesting (#119): an enemy unit stands on an objective, and one of yours will be next to it.
     const gone = new Set(pv.events.filter((x) => x.type === 'destroyed').map((x) => (x as Extract<GameEvent, { type: 'destroyed' }>).unit));
     const mineEnd = Object.values(pv.endHex);
@@ -1228,6 +1244,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         const arc = e.arc === 'front' ? '' : ` (${e.arc})`;
         return `<li><details><summary>${esc(unitDesc(e.attacker, e.attackerOwner, e.attackerType))} ${e.free ? 'free attack on' : e.ranged ? 'fires at' : 'attacks'} ${esc(unitDesc(e.target, e.targetOwner, e.targetType))}${arc}${e.free ? ' as it disengages' : ''}: <b>${plural(e.hits, 'hit')}</b><div class="small why">${esc(tallyShort(e))}</div></summary>${tallyHtml(e)}</details></li>`;
       }
+      if (e.type === 'claim') return `<li>${esc(describe(e).replace(' planted', ' will plant').replace(', replacing', ', replacing'))}</li>`;
       if (e.type === 'halt') return e.reason && `<li class="warn">${esc(unitDesc(e.unit, e.owner))} will stop early (${esc(e.reason)}).</li>`;
       if (e.type === 'destroyed') return `<li><b>${esc(unitDesc(e.unit, e.owner, e.unitType))} will be destroyed.</b></li>`;
       if (e.type === 'morale') {
@@ -1241,7 +1258,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         if (held[0] !== e) return '';
         const total = held.reduce((n, x) => n + x.points, 0);
         const names = andList(held.map((x) => (x.hex ? objectiveName(x.hex) : 'an objective')));
-        return `<li>${who} will score ${total} for holding ${esc(names)}${e.reason === 'final' ? ' when the battle ends' : ''}.</li>`;
+        return `<li>${who} will score ${total} for ${view.scenario === 'hold' ? `the flags on ${esc(names)}` : `holding ${esc(names)}`}${e.reason === 'final' ? ' when the battle ends' : ''}.</li>`;
       }
       if (e.type === 'gameover') {
         // The last turn (#78): name the winner and the final score.
@@ -1308,7 +1325,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     <div class="legend">${(Object.keys(TERRAIN) as (keyof typeof TERRAIN)[]).map((id) => `<span>${legendIcon(id)}${TERRAIN[id].name}</span>`).join('')}
       <span class="elev-scale">elevation ${ELEVATION_COLORS.slice(0, 5).map((col, i) => `<i style="background:${col}" title="elevation ${i}">${i}</i>`).join('')}</span>
       <span><i class="line-key road-key"></i>road</span><span><i class="line-key river-key"></i>river</span><span><i class="line-key bridge-key"></i>bridge</span>
-      <span>◌ objective${view.objectiveOwners.some(Boolean) ? ' (flag: its owner\'s colour)' : ''}; ring: held, in the holder's colour; red dashes: contested</span><span><i class="cliff-key"></i>cliff (2+ levels)</span>${setup ? '' : `<span>dashed outline = planned move</span><span><svg class="key-svg" viewBox="-10 -10 20 20" width="16" height="16"><g class="attack-from strong"><circle r="5"/><path d="M-8,0h16M0,-8v16"/></g></svg>a hex your selected unit could attack from</span>`}${ctx.threats ? `<span>with ⚠ Threats on, enemies that could strike a hex: ${[1, 2, 3].map((n) => `<svg class="key-svg" viewBox="-11 -11 22 22" width="18" height="18"><polygon class="threat t${n}" points="${hexPoints(0, 0, 10)}"/>${n > 1 ? `<polygon class="threat-edge t${n}" points="${hexPoints(0, 0, 7.5)}"/>` : ''}</svg>${n === 3 ? '3+' : n}`).join(' ')}</span>` : ''}</div>
+      ${view.scenario === 'hold' ? '<span>◌ objective; flag and ring: whose flag is on it</span>' : `<span>◌ objective${view.objectiveOwners.some(Boolean) ? ' (flag: its owner\'s colour)' : ''}; ring: held, in the holder's colour; red dashes: contested</span>`}<span><i class="cliff-key"></i>cliff (2+ levels)</span>${setup ? '' : `<span>dashed outline = planned move</span><span><svg class="key-svg" viewBox="-10 -10 20 20" width="16" height="16"><g class="attack-from strong"><circle r="5"/><path d="M-8,0h16M0,-8v16"/></g></svg>a hex your selected unit could attack from</span>`}${ctx.threats ? `<span>with ⚠ Threats on, enemies that could strike a hex: ${[1, 2, 3].map((n) => `<svg class="key-svg" viewBox="-11 -11 22 22" width="18" height="18"><polygon class="threat t${n}" points="${hexPoints(0, 0, 10)}"/>${n > 1 ? `<polygon class="threat-edge t${n}" points="${hexPoints(0, 0, 7.5)}"/>` : ''}</svg>${n === 3 ? '3+' : n}`).join(' ')}</span>` : ''}</div>
   </div>
   <aside class="side" id="side"></aside>
 </div>`;

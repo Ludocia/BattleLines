@@ -98,6 +98,11 @@ export interface GameState {
   scenario: string;
   /** For each objective, the player whose flag it is (Capture the Flags), or null. */
   objectiveOwners: (PlayerId | null)[];
+  /**
+   * Hold the Field (#127): for each objective, the player whose flag was planted there last, by a unit moving
+   * through or onto it, or null if none has been. Scored when the battle ends (#108).
+   */
+  claims: (PlayerId | null)[];
   scores: Record<PlayerId, number>;
   finished: boolean;
   result: GameResult | null;
@@ -204,7 +209,7 @@ export interface ScoreEvent {
   player: PlayerId;
   points: number;
   /** 'hold': an objective held; 'flag': an enemy flag held; 'kill': an enemy unit destroyed or broken;
-   * 'final': an objective held when the battle ended (Decisive Ground). */
+   * 'final': an objective held when the battle ended (Decisive Ground), or flagged then (Hold the Field, #108). */
   reason: 'hold' | 'flag' | 'kill' | 'final';
   /** The objective, for 'hold', 'flag' and 'final'. */
   hex?: HexKey;
@@ -224,7 +229,17 @@ export interface DeployEvent {
   units: number;
   points: number;
 }
-export type GameEvent = DeployEvent | MoveEvent | HaltEvent | TurnEvent | ClashEvent | AttackEvent | DestroyedEvent | MoraleEvent | ScoreEvent | GameOverEvent;
+/** Hold the Field (#127): a unit moved through or onto an objective and planted its side's flag there. */
+export interface ClaimEvent {
+  type: 'claim';
+  unit: UnitId;
+  owner: PlayerId;
+  unitType: string;
+  hex: HexKey;
+  /** Whose flag it replaced, if any. */
+  from: PlayerId | null;
+}
+export type GameEvent = DeployEvent | MoveEvent | HaltEvent | TurnEvent | ClashEvent | AttackEvent | DestroyedEvent | MoraleEvent | ScoreEvent | ClaimEvent | GameOverEvent;
 
 // ---------------------------------------------------------------- the board as shown to a player
 

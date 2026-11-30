@@ -49,8 +49,9 @@ screen where the hexes stay big enough to tap.
    things. Hover over a shaded hex, or one of your units, to see which enemies, the most hits each could do, and
    what they could do together.
 4. **End your turn.** Your units move, then attack or fire at the enemies you picked; badly damaged enemies check
-   their morale. At the end of each round (after the last player's turn), every player scores for the objectives
-   they hold. **End turn** opens a box, **Review and send your
+   their morale. In Hold the Field, a unit moving through an objective plants your flag there, and the flags
+   score when the battle ends; in King of the Hill and Capture the Flags, every player scores for what they hold
+   at the end of each round (after the last player's turn). Every attack does at least 1 hit. **End turn** opens a box, **Review and send your
    turn**, showing exactly what your turn will do and the link for the next player, with buttons to copy, email or share it. It also
    shows an **email card**: one of several battle pictures with a call to action ("Click here for your next
    turn"), and a short message you can edit, which starts as "Player 2, it's your turn." **Copy card** copies
@@ -65,7 +66,8 @@ screen where the hexes stay big enough to tap.
    The battle ends after the last round, or when only one army is left, and the player with the most
    points wins. In the game, the scenario's name in the bar above the map explains how to win, and so does the
    box that opens each turn. On the map, an objective is ringed in the colour of the player who holds it, or
-   in red dashes when it's contested (a unit is on it, but an enemy is next to it).
+   in red dashes when it's contested (a unit is on it, but an enemy is next to it); in Hold the Field it shows
+   whose flag is on it.
    When the last round begins, a **Final round!** notice says so. The last player's End turn box names the
    winner and the final score, and the final link opens a result: who won and why, and each player's points,
    units left and losses (the **Result** button shows it again). **Rematch** opens the setup form with the same
