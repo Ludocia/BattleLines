@@ -897,16 +897,22 @@ test('scenarios: Decisive Ground scores only when the battle ends', () => {
   assert.deepEqual(scoreEvents(last.events).map((e) => [e.player, e.reason, e.hex]), [['p0', 'final', o0], ['p1', 'final', o1]]);
 });
 
-test('scenarios: Hold the Field plants flags by moving through objectives (#127) and scores them when the battle ends (#108)', () => {
+test('scenarios: Hold the Field plants a flag where a unit ends its move (#127, #131) and scores flags when the battle ends (#108)', () => {
   const s = openState(2, 'hold');
   const [o0] = s.objectives;
   const [n1, n2] = neighbors(o0).filter((h) => inBounds(h, s.map.cols, s.map.rows));
   const beyond = neighbors(o0).find((h) => h !== n1 && h !== n2 && inBounds(h, s.map.cols, s.map.rows) && distance(h, n1) === 2)!;
   s.units = [unit('a', 'p0', 'infantry', n1), unit('b', 'p1', 'infantry', '15,11'), unit('z', 'p1', 'infantry', '15,10')];
   assert.deepEqual(s.claims, s.objectives.map(() => null), 'no flags at the start');
-  // p0's unit passes through the objective and stops beyond it: its flag stays when it leaves.
-  const t1 = play(s, 0, { a: { path: [o0, beyond] } });
-  assert.deepEqual(t1.events.filter((e) => e.type === 'claim').map((e) => [(e as { owner: string }).owner, (e as { hex: string }).hex, (e as { from: unknown }).from]), [['p0', o0, null]]);
+  // Passing through plants nothing (#131).
+  const through = play(s, 0, { a: { path: [o0, beyond] } });
+  assert.equal(through.events.some((e) => e.type === 'claim'), false, 'passing through plants no flag');
+  assert.equal(through.state.claims[0], null);
+  // Ending its move on the objective plants the flag, which stays when the unit leaves.
+  const on = play(s, 0, { a: { path: [o0] } });
+  const t1 = play({ ...on.state, current: 0 }, 0, { a: { path: [beyond] } });
+  assert.equal(t1.events.some((e) => e.type === 'claim'), false, 'leaving plants nothing');
+  assert.deepEqual(on.events.filter((e) => e.type === 'claim').map((e) => [(e as { owner: string }).owner, (e as { hex: string }).hex, (e as { from: unknown }).from]), [['p0', o0, null]]);
   assert.equal(t1.state.claims[0], 'p0');
   assert.equal(t1.state.units.find((u) => u.id === 'a')!.hex, beyond);
   assert.equal(boardView(t1.state, 'p1').objectiveHolders[0], 'p0', 'the flag counts for p0 with nobody on it');

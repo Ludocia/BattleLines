@@ -171,7 +171,7 @@ export const FLAG_POINTS = 2;
 
 export const SCENARIOS: Record<string, Scenario> = {
   hold: { id: 'hold', name: 'Hold the Field', objectives: 'choose',
-    description: 'Objectives in the middle of the map. Move a unit through or onto an objective to plant your flag there; it stays until an enemy unit moves through. When the battle ends, every player scores 1 for each objective with their flag.' },
+    description: `Objectives in the middle of the map. End a unit's move on an objective to plant your flag there; it stays, even when the unit leaves, until an enemy unit ends its move there. When the battle ends, every player scores 1 for each objective with their flag.` },
   hill: { id: 'hill', name: 'King of the Hill', objectives: 'centre',
     description: `One objective at the centre. At the end of each round, whoever holds it scores 1: the first to ${HILL_TARGET} wins at once.` },
   annihilation: { id: 'annihilation', name: 'Annihilation', objectives: 'none',

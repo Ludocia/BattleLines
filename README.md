@@ -50,8 +50,8 @@ screen where the hexes stay big enough to tap.
    things. Hover over a shaded hex, or one of your units, to see which enemies, the most hits each could do, and
    what they could do together.
 4. **End your turn.** Your units move, then attack or fire at the enemies you picked; badly damaged enemies check
-   their morale. In Hold the Field, a unit moving through an objective plants your flag there, and the flags
-   score when the battle ends; in King of the Hill and Capture the Flags, every player scores for what they hold
+   their morale. In Hold the Field, a unit that ends its move on an objective plants your flag there, and the
+   flags score when the battle ends; in King of the Hill and Capture the Flags, every player scores for what they hold
    at the end of each round (after the last player's turn). Every attack does at least 1 hit. **End turn** opens a box, **Review and send your
    turn**, showing exactly what your turn will do and the link for the next player, with buttons to copy, email or share it. It also
    shows an **email card**: one of several battle pictures with a call to action ("Click here for your next

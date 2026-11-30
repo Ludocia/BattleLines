@@ -99,8 +99,8 @@ export interface GameState {
   /** For each objective, the player whose flag it is (Capture the Flags), or null. */
   objectiveOwners: (PlayerId | null)[];
   /**
-   * Hold the Field (#127): for each objective, the player whose flag was planted there last, by a unit moving
-   * through or onto it, or null if none has been. Scored when the battle ends (#108).
+   * Hold the Field (#127): for each objective, the player whose flag was planted there last, by a unit ending
+   * its move on it (#131), or null if none has been. Scored when the battle ends (#108).
    */
   claims: (PlayerId | null)[];
   scores: Record<PlayerId, number>;
@@ -229,7 +229,7 @@ export interface DeployEvent {
   units: number;
   points: number;
 }
-/** Hold the Field (#127): a unit moved through or onto an objective and planted its side's flag there. */
+/** Hold the Field (#127): a unit ended its move on an objective (#131) and planted its side's flag there. */
 export interface ClaimEvent {
   type: 'claim';
   unit: UnitId;

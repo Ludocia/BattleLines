@@ -867,8 +867,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const holder = view.objectiveHolders[i];
     if (view.scenario === 'hold') { // flags (#127)
       const name = esc(objectiveName(hex).replace(/^the /, '').replace(/^./, (c) => c.toUpperCase()));
-      return holder ? `<b>${name}:</b> ${esc(player(holder)?.name ?? '')}'s flag. It scores 1 for them if it's still there when the battle ends; an enemy unit moving through or onto it replaces it.`
-        : `<b>${name}:</b> no flag yet. Move a unit through or onto it to plant yours; flags score when the battle ends.`;
+      return holder ? `<b>${name}:</b> ${esc(player(holder)?.name ?? '')}'s flag. It scores 1 for them if it's still there when the battle ends; an enemy unit ending its move here replaces it.`
+        : `<b>${name}:</b> no flag yet. End a unit's move here to plant yours; flags score when the battle ends.`;
     }
     const what = view.objectiveOwners[i] ? `${esc(player(view.objectiveOwners[i]!)?.name ?? '')}'s flag` : esc(objectiveName(hex).replace(/^the /, '').replace(/^./, (c) => c.toUpperCase()));
     if (holder) return `<b>${what}:</b> held by ${esc(player(holder)?.name ?? '')}.`;

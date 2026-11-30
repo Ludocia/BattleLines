@@ -30,8 +30,8 @@ fog of war was dropped because it complicated play and invited players to dig in
      Annihilation scores units brought down at once; holding objectives and flags scores once a round, for
      every player, when the last player's turn of the round ends (#77), in King of the Hill and Capture the
      Flags. Hold the Field (#127, #108) keeps a flag per objective in the state (`claims`, packed as `o` and
-     left out while there are none): a unit moving through or onto an objective plants its side's flag, and
-     the flags score only when the battle ends.
+     left out while there are none): a unit ending its move on an objective plants its side's flag (#131;
+     passing through doesn't), and the flags score only when the battle ends.
    - The page produces the link for the next player, with buttons to copy, email or share it.
 4. **Rounds:** a round ends when every player has moved. The game ends after the last round, or when only
    one army is left.

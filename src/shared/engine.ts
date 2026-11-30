@@ -236,15 +236,16 @@ function resolveMovement(state: GameState, ordersByPlayer: Record<PlayerId, Play
     // A unit destroyed by a free attack as it left is reported as destroyed, not as halted (#71).
     if (m.stopped && m.reason && m.unit.strength > 0) events.push({ type: 'halt', unit: m.unit.id, owner: m.unit.owner, hex: m.unit.hex, reason: m.reason });
   }
-  // Hold the Field (#127): every objective a unit moved through or onto now has its side's flag.
+  // Hold the Field (#127): a unit that ends its move on an objective (#131: not one it only passes through,
+  // but including one where it was halted) plants its side's flag there.
   if (state.scenario === 'hold') {
     for (const m of movers.values()) {
-      for (const hex of m.traversed.slice(1)) {
-        const i = state.objectives.indexOf(hex);
-        if (i < 0 || state.claims[i] === m.unit.owner) continue;
-        events.push({ type: 'claim', unit: m.unit.id, owner: m.unit.owner, unitType: m.unit.type, hex, from: state.claims[i] });
-        state.claims[i] = m.unit.owner;
-      }
+      if (m.traversed.length < 2 || m.unit.strength <= 0) continue;
+      const hex = m.unit.hex;
+      const i = state.objectives.indexOf(hex);
+      if (i < 0 || state.claims[i] === m.unit.owner) continue;
+      events.push({ type: 'claim', unit: m.unit.id, owner: m.unit.owner, unitType: m.unit.type, hex, from: state.claims[i] });
+      state.claims[i] = m.unit.owner;
     }
   }
 }
@@ -568,7 +569,7 @@ export function boardView(state: GameState, viewer: PlayerId | null): PlayerView
     objectives: state.objectives,
     objectiveOwners: state.objectiveOwners,
     objectiveHolders: state.objectives.map((_, i) => objectiveHolder(state, i)),
-    // Hold the Field has no contesting (#127): a flag stays until an enemy moves through.
+    // Hold the Field has no contesting (#127): a flag stays until an enemy unit ends its move there (#131).
     objectiveContested: state.objectives.map((hex) => {
       const on = alive(state).find((u) => u.hex === hex);
       return state.scenario !== 'hold' && !!on && holderOf(state, hex) === null;
