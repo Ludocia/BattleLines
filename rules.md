@@ -279,7 +279,7 @@ Line infantry, skirmishers and cavalry among villages, forests, marshes and roll
 | Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Line Infantry | 20 | 3 | 1 | 4 | 3 | 3 | 2 | 3 | – |
-| Voltigeurs | 15 | 5 | 2 | 2 | 2 | 3 | 3 | 2 | – |
+| Voltigeurs | 15 | 5 | 2 | 2 | 2 | 3 | 3 | 3 | – |
 | Hussars | 25 | 7 | 1 | 3 | 2 | – | – | 3 | – |
 | Old Guard | 40 | 3 | 1 | 6 | 4 | 4 | 2 | 5 | 1 |
 
@@ -288,7 +288,7 @@ Line infantry, skirmishers and cavalry among villages, forests, marshes and roll
 | Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Redcoats | 20 | 3 | 1 | 4 | 3 | 4 | 2 | 3 | – |
-| 95th Rifles | 15 | 5 | 2 | 2 | 2 | 4 | 4 | 2 | – |
+| 95th Rifles | 15 | 5 | 2 | 2 | 2 | 4 | 4 | 3 | – |
 | Light Dragoons | 25 | 7 | 1 | 3 | 2 | – | – | 3 | – |
 | Foot Guards | 40 | 3 | 1 | 6 | 4 | 4 | 2 | 5 | 1 |
 
@@ -297,7 +297,7 @@ Line infantry, skirmishers and cavalry among villages, forests, marshes and roll
 | Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Line Infantry | 20 | 3 | 1 | 4 | 3 | 3 | 2 | 3 | – |
-| Grenzers | 15 | 5 | 2 | 2 | 2 | 3 | 3 | 2 | – |
+| Grenzers | 15 | 5 | 2 | 2 | 2 | 3 | 3 | 3 | – |
 | Cuirassiers | 30 | 6 | 1 | 4 | 3 | – | – | 4 | – |
 | Grenadiers | 35 | 3 | 1 | 5 | 4 | 3 | 2 | 4 | 1 |
 
@@ -306,7 +306,7 @@ Line infantry, skirmishers and cavalry among villages, forests, marshes and roll
 | Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Landwehr | 15 | 3 | 1 | 3 | 2 | 2 | 2 | 2 | – |
-| Jäger | 15 | 5 | 2 | 2 | 2 | 4 | 3 | 2 | – |
+| Jäger | 15 | 5 | 2 | 2 | 2 | 4 | 3 | 3 | – |
 | Black Hussars | 25 | 7 | 1 | 3 | 2 | – | – | 3 | – |
 | Guard Infantry | 40 | 3 | 1 | 6 | 4 | 4 | 2 | 5 | 1 |
 
@@ -319,7 +319,7 @@ Infantry, recon and armour fighting over forests, hills, marshes and ruined town
 | Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Rifle Squad | 20 | 4 | 1 | 4 | 3 | 3 | 3 | 3 | – |
-| Recon Patrol | 15 | 6 | 2 | 2 | 2 | 2 | 3 | 2 | – |
+| Recon Patrol | 15 | 6 | 2 | 2 | 2 | 2 | 3 | 3 | – |
 | Sherman | 45 | 6 | 1 | 6 | 5 | 5 | 5 | 4 | – |
 | Paratroopers | 30 | 4 | 2 | 4 | 3 | 3 | 3 | 4 | 1 |
 
@@ -328,7 +328,7 @@ Infantry, recon and armour fighting over forests, hills, marshes and ruined town
 | Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Grenadiers | 20 | 4 | 1 | 4 | 3 | 3 | 3 | 3 | – |
-| Scouts | 15 | 6 | 2 | 2 | 2 | 2 | 3 | 2 | – |
+| Scouts | 15 | 6 | 2 | 2 | 2 | 2 | 3 | 3 | – |
 | Panzer IV | 50 | 5 | 1 | 7 | 5 | 6 | 5 | 4 | – |
 | Gebirgsjäger | 30 | 4 | 2 | 4 | 3 | 3 | 3 | 4 | 1 |
 
@@ -346,7 +346,7 @@ Infantry, recon and armour fighting over forests, hills, marshes and ruined town
 | Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Rifle Squad | 15 | 4 | 1 | 3 | 3 | 2 | 3 | 2 | – |
-| Razvedchiki | 15 | 6 | 2 | 2 | 2 | 2 | 3 | 2 | – |
+| Razvedchiki | 15 | 6 | 2 | 2 | 2 | 2 | 3 | 3 | – |
 | T-34 | 45 | 6 | 1 | 6 | 5 | 5 | 5 | 4 | – |
 | Guards Rifles | 25 | 4 | 1 | 4 | 4 | 3 | 3 | 4 | 1 |
 <!-- /generated -->

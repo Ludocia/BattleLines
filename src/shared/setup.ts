@@ -40,25 +40,25 @@ export const ERAS: Record<string, Era> = {
     armies: [
       { id: 'french', name: 'French Empire', description: 'Fast cavalry and the formidable Old Guard.', units: unitsOf('french', [
         { id: 'line', name: 'Line Infantry', code: 'L', points: 20, move: 3, strength: 4, defence: 3, climb: 1, morale: 3, rally: 0, fire: 3, range: 2 },
-        { id: 'voltigeurs', name: 'Voltigeurs', code: 'V', points: 15, move: 5, strength: 2, defence: 2, climb: 2, morale: 2, rally: 0, fire: 3, range: 3 },
+        { id: 'voltigeurs', name: 'Voltigeurs', code: 'V', points: 15, move: 5, strength: 2, defence: 2, climb: 2, morale: 3, rally: 0, fire: 3, range: 3 },
         { id: 'hussars', name: 'Hussars', code: 'H', points: 25, move: 7, strength: 3, defence: 2, climb: 1, morale: 3, rally: 0, fire: 0, range: 0 },
         { id: 'guard', name: 'Old Guard', code: 'G', points: 40, move: 3, strength: 6, defence: 4, climb: 1, morale: 5, rally: 1, fire: 4, range: 2 },
       ]) },
       { id: 'british', name: 'British Army', description: 'Steady redcoats and sharpshooting riflemen.', units: unitsOf('british', [
         { id: 'line', name: 'Redcoats', code: 'L', points: 20, move: 3, strength: 4, defence: 3, climb: 1, morale: 3, rally: 0, fire: 4, range: 2 },
-        { id: 'rifles', name: '95th Rifles', code: 'R', points: 15, move: 5, strength: 2, defence: 2, climb: 2, morale: 2, rally: 0, fire: 4, range: 4 },
+        { id: 'rifles', name: '95th Rifles', code: 'R', points: 15, move: 5, strength: 2, defence: 2, climb: 2, morale: 3, rally: 0, fire: 4, range: 4 },
         { id: 'dragoons', name: 'Light Dragoons', code: 'D', points: 25, move: 7, strength: 3, defence: 2, climb: 1, morale: 3, rally: 0, fire: 0, range: 0 },
         { id: 'guards', name: 'Foot Guards', code: 'G', points: 40, move: 3, strength: 6, defence: 4, climb: 1, morale: 5, rally: 1, fire: 4, range: 2 },
       ]) },
       { id: 'austrian', name: 'Austrian Empire', description: 'Solid infantry, Grenzer skirmishers and heavy cuirassiers.', units: unitsOf('austrian', [
         { id: 'line', name: 'Line Infantry', code: 'L', points: 20, move: 3, strength: 4, defence: 3, climb: 1, morale: 3, rally: 0, fire: 3, range: 2 },
-        { id: 'grenzer', name: 'Grenzers', code: 'Z', points: 15, move: 5, strength: 2, defence: 2, climb: 2, morale: 2, rally: 0, fire: 3, range: 3 },
+        { id: 'grenzer', name: 'Grenzers', code: 'Z', points: 15, move: 5, strength: 2, defence: 2, climb: 2, morale: 3, rally: 0, fire: 3, range: 3 },
         { id: 'cuirassiers', name: 'Cuirassiers', code: 'C', points: 30, move: 6, strength: 4, defence: 3, climb: 1, morale: 4, rally: 0, fire: 0, range: 0 },
         { id: 'grenadiers', name: 'Grenadiers', code: 'G', points: 35, move: 3, strength: 5, defence: 4, climb: 1, morale: 4, rally: 1, fire: 3, range: 2 },
       ]) },
       { id: 'prussian', name: 'Prussian Army', description: 'Landwehr in numbers, Jäger and hussars.', units: unitsOf('prussian', [
         { id: 'landwehr', name: 'Landwehr', code: 'W', points: 15, move: 3, strength: 3, defence: 2, climb: 1, morale: 2, rally: 0, fire: 2, range: 2 },
-        { id: 'jager', name: 'Jäger', code: 'J', points: 15, move: 5, strength: 2, defence: 2, climb: 2, morale: 2, rally: 0, fire: 4, range: 3 },
+        { id: 'jager', name: 'Jäger', code: 'J', points: 15, move: 5, strength: 2, defence: 2, climb: 2, morale: 3, rally: 0, fire: 4, range: 3 },
         { id: 'hussars', name: 'Black Hussars', code: 'H', points: 25, move: 7, strength: 3, defence: 2, climb: 1, morale: 3, rally: 0, fire: 0, range: 0 },
         { id: 'guard', name: 'Guard Infantry', code: 'G', points: 40, move: 3, strength: 6, defence: 4, climb: 1, morale: 5, rally: 1, fire: 4, range: 2 },
       ]) },
@@ -72,13 +72,13 @@ export const ERAS: Record<string, Era> = {
     armies: [
       { id: 'us', name: 'US Infantry Division', description: 'Rifle squads backed by Shermans and paratroopers.', units: unitsOf('us', [
         { id: 'rifles', name: 'Rifle Squad', code: 'R', points: 20, move: 4, strength: 4, defence: 3, climb: 1, morale: 3, rally: 0, fire: 3, range: 3 },
-        { id: 'recon', name: 'Recon Patrol', code: 'P', points: 15, move: 6, strength: 2, defence: 2, climb: 2, morale: 2, rally: 0, fire: 2, range: 3 },
+        { id: 'recon', name: 'Recon Patrol', code: 'P', points: 15, move: 6, strength: 2, defence: 2, climb: 2, morale: 3, rally: 0, fire: 2, range: 3 },
         { id: 'sherman', name: 'Sherman', code: 'T', points: 45, move: 6, strength: 6, defence: 5, climb: 1, morale: 4, rally: 0, fire: 5, range: 5 },
         { id: 'airborne', name: 'Paratroopers', code: 'A', points: 30, move: 4, strength: 4, defence: 3, climb: 2, morale: 4, rally: 1, fire: 3, range: 3 },
       ]) },
       { id: 'german', name: 'German Panzergrenadiers', description: 'Grenadiers with heavy armour and mountain troops.', units: unitsOf('german', [
         { id: 'grenadiers', name: 'Grenadiers', code: 'G', points: 20, move: 4, strength: 4, defence: 3, climb: 1, morale: 3, rally: 0, fire: 3, range: 3 },
-        { id: 'scouts', name: 'Scouts', code: 'S', points: 15, move: 6, strength: 2, defence: 2, climb: 2, morale: 2, rally: 0, fire: 2, range: 3 },
+        { id: 'scouts', name: 'Scouts', code: 'S', points: 15, move: 6, strength: 2, defence: 2, climb: 2, morale: 3, rally: 0, fire: 2, range: 3 },
         { id: 'panzer', name: 'Panzer IV', code: 'P', points: 50, move: 5, strength: 7, defence: 5, climb: 1, morale: 4, rally: 0, fire: 6, range: 5 },
         { id: 'gebirgs', name: 'Gebirgsjäger', code: 'J', points: 30, move: 4, strength: 4, defence: 3, climb: 2, morale: 4, rally: 1, fire: 3, range: 3 },
       ]) },
@@ -90,7 +90,7 @@ export const ERAS: Record<string, Era> = {
       ]) },
       { id: 'soviet', name: 'Soviet Rifle Division', description: 'Masses of riflemen with T-34s.', units: unitsOf('soviet', [
         { id: 'riflemen', name: 'Rifle Squad', code: 'R', points: 15, move: 4, strength: 3, defence: 3, climb: 1, morale: 2, rally: 0, fire: 2, range: 3 },
-        { id: 'scouts', name: 'Razvedchiki', code: 'S', points: 15, move: 6, strength: 2, defence: 2, climb: 2, morale: 2, rally: 0, fire: 2, range: 3 },
+        { id: 'scouts', name: 'Razvedchiki', code: 'S', points: 15, move: 6, strength: 2, defence: 2, climb: 2, morale: 3, rally: 0, fire: 2, range: 3 },
         { id: 't34', name: 'T-34', code: 'T', points: 45, move: 6, strength: 6, defence: 5, climb: 1, morale: 4, rally: 0, fire: 5, range: 5 },
         { id: 'guards', name: 'Guards Rifles', code: 'G', points: 25, move: 4, strength: 4, defence: 4, climb: 1, morale: 4, rally: 1, fire: 3, range: 3 },
       ]) },
