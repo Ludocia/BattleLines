@@ -88,6 +88,9 @@ const FOCUS_ZOOM = 1.25;         // minimum zoom when jumping to a unit
 const MIN_OPEN_ZOOM = { touch: 0.8, mouse: 0.65 };
 const MAX_OPEN_ZOOM = 1.5;
 
+/** The best attack a unit could make on an enemy this turn, and from where (#113). */
+type Reach = { option: AttackOption; hex: HexKey; facing: Facing | undefined; steps: number };
+
 export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   document.querySelectorAll('dialog.bl-dialog').forEach((d) => d.remove()); // a new screen closes any dialog (#44)
   let orders: Record<UnitId, Plan> = {};
@@ -146,6 +149,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   /** Threats (#104), worked out once per set of orders while the display is on. */
   let th: ReturnType<NonNullable<BoardContext['threats']>> | null = null;
   let thKey = '';
+  /** Where the selected unit could attack from (#113), worked out once per unit and set of orders. */
+  let reachCache: { key: string; value: { best: Map<UnitId, Reach>; from: Map<HexKey, AttackOption[]> } } | null = null;
   const pvAttacks = (): AttackEvent[] => (pv?.events ?? []).filter((e): e is AttackEvent => e.type === 'attack');
   // Undo (#74): every change to the orders saves the orders before it.
   const history: Record<UnitId, Plan>[] = [];
@@ -240,11 +245,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     pinned = null;
     pinnedHex = null;
     say(''); // a new click replaces the last message (#74)
-    const routeTo = (u: OwnUnit, to: HexKey, routes: Map<HexKey, { cost: number; prev: HexKey }>) => {
-      const steps: HexKey[] = [];
-      for (let h = to; routes.has(h); h = routes.get(h)!.prev) steps.unshift(h);
-      setPath(u.id, steps);
-    };
+    const routeTo = (u: OwnUnit, to: HexKey, routes: Map<HexKey, { cost: number; prev: HexKey }>) => setPath(u.id, routeSteps(routes, to));
     if (unit && canOrder()) {
       // A hex where one of your units stands (#103): if that unit is already ordered to leave and the selected
       // unit can end its move there, one click moves the selected unit in; otherwise it selects that unit.
@@ -309,6 +310,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
           : `${unit.name} will attack ${sideOf(here.owner)} ${here.name}, but do no damage: ${tallyShort(option)}.`);
       return render();
     }
+    if (unit && canOrder() && here && !here.own) { // an enemy it can reach only by moving (#113)
+      const r = attackReach(unit).best.get(here.id);
+      if (r) { moveToAttack(unit, here, r); blockTerrainBox(hex); return render(); }
+    }
     if (here && !here.own && ctx.mode !== 'deploy') { // an enemy: show its info box, keep the selection
       pinned = wasPinned === here.id ? null : here.id;
       return render();
@@ -320,6 +325,29 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     hovered = null;
     hoverBlock = selected ? hex : null;
     render();
+  }
+
+  /** The steps of the cheapest route to a hex, from `reachable`'s routes. */
+  function routeSteps(routes: Map<HexKey, { cost: number; prev: HexKey }>, to: HexKey): HexKey[] {
+    const steps: HexKey[] = [];
+    for (let h = to; routes.has(h); h = routes.get(h)!.prev) steps.unshift(h);
+    return steps;
+  }
+
+  /**
+   * Move a unit to the best hex for attacking an enemy it can't reach from its planned position (#113),
+   * turn it to face the enemy if it must, and order the attack: one change, so one Undo takes it back.
+   */
+  function moveToAttack(unit: OwnUnit, enemy: EnemyUnit, r: Reach): void {
+    saveForUndo();
+    const path = r.hex === unit.hex ? [] : routeSteps(reachable(unit).routes, r.hex);
+    orders[unit.id] = { path, ...(r.facing !== undefined ? { facing: r.facing } : {}), target: enemy.id };
+    dirty = true;
+    const o = r.option;
+    const how = o.ranged ? 'fire at' : 'attack';
+    const where = path.length ? `move ${plural(path.length, 'hex', 'hexes')}${r.facing !== undefined ? ', turn' : ''} and ${how}` : r.facing !== undefined ? `turn and ${how}` : how;
+    say(o.hits ? `${unit.name} will ${where} ${sideOf(enemy.owner)} ${enemy.name}: ${plural(o.hits, 'hit')}, ${tallyShort(o)}.${path.length ? ' The best place to attack from: move it elsewhere to change it.' : ''}`
+      : `${unit.name} will ${where} ${sideOf(enemy.owner)} ${enemy.name}, but do no damage from anywhere it can reach: ${tallyShort(o)}.`);
   }
 
   /** A tap or click that gave an order (#97): no terrain box on that hex until the pointer leaves it. */
@@ -527,10 +555,24 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const sel = ownUnit(selected);
     if (sel && canOrder()) {
       for (const hex of reachable(sel).stops) { const p = px(hex); out.push(`<polygon class="reach" points="${hexPoints(p.x, p.y)}"/>`); }
-      for (const o of targetOptions(sel)) {
+      const now = targetOptions(sel);
+      for (const o of now) {
         const p = px(o.target.hex);
         // An attack that would do no damage is marked grey (#73).
         out.push(`<polygon class="target-mark${orders[sel.id]?.target === o.target.id ? ' on' : ''}${o.hits ? '' : ' none'}" points="${hexPoints(p.x, p.y, SIZE * 0.86)}"/>`);
+      }
+      // Enemies it could attack after moving (#113): a thinner mark, and a crosshair on each hex it could attack from.
+      const { best, from } = attackReach(sel);
+      for (const [id, r] of best) {
+        if (now.some((o) => o.target.id === id)) continue;
+        const p = px(r.option.target.hex);
+        out.push(`<polygon class="target-mark far${r.option.hits ? '' : ' none'}" points="${hexPoints(p.x, p.y, SIZE * 0.86)}"/>`);
+      }
+      for (const [hex, list] of from) {
+        if (hex === plannedEnd(sel).hex) continue;
+        const hits = Math.max(...list.map((o) => o.hits));
+        const p = px(hex);
+        out.push(`<g class="attack-from${hits >= 3 ? ' strong' : ''}"><circle cx="${p.x}" cy="${p.y}" r="${SIZE * 0.32}"/><path d="M${p.x - SIZE * 0.45},${p.y}h${SIZE * 0.9}M${p.x},${p.y - SIZE * 0.45}v${SIZE * 0.9}"/></g>`);
       }
     }
     if (showReplay) {
@@ -765,6 +807,46 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     for (const e of pvAttacks()) if (!e.free && e.attacker !== u.id) supporters[e.target] = (supporters[e.target] ?? 0) + 1;
     return ctx.attackOptions?.(u.id, hex, facing, supporters) ?? [];
   }
+  /**
+   * Where a unit could attack from this turn (#113): for each enemy, the best attack from any hex the unit
+   * can end its move on, or its starting hex, turning to face the enemy if it must (turning is free).
+   * Best means most hits, then the shortest move, then no turn. `from` gives, for each hex it can move to,
+   * the attacks that would do damage from there (the best for each enemy). Worked out once per unit and set of orders.
+   */
+  function attackReach(u: OwnUnit): { best: Map<UnitId, Reach>; from: Map<HexKey, AttackOption[]> } {
+    const key = `${u.id}|${JSON.stringify(orders)}`;
+    if (reachCache?.key === key) return reachCache.value;
+    const supporters: Record<UnitId, number> = {};
+    for (const e of pvAttacks()) if (!e.free && e.attacker !== u.id) supporters[e.target] = (supporters[e.target] ?? 0) + 1;
+    const { routes, stops } = reachable(u);
+    const best = new Map<UnitId, Reach>();
+    const from = new Map<HexKey, AttackOption[]>();
+    const better = (a: Reach, b: Reach | undefined) => !b || a.option.hits > b.option.hits
+      || (a.option.hits === b.option.hits && (a.steps < b.steps || (a.steps === b.steps && a.facing === undefined && b.facing !== undefined)));
+    const reach = Math.max(1, u.range);
+    const enemies = others();
+    const places: [HexKey, Facing, number][] = [[u.hex, orders[u.id]?.facing ?? u.facing, 0],
+      ...[...stops].map((h): [HexKey, Facing, number] => [h, facingToward(routes.get(h)!.prev, h), routeSteps(routes, h).length])];
+    for (const [hex, auto, steps] of places) {
+      // Its own facing after the move, and each facing toward an enemy in range.
+      const facings = new Set<Facing>([auto, ...enemies.filter((e) => distance(hex, e.hex) <= reach).map((e) => facingToward(hex, e.hex))]);
+      for (const f of facings) {
+        for (const option of ctx.attackOptions?.(u.id, hex, f, supporters) ?? []) {
+          const r: Reach = { option, hex, facing: f === auto ? (hex === u.hex ? orders[u.id]?.facing : undefined) : f, steps };
+          if (better(r, best.get(option.target.id))) best.set(option.target.id, r);
+          if (hex !== u.hex && option.hits) {
+            const list = from.get(hex) ?? [];
+            const i = list.findIndex((o) => o.target.id === option.target.id);
+            if (i < 0) list.push(option); else if (option.hits > list[i].hits) list[i] = option;
+            from.set(hex, list);
+          }
+        }
+      }
+    }
+    reachCache = { key, value: { best, from } };
+    return reachCache.value;
+  }
+
   /** Order a unit to attack an enemy, or (null) not to attack. Attacks are optional (#31). */
   function setTarget(unitId: UnitId, enemyId: UnitId | null): void {
     saveForUndo();
@@ -830,6 +912,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (fords) lines.push(`<b>River</b> on ${fords === 1 ? 'one side' : `${fords} sides`}: a unit must stop at the bank and ford only as the first step of its next move (+${RIVER_CROSSING_COST} movement). Close combat across a river ${signed(RIVER_ATTACK)}; fire isn't affected.`);
     const obj = objectiveLine(hex);
     if (obj) lines.unshift(obj);
+    const sel = ownUnit(selected);
+    const fromHere = sel && canOrder() && hex !== plannedEnd(sel).hex ? attackReach(sel).from.get(hex) : undefined;
+    if (fromHere?.length) lines.unshift(`<b>From here ${esc(sel!.name)} could ${fromHere.every((o) => o.ranged) ? 'fire at' : 'attack'}:</b> ${fromHere.sort((a, b) => b.hits - a.hits).map((o) => `${esc(sideOf(o.target.owner))} ${esc(o.target.name)} (${plural(o.hits, 'hit')})`).join(', ')}.`);
     const danger = threatLine(hex, ownUnit(selected));
     if (danger) lines.unshift(danger);
     if (drop >= 2) lines.push(`<b>Cliff</b> on ${around.filter((n) => Math.abs(elevationAt(n) - elevationAt(hex)) >= 2).length === 1 ? 'one side' : 'several sides'}: a step of ${drop} levels up or down, ${drop >= 3 ? 'too steep for any unit' : 'too steep for units that climb only 1 (light troops climb 2)'}.`);
@@ -1112,7 +1197,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     <div class="legend">${(Object.keys(TERRAIN) as (keyof typeof TERRAIN)[]).map((id) => `<span>${legendIcon(id)}${TERRAIN[id].name}</span>`).join('')}
       <span class="elev-scale">elevation ${ELEVATION_COLORS.slice(0, 5).map((col, i) => `<i style="background:${col}" title="elevation ${i}">${i}</i>`).join('')}</span>
       <span><i class="line-key road-key"></i>road</span><span><i class="line-key river-key"></i>river</span><span><i class="line-key bridge-key"></i>bridge</span>
-      <span>◌ objective${view.objectiveOwners.some(Boolean) ? ' (flag: its owner\'s colour)' : ''}; ring: held, in the holder's colour; red dashes: contested</span><span><i class="cliff-key"></i>cliff (2+ levels)</span>${setup ? '' : '<span>dashed outline = planned move</span>'}${ctx.threats ? '<span><i class="threat-key"></i>threat (with ⚠ Threats on)</span>' : ''}</div>
+      <span>◌ objective${view.objectiveOwners.some(Boolean) ? ' (flag: its owner\'s colour)' : ''}; ring: held, in the holder's colour; red dashes: contested</span><span><i class="cliff-key"></i>cliff (2+ levels)</span>${setup ? '' : `<span>dashed outline = planned move</span><span><svg class="key-svg" viewBox="-10 -10 20 20" width="16" height="16"><g class="attack-from strong"><circle r="5"/><path d="M-8,0h16M0,-8v16"/></g></svg>a hex your selected unit could attack from</span>`}${ctx.threats ? '<span><i class="threat-key"></i>threat (with ⚠ Threats on)</span>' : ''}</div>
   </div>
   <aside class="side" id="side"></aside>
 </div>`;
