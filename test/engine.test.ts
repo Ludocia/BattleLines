@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { neighbors, distance, line, label, facingToward, arcOf, FACING_NAMES, inBounds } from '../src/shared/hex.js';
 import { TERRAIN, edgeKey, stepCost, hasBridge, RIVER_CROSSING_COST, ROAD_STEP_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK } from '../src/shared/terrain.js';
 import { SCENARIOS, HILL_TARGET, FLAG_POINTS, flagHex, middleHex, clearObjective, OBJECTIVE_TERRAIN, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ERAS, MAP_SIZES, eraDatasheets, generateMap, buildMap } from '../src/shared/setup.js';
-import { resolvePlayerTurn, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, SUPPORT_MAX, HEIGHT_CAP, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody, moveReach, moveRoutes, threatsTo, threatHits, threatTogether } from '../src/shared/engine.js';
+import { resolvePlayerTurn, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, SUPPORT_MAX, HEIGHT_CAP, MIN_HITS, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody, moveReach, moveRoutes, threatsTo, threatHits, threatTogether } from '../src/shared/engine.js';
 import type { GameEvent, AttackEvent, MoraleEvent, Datasheet, GameState, HexKey, PlayerOrders, Unit } from '../src/shared/types.js';
 
 /** Simple unit types for rule tests (the eras' own units are tested separately). */
@@ -291,10 +291,11 @@ test('combat: no dice, hits = attack - defence, every modifier on the tally', ()
   assert.equal(onB.defence, 3);
   assert.equal(onB.hits, 5);
   assert.equal(play(s, 0, hit('a', 'b')).state.units.find((u) => u.id === 'b')!.strength, 0, 'scout destroyed');
-  // From b's side: a front attack on the heavy, in the open. 2 - 3 is below 0: no hits.
+  // From b's side: a front attack on the heavy, in the open. 2 - 3 is below 1: the minimum, 1 hit (#126).
   const onA = play(s, 1, hit('b', 'a')).events.find((e): e is AttackEvent => e.type === 'attack')!;
   assert.equal(onA.arc, 'front');
-  assert.equal(onA.hits, 0);
+  assert.equal(onA.hits, MIN_HITS);
+  assert.equal(MIN_HITS, 1);
   // Cover adds to defence.
   s.map.terrain[5 * 16 + 6] = 'light_forest';
   const inWoods = combatTally(s, s.units[0], '5,5', s.units[1]);
@@ -594,7 +595,7 @@ test('elevation: higher ground adds to the attack, attacking uphill takes away',
   const up = combatTally(s, s.units[1], '6,5', s.units[0]);
   assert.ok(up.tally.some((l) => l.label === 'attacking uphill (2 below)' && l.value === -2));
   assert.equal(up.attack, 2);
-  assert.equal(up.hits, 0);
+  assert.equal(up.hits, MIN_HITS, 'below the defence: the minimum hit (#126)');
   s.map.elevation[at('5,5')] = 0;
   assert.ok(!combatTally(s, s.units[0], '5,5', s.units[1]).tally.some((l) => /ground|uphill/.test(l.label)), 'level ground: no modifier');
 });

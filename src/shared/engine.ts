@@ -248,6 +248,8 @@ export const SUPPORT_BONUS = 1;
 export const SUPPORT_MAX = 2;
 /** High ground (#105): the height modifier counts at most this many levels either way. */
 export const HEIGHT_CAP = 2;
+/** The fewest hits any attack does (#126): a strong defence can't make a unit untouchable. */
+export const MIN_HITS = 1;
 /** Worn down (#73, #106): attack, close or fire, falls by 1 for every this many points of strength lost. */
 export const WEAR_STEP = 2;
 /** Fire at this many hexes or fewer is at full strength; −1 for each hex beyond. */
@@ -295,7 +297,8 @@ export function combatTally(state: GameState, attacker: Unit, attackerHex: HexKe
   if (cover.defense < 0) tally.push({ side: 'defence', label: `exposed (${cover.name.toLowerCase()})`, value: cover.defense });
   const attack = tally.filter((t) => t.side === 'attack').reduce((n, t) => n + t.value, 0);
   const defence = tally.filter((t) => t.side === 'defence').reduce((n, t) => n + t.value, 0);
-  return { ranged, arc, tally, attack, defence, hits: Math.max(0, attack - defence) };
+  // Every attack does at least MIN_HITS (#126), however strong the defence.
+  return { ranged, arc, tally, attack, defence, hits: Math.max(MIN_HITS, attack - defence) };
 }
 
 /** Whether a unit at `hex` facing `facing` can fire at `target`: in range, in its front arc and in sight. */

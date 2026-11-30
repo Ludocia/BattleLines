@@ -31,7 +31,7 @@ screen where the hexes stay big enough to tap.
    ◀ ▶, then:
    - click a highlighted hex to move it there (click another to change your mind, or its own hex to stay);
    - press on its new position and drag left or right to turn it;
-   - click an enemy it can reach (marked in red, or grey if the attack would do no damage) to attack or fire at it, and again to cancel. Attacks are
+   - click an enemy it can reach (marked in red, or grey if the attack only does the minimum 1 hit) to attack or fire at it, and again to cancel. Attacks are
      always optional, and moving or turning the unit cancels its attack, so pick the target last. An enemy it could
      attack only after moving has a dotted mark, and a crosshair marks each hex it could attack from: clicking that
      enemy moves the unit to the best hex for the attack, turned to face it.

@@ -6,7 +6,7 @@ dice: the page shows exactly what your orders will do before you end your turn. 
 the game as it plays on the [live site](https://ludocia.github.io/BattleLines/).
 
 <!-- generated:version -->
-These rules are version **17**, the same as the game's link version: a link from another version won't open.
+These rules are version **18**, the same as the game's link version: a link from another version won't open.
 <!-- /generated -->
 
 The numbers in these rules are placeholders while the game is being playtested, and will change.
@@ -26,8 +26,8 @@ New to wargames? These six ideas win most battles. The rest of the rules give th
 - **Don't stop next to an enemy you haven't hurt.** Only the player whose turn it is attacks, so a unit
   left next to a fresh enemy will be attacked first. Move in to attack, or stay out of reach. Turn on
   **⚠ Threats** to see where the enemy can strike next turn, and how hard.
-- **Read the marks.** Select a unit: red marks are enemies it can hurt, grey ones enemies it can't
-  (picking one says why). A dotted mark is an enemy it could attack after moving, and a crosshair marks
+- **Read the marks.** Select a unit: red marks are enemies its attack beats, grey ones enemies it would
+  only scratch for the minimum 1 hit (picking one says why). A dotted mark is an enemy it could attack after moving, and a crosshair marks
   each hex it could attack from. Nothing is final until you end your turn: the page shows exactly what
   will happen first.
 - **Points come from objectives.** In most scenarios you score by holding objectives at the end of each
@@ -161,11 +161,12 @@ lake and out again, but never through it. Every hex also has an
      way, − 2 attacking across a river,
      − 1 attacking across a bridge, + **support** (below).
    - **Defence** = the target's **defence** (from its datasheet), + the **cover** of the target's hex.
-   - **Hits** = attack − defence, and never less than 0.
+   - **Hits** = attack − defence, and never less than **1**: every attack does at least 1 hit, however
+     strong the defence.
    - **Support**: each attack gets + 1 for each of your other units attacking the same target this turn, up
      to + 2. Support counts close combat and fire alike. Free attacks (section 4, "Engaging and disengaging") get no support.
-4. On the map, enemies your unit can reach are marked in red, and grey when the attack would do no damage;
-   picking one of those says why (for example, too far or uphill). Enemies it could attack after moving
+4. On the map, enemies your unit can reach are marked in red, and grey when the attack doesn't beat the
+   defence and does only the minimum 1 hit; picking one says why (for example, too far or uphill). Enemies it could attack after moving
    have a dotted mark, and a crosshair marks each hex it could attack from; a hex's info box lists the
    enemies it could attack from there.
 5. All your attacks land together, after movement. Each hit removes one point of the target's strength;
@@ -188,7 +189,8 @@ lake and out again, but never through it. Every hex also has an
      height modifier and the support of close combat, − 1 for every 2 points of strength the unit has lost, as
      in close combat. Rivers don't matter.
    - **Defence** = the target's **defence** − 1, + the cover of the target's hex.
-   - **Hits** = attack − defence, and never less than 0.
+   - **Hits** = attack − defence, and never less than **1**: every attack does at least 1 hit, however
+     strong the defence.
 5. Units without a range (cavalry, for example) never fire. Fire lands with the close-combat attacks.
 
 ## 8. Morale

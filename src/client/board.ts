@@ -10,7 +10,7 @@ import type {
 import type { AttackOption, TurnPreview, Threat } from '../shared/engine.js';
 import type { Army, Deployment, Placement } from '../shared/setup.js';
 import { SCENARIOS } from '../shared/setup.js';
-import { FIRE_DEFENCE_OFFSET } from '../shared/engine.js';
+import { FIRE_DEFENCE_OFFSET, MIN_HITS } from '../shared/engine.js';
 import type { Datasheet } from '../shared/types.js';
 import { esc, openDialog } from './util.js';
 import { elevationColor, terrainIcon, legendIcon, ELEVATION_COLORS } from './terrain-art.js';
@@ -95,10 +95,13 @@ const MAX_OPEN_ZOOM = 1.5;
 
 /** Tips for a first battle (#128), one in each of the first rounds; the rules' "How to fight" has them all. */
 const TIPS = [
-  'Select a unit to see what it can attack: red marks hit, grey ones do no damage, and a crosshair marks each hex it could attack from. Nothing is final until you end your turn.',
+  'Select a unit to see what it can attack: red marks beat the defence, grey ones only do the minimum 1 hit, and a crosshair marks each hex it could attack from. Nothing is final until you end your turn.',
   'Don\'t stop next to an enemy you haven\'t hurt: it attacks first on its turn. Turn on ⚠ Threats to see where the enemy can strike next.',
   'Gang up and go round: each extra unit attacking the same enemy adds +1 (up to +2), and hitting its flank adds +1, its rear +2.',
 ];
+
+/** An attack that doesn't beat the defence: it does only the minimum hit (#126), and its mark is grey. */
+const weak = (o: { attack: number; defence: number }) => o.attack - o.defence < MIN_HITS;
 
 /** The best attack a unit could make on an enemy this turn, and from where (#113). */
 type Reach = { option: AttackOption; hex: HexKey; facing: Facing | undefined; steps: number };
@@ -326,8 +329,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       setTarget(unit.id, cancel ? null : here.id);
       blockTerrainBox(hex);
       say(cancel ? `${unit.name} will not attack ${sideOf(here.owner)} ${here.name}.`
-        : option.hits ? `${unit.name} will attack ${sideOf(here.owner)} ${here.name}: ${plural(option.hits, 'hit')}, ${tallyShort(option)}.${joins(option)}`
-          : `${unit.name} will attack ${sideOf(here.owner)} ${here.name}, but do no damage: ${tallyShort(option)}.`);
+        : !weak(option) ? `${unit.name} will attack ${sideOf(here.owner)} ${here.name}: ${plural(option.hits, 'hit')}, ${tallyShort(option)}.${joins(option)}`
+          : `${unit.name} will attack ${sideOf(here.owner)} ${here.name}, but only for the minimum ${plural(option.hits, 'hit')}: ${tallyShort(option)}.${joins(option)}`);
       return render();
     }
     if (unit && canOrder() && here && !here.own) { // an enemy it can reach only by moving (#113)
@@ -366,8 +369,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const o = r.option;
     const how = o.ranged ? 'fire at' : 'attack';
     const where = path.length ? `move ${plural(path.length, 'hex', 'hexes')}${r.facing !== undefined ? ', turn' : ''} and ${how}` : r.facing !== undefined ? `turn and ${how}` : how;
-    say(o.hits ? `${unit.name} will ${where} ${sideOf(enemy.owner)} ${enemy.name}: ${plural(o.hits, 'hit')}, ${tallyShort(o)}.${path.length ? ' The best place to attack from: move it elsewhere to change it.' : ''}`
-      : `${unit.name} will ${where} ${sideOf(enemy.owner)} ${enemy.name}, but do no damage from anywhere it can reach: ${tallyShort(o)}.`);
+    say(!weak(o) ? `${unit.name} will ${where} ${sideOf(enemy.owner)} ${enemy.name}: ${plural(o.hits, 'hit')}, ${tallyShort(o)}.${path.length ? ' The best place to attack from: move it elsewhere to change it.' : ''}`
+      : `${unit.name} will ${where} ${sideOf(enemy.owner)} ${enemy.name}, but only for the minimum ${plural(o.hits, 'hit')} from anywhere it can reach: ${tallyShort(o)}.`);
   }
 
   /** A tap or click that gave an order (#97): no terrain box on that hex until the pointer leaves it. */
@@ -601,15 +604,15 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const now = targetOptions(sel);
       for (const o of now) {
         const p = px(o.target.hex);
-        // An attack that would do no damage is marked grey (#73).
-        out.push(`<polygon class="target-mark${orders[sel.id]?.target === o.target.id ? ' on' : ''}${o.hits ? '' : ' none'}" points="${hexPoints(p.x, p.y, SIZE * 0.86)}"/>`);
+        // An attack that doesn't beat the defence, doing only the minimum hit (#126), is marked grey (#73).
+        out.push(`<polygon class="target-mark${orders[sel.id]?.target === o.target.id ? ' on' : ''}${weak(o) ? ' none' : ''}" points="${hexPoints(p.x, p.y, SIZE * 0.86)}"/>`);
       }
       // Enemies it could attack after moving (#113): a thinner mark, and a crosshair on each hex it could attack from.
       const { best, from } = attackReach(sel);
       for (const [id, r] of best) {
         if (now.some((o) => o.target.id === id)) continue;
         const p = px(r.option.target.hex);
-        out.push(`<polygon class="target-mark far${r.option.hits ? '' : ' none'}" points="${hexPoints(p.x, p.y, SIZE * 0.86)}"/>`);
+        out.push(`<polygon class="target-mark far${weak(r.option) ? ' none' : ''}" points="${hexPoints(p.x, p.y, SIZE * 0.86)}"/>`);
       }
       for (const [hex, list] of from) {
         if (hex === plannedEnd(sel).hex) continue;
@@ -858,7 +861,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     return `<table class="tally">
       <tr class="head"><th colspan="2">Attack</th></tr>${lines('attack')}<tr class="total"><td>Attack</td><td>${t.attack}</td></tr>
       <tr class="head"><th colspan="2">Defence</th></tr>${lines('defence')}<tr class="total"><td>Defence</td><td>${t.defence}</td></tr>
-      <tr class="result"><td>Hits (${t.attack} − ${t.defence}${t.attack < t.defence ? ', at least 0' : ''})</td><td>${t.hits}</td></tr>
+      <tr class="result"><td>Hits (${t.attack} − ${t.defence}${t.attack - t.defence < MIN_HITS ? `, at least ${MIN_HITS}` : ''})</td><td>${t.hits}</td></tr>
     </table>`;
   }
 
@@ -910,7 +913,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         for (const option of ctx.attackOptions?.(u.id, hex, f, supporters) ?? []) {
           const r: Reach = { option, hex, facing: f === auto ? (hex === u.hex ? orders[u.id]?.facing : undefined) : f, steps };
           if (better(r, best.get(option.target.id))) best.set(option.target.id, r);
-          if (hex !== u.hex && option.hits) {
+          if (hex !== u.hex && !weak(option)) { // a crosshair where the attack beats the defence
             const list = from.get(hex) ?? [];
             const i = list.findIndex((o) => o.target.id === option.target.id);
             if (i < 0) list.push(option); else if (option.hits > list[i].hits) list[i] = option;
