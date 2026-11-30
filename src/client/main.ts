@@ -105,6 +105,7 @@ function shareCard(hash: string, s: Sending): string {
     <div class="email-card">
       <a href="${esc(url)}" target="_blank" rel="noopener"><img class="card-img" src="${esc(cardUrl(first))}" alt="${esc(CARD_ALT[s.kind])}"></a>
       ${cards.length > 1 ? '<button class="link card-next" type="button" data-card-next>Different picture</button>' : ''}
+      <span class="small card-note">The picture is the same for every game: the link opens your battle.</span>
       <label class="small card-msg">Your message, shown under the picture
         <textarea class="message" rows="2" maxlength="280">${esc(s.message)}</textarea></label>
     </div>

@@ -227,7 +227,8 @@ lake and out again, but never through it. Every hex also has an
 2. **Flags (Hold the Field).** A unit that **ends its move** on an objective plants its side's flag
    there, replacing any other; passing through doesn't. A unit halted on an objective (by an enemy, for
    example) has ended its move there. The flag stays when the unit moves on, until an enemy unit ends its
-   move on the objective. Units standing next to an objective don't change its flag. The flags score when the battle ends, 1 for each objective with your flag; there is
+   move on the objective. Units standing next to an objective don't change its flag. A player with no
+   units left when the battle ends scores nothing for their flags. The flags score when the battle ends, 1 for each objective with your flag; there is
    no running score.
 3. In the other scenarios you **hold** an objective when one of your units stands on it with no enemy
    next to it. **Holding scores once a round** in **King of the Hill** and **Capture the Flags**: at the

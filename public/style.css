@@ -342,3 +342,4 @@ svg .claim-flag { pointer-events: none; } /* Hold the Field flags (#127) */
 /* Where a unit ordered to move starts (#117): a faded phantom; the unit is drawn where it will end. */
 svg .planned.phantom { opacity: .45; }
 svg .planned.phantom circle { stroke-dasharray: 3 3; }
+.card-note { display: block; margin-top: 4px; }

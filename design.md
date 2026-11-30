@@ -148,6 +148,11 @@ Everything is after `#`, which browsers never send to the web server, so the hos
 - Undo (#118) keeps the orders before each change; consecutive re-plans of one unit's move share a step, and
   undoing names what changed by comparing the two sets of orders. Objectives are named by where they lie on the
   map ("the west objective", #119), for the End turn box, the reports and the info boxes.
+- Order feedback after playtest 4: a moving unit's info box describes where it will end (#132); clicking an
+  enemy reachable only by moving picks, among the hexes giving the most hits or one fewer, the one the fewest
+  enemies could strike next turn (#133, from the same `threatsTo` as the overlay); a move or turn keeps the
+  attack order if the target is still in reach and says so (#134); a unit that can't attack anyone says why
+  (#135); and every move order reports the threats where the unit will stand, with `threatTogether` (#136).
 - On a touch or narrow screen (#120), Fit map never goes below the opening zoom's tappable size: it fits the
   map's height and scrolls sideways, and below that size a tap zooms in around the point instead of acting.
 - The site root is a landing page (#68): what the game is, how a game goes, and the games this browser

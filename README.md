@@ -43,7 +43,9 @@ screen where the hexes stay big enough to tap.
    move another unit in. **Undo** takes back the last change and says
    what it was (several re-plans of one unit's move count as one change), **Clear all** clears every order, and
    Escape puts the selected unit down. On a phone, **Fit map** keeps the hexes big enough to tap, fitting the map's
-   height and scrolling sideways; zoomed out further, the first tap zooms in.
+   height and scrolling sideways; pressed again it shows the whole battlefield, and the first tap then zooms
+   back in. Each move order says whether the unit keeps its attack and what could strike it there next turn;
+   selecting a unit that can't attack anyone says why.
    As you plan, the page shows exactly what your orders will do: every attack, with its tally sheet.
    **⚠ Threats** shades every hex an enemy could attack or fire into on its next turn, with a dashed red border
    where two enemies reach and a solid one where three or more do, worked out from where your orders will leave
