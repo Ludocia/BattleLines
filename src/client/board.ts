@@ -10,7 +10,7 @@ import type {
 import type { AttackOption, TurnPreview, Threat } from '../shared/engine.js';
 import type { Army, Deployment, Placement } from '../shared/setup.js';
 import { SCENARIOS } from '../shared/setup.js';
-import { FIRE_DEFENCE_OFFSET, MIN_HITS } from '../shared/engine.js';
+import { FIRE_DEFENCE_OFFSET, MIN_HITS, HIT_DIVISOR } from '../shared/engine.js';
 import type { Datasheet } from '../shared/types.js';
 import { esc, openDialog } from './util.js';
 import { elevationColor, terrainIcon, legendIcon, ELEVATION_COLORS } from './terrain-art.js';
@@ -883,7 +883,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     return `<table class="tally">
       <tr class="head"><th colspan="2">Attack</th></tr>${lines('attack')}<tr class="total"><td>Attack</td><td>${t.attack}</td></tr>
       <tr class="head"><th colspan="2">Defence</th></tr>${lines('defence')}<tr class="total"><td>Defence</td><td>${t.defence}</td></tr>
-      <tr class="result"><td>Hits (${t.attack} − ${t.defence}${t.attack - t.defence < MIN_HITS ? `, at least ${MIN_HITS}` : ''})</td><td>${t.hits}</td></tr>
+      <tr class="result"><td>Hits ((${t.attack} − ${t.defence}) ÷ ${HIT_DIVISOR}, rounded up${t.hits === MIN_HITS && t.attack - t.defence < MIN_HITS ? `, at least ${MIN_HITS}` : ''})</td><td>${t.hits}</td></tr>
     </table>`;
   }
 

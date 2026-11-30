@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { neighbors, distance, line, label, facingToward, arcOf, FACING_NAMES, inBounds } from '../src/shared/hex.js';
 import { TERRAIN, edgeKey, stepCost, hasBridge, RIVER_CROSSING_COST, ROAD_STEP_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK } from '../src/shared/terrain.js';
 import { SCENARIOS, HILL_TARGET, FLAG_POINTS, flagHex, middleHex, clearObjective, OBJECTIVE_TERRAIN, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ERAS, MAP_SIZES, eraDatasheets, generateMap, buildMap } from '../src/shared/setup.js';
-import { resolvePlayerTurn, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, SUPPORT_MAX, HEIGHT_CAP, MIN_HITS, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody, moveReach, moveRoutes, threatsTo, threatHits, threatTogether } from '../src/shared/engine.js';
+import { resolvePlayerTurn, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, SUPPORT_MAX, HEIGHT_CAP, MIN_HITS, HIT_DIVISOR, hitsFor, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody, moveReach, moveRoutes, threatsTo, threatHits, threatTogether } from '../src/shared/engine.js';
 import type { GameEvent, AttackEvent, MoraleEvent, Datasheet, GameState, HexKey, PlayerOrders, Unit } from '../src/shared/types.js';
 
 /** Simple unit types for rule tests (the eras' own units are tested separately). */
@@ -155,13 +155,14 @@ test('engaging: a unit entering an enemy\'s front hexes stops there; its flank o
 
 test('disengaging: leaving an enemy\'s front hexes draws a free attack first', () => {
   const s = openState();
-  s.units = [unit('a', 'p0', 'heavy', '5,5', { facing: facingToward('5,5', '6,5') }), unit('b', 'p1', 'heavy', '6,5', { facing: facingToward('6,5', '5,5') })];
+  // a is already worn (4 of 6), so the free attack's 2 hits leave it at half strength and it checks morale.
+  s.units = [unit('a', 'p0', 'heavy', '5,5', { facing: facingToward('5,5', '6,5'), strength: 4 }), unit('b', 'p1', 'heavy', '6,5', { facing: facingToward('6,5', '5,5') })];
   const r = play(s, 0, { a: { path: ['4,5'] } });
   const free = r.events.find((e): e is AttackEvent => e.type === 'attack')!;
   assert.deepEqual([free.attacker, free.target, free.free, free.ranged, free.targetHex], ['b', 'a', true, false, '5,5']);
-  assert.equal(free.hits, 3, '6 against 3, front to front');
+  assert.equal(free.hits, 2, '6 against 3, front to front: (6 − 3) ÷ 2, rounded up (#72)');
   const a = r.state.units.find((u) => u.id === 'a')!;
-  assert.deepEqual([a.hex, a.strength], ['4,5', 3], 'hit, then on its way');
+  assert.equal(a.hex, '4,5', 'hit, then on its way (where its morale check then breaks it: 2 left of 6)');
   assert.ok(r.events.some((e) => e.type === 'morale' && e.unit === 'a'), 'free-attack hits count for morale');
   assert.deepEqual(previewTurn(s, { a: { path: ['4,5'] } }).events, r.events, 'the preview shows it');
   // A free attack that destroys the unit stops it where it is.
@@ -289,7 +290,8 @@ test('combat: no dice, hits = attack - defence, every modifier on the tally', ()
     ['attack', 'A strength', 6], ['attack', 'rear attack', 2], ['defence', 'B defence', BASE_DEFENCE]]);
   assert.equal(onB.attack, 8);
   assert.equal(onB.defence, 3);
-  assert.equal(onB.hits, 5);
+  assert.equal(onB.hits, 3, '(8 − 3) ÷ 2, rounded up (#72)');
+  assert.deepEqual([HIT_DIVISOR, hitsFor(8, 3), hitsFor(7, 3), hitsFor(3, 3), hitsFor(1, 4)], [2, 3, 2, MIN_HITS, MIN_HITS]);
   assert.equal(play(s, 0, hit('a', 'b')).state.units.find((u) => u.id === 'b')!.strength, 0, 'scout destroyed');
   // From b's side: a front attack on the heavy, in the open. 2 - 3 is below 1: the minimum, 1 hit (#126).
   const onA = play(s, 1, hit('b', 'a')).events.find((e): e is AttackEvent => e.type === 'attack')!;
@@ -303,7 +305,7 @@ test('combat: no dice, hits = attack - defence, every modifier on the tally', ()
   // Dense forest gives more cover.
   s.map.terrain[5 * 16 + 6] = 'dense_forest';
   assert.equal(combatTally(s, s.units[0], '5,5', s.units[1]).defence, BASE_DEFENCE + 2);
-  assert.equal(inWoods.hits, 4);
+  assert.equal(inWoods.hits, 2, '(8 − 4) ÷ 2 (#72)');
 });
 
 test('combat (#73): defence comes from the target\'s datasheet, one less against fire', () => {
@@ -443,7 +445,7 @@ test('ranged attacks: fire at an enemy in range, in the front arc and in sight',
   assert.deepEqual(shot.tally.filter((l) => l.side === 'attack').slice(0, 2).map((l) => [l.label, l.value]), [['A fire', 4], ['range (3 hexes)', -1]]);
   assert.equal(shot.attack, 4 - 1 + ARC_BONUS[shot.arc]);
   assert.deepEqual(shot.tally.filter((l) => l.side === 'defence').map((l) => [l.label, l.value]), [['B defence against fire', FIRE_DEFENCE]]);
-  assert.equal(shot.hits, Math.max(0, shot.attack - shot.defence));
+  assert.equal(shot.hits, hitsFor(shot.attack, shot.defence));
   // Out of range, behind the shooter, or out of sight: no shot.
   assert.equal(play(s, 0, {}).events.some((e) => e.type === 'attack'), false, 'no order, no shot');
   const noShot = (st: GameState) => !play(st, 0, hit('a', 'b')).events.some((e) => e.type === 'attack');
@@ -520,7 +522,7 @@ test('morale: distance from the army\'s main body weakens morale', () => {
 
 test('morale: badly damaged units check after the attacks, and disband if they fail', () => {
   const s = openState();
-  s.map.terrain[5 * 16 + 6] = 'dense_forest'; // the heavy's rear attack: 8 against 5, 3 hits
+  // the heavy's rear attack in the open: 8 against 3, (8 − 3) ÷ 2 rounded up = 3 hits (#72)
   s.units = [unit('a', 'p0', 'heavy', '5,5'), unit('b', 'p1', 'infantry', '6,5')];
   const r = play(s, 0, hit('a', 'b'));
   const m = r.events.find((e): e is MoraleEvent => e.type === 'morale')!;
@@ -534,8 +536,8 @@ test('morale: badly damaged units check after the attacks, and disband if they f
   const m2 = r2.events.find((e): e is MoraleEvent => e.type === 'morale')!;
   assert.deepEqual([m2.morale, m2.held], [4, true]);
   assert.equal(r2.state.units.find((u) => u.id === 'b')!.strength, 1);
-  // A unit still above half strength does not check: an infantry attack does 1 hit (6 against 5).
-  s.units[0].type = 'infantry'; s.units[0].strength = 4;
+  // A unit still above half strength does not check: an infantry attack on its front does 1 hit (4 against 3).
+  s.units[0].type = 'infantry'; s.units[0].strength = 4; s.units[1].facing = facingToward('6,5', '5,5');
   assert.equal(play(s, 0, hit('a', 'b')).events.some((e) => e.type === 'morale'), false);
 });
 
@@ -563,7 +565,7 @@ test('preview: exactly what ending the turn will do, and the options for each un
   assert.equal(pv.endHex.a, '5,5');
   const opts = attackOptions(s, 'a', pv.endHex.a);
   assert.deepEqual(opts.map((o) => o.target.id), ['weak', 'strong']);
-  assert.ok(opts.every((o) => o.hits === o.attack - o.defence || (o.hits === 0 && o.attack < o.defence)));
+  assert.ok(opts.every((o) => o.hits === hitsFor(o.attack, o.defence)));
   assert.deepEqual(attackOptions(s, 'a', '1,1'), [], 'nothing in reach');
 });
 

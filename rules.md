@@ -163,8 +163,8 @@ lake and out again, but never through it. Every hex also has an
      way, − 2 attacking across a river,
      − 1 attacking across a bridge, + **support** (below).
    - **Defence** = the target's **defence** (from its datasheet), + the **cover** of the target's hex.
-   - **Hits** = attack − defence, and never less than **1**: every attack does at least 1 hit, however
-     strong the defence.
+   - **Hits** = (attack − defence) ÷ 2, rounded up, and never less than **1**: every attack does at least
+     1 hit, however strong the defence, and a fight usually takes more than one attack.
    - **Support**: each attack gets + 1 for each of your other units attacking the same target this turn, up
      to + 2. Support counts close combat and fire alike. Free attacks (section 4, "Engaging and disengaging") get no support.
 4. On the map, enemies your unit can reach are marked in red, and grey when the attack doesn't beat the
@@ -191,8 +191,8 @@ lake and out again, but never through it. Every hex also has an
      height modifier and the support of close combat, − 1 for every 2 points of strength the unit has lost, as
      in close combat. Rivers don't matter.
    - **Defence** = the target's **defence** − 1, + the cover of the target's hex.
-   - **Hits** = attack − defence, and never less than **1**: every attack does at least 1 hit, however
-     strong the defence.
+   - **Hits** = (attack − defence) ÷ 2, rounded up, and never less than **1**: every attack does at least
+     1 hit, however strong the defence, and a fight usually takes more than one attack.
 5. Units without a range (cavalry, for example) never fire. Fire lands with the close-combat attacks.
 
 ## 8. Morale
