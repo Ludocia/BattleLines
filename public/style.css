@@ -319,7 +319,8 @@ table.result td .swatch { vertical-align: middle; }
 .placebar .chip { background: #e7e0d0; color: var(--ink); font-weight: normal; padding: 5px 9px; font-size: 13px; border-radius: 14px; }
 .placebar .chip.on { background: var(--accent); color: var(--accent-ink); }
 .placebar .chip.on .small { color: var(--accent-ink); }
-.placebar .left { margin-left: 4px; }
+.placebar .left { flex-basis: 100%; margin-left: 2px; }
+.placebar .chip .count { display: inline-block; min-width: 1.7em; text-align: left; } /* fixed slot (#129) */
 /* Threats (#104): where enemy units could strike next turn */
 svg .threat { fill: #b3261e; stroke: none; pointer-events: none; }
 svg .threat.t1 { fill-opacity: .12; } svg .threat.t2 { fill-opacity: .2; } svg .threat.t3 { fill-opacity: .3; }

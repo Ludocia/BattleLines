@@ -1095,7 +1095,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     return `<span class="small">Place:</span>${Object.entries(army.units).map(([type, u]) => {
       const n = placements.filter((pl) => pl.type === type).length;
       return `<button class="chip${placing === type ? ' on' : ''}" data-action="place" data-type="${esc(type)}" ${used + u.points <= d.pointLimit ? '' : 'disabled'} title="${esc(u.name)}, ${u.points} points">`
-        + `<b>${esc(u.code)}</b> ${esc(u.name)} <span class="small">${u.points}${n ? ` ×${n}` : ''}</span></button>`;
+        + `<b>${esc(u.code)}</b> ${esc(u.name)} <span class="small">${u.points}</span><span class="small count">${n ? `×${n}` : ''}</span></button>`;
+      // Nothing here changes width as units are placed (#129): the count has a fixed slot and the points left
+      // a line of their own, so the bar never re-wraps and pushes the map down under the player's finger.
     }).join('')}<span class="small left">${d.pointLimit - used} points left</span>`;
   }
 
