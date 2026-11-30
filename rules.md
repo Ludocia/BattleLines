@@ -253,6 +253,9 @@ lake and out again, but never through it. Every hex also has an
 6. **Annihilation**: a unit counts when it is destroyed or breaks. Units lost on your turn score for
    you; one of your units destroyed by a free attack as it disengages scores for that enemy.
 7. A player whose units are all gone is out of the game, and loses their turns.
+   **Conceding**: on your turn you may concede instead of giving orders. Your army leaves the field (its
+   units are gone, and score nothing for anyone), and your flags and points no longer count. With one other
+   army left, it wins at once; with more, the battle goes on without you.
 8. The battle ends after the last round, or as soon as only one army is left, or, in **King of the
    Hill**, at the end of the round in which a player reaches the target.
 9. When it ends, the player with the most points wins; if only one army is left, it wins. Players with

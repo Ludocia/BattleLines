@@ -2,7 +2,7 @@
 // over. Every turn produces a new link (see link.ts) that the player sends to the next player.
 // Nothing is hidden: every player sees the whole battlefield.
 import { createSetupState, resolveDeployment, ERAS, MAP_SIZES, POINT_LIMITS, MIN_PLAYERS, maxPlayers, SCENARIOS, roundOptions, OBJECTIVE_OPTIONS, MAP_TRIES, type Deployment } from './setup.js';
-import { resolvePlayerTurn } from './engine.js';
+import { resolvePlayerTurn, concede } from './engine.js';
 import { randomBattleName } from './names.js';
 import { decodeFragment, encodeFragment, LinkError, LINK_VERSION, sha256, toB64u } from './link.js';
 import type { Facing, GameEvent, GameResult, GameState, HexKey, PlayerOrders } from './types.js';
@@ -30,7 +30,7 @@ export interface PackedState {
 }
 
 /** One player-turn: orders given (or, on turn 0, the deployment) and what happened. */
-export interface TurnRecord { t: number; p: number; o?: PlayerOrders; d?: Deployment; e: GameEvent[] }
+export interface TurnRecord { t: number; p: number; o?: PlayerOrders; d?: Deployment; x?: 1; e: GameEvent[] }
 
 /** Everything in a link. */
 export interface GameLink {
@@ -217,6 +217,14 @@ export function endTurn(game: Game, orders: PlayerOrders): EndedTurn {
   return { link: { ...game.link, s: packState(state), h }, state, events };
 }
 
+/** Concede (#143): the current player's army leaves the field; recorded like a turn, so it replays. */
+export function concedeTurn(game: Game): EndedTurn {
+  const before = game.state;
+  const { state, events } = concede(before);
+  const h = record(game, { t: before.turn, p: before.current, x: 1, e: events });
+  return { link: { ...game.link, s: packState(state), h }, state, events };
+}
+
 /** The player-turns since `player` last moved (what they need to catch up on). */
 export function turnsSince(link: GameLink, player: number): TurnRecord[] {
   const last = link.h.map((r) => r.p).lastIndexOf(player);
@@ -237,6 +245,7 @@ export function verifyReplay(link: GameLink, mine: PackedState | null): Verifica
       if (entry.t !== state.turn || entry.p !== state.current) continue; // from before my last turn
       if (state.finished) break;
       if (entry.d) state = resolveDeployment(state, entry.d).state;
+      else if (entry.x) state = concede(state).state;
       else state = resolvePlayerTurn(state, entry.o ?? {}).state;
     }
   } catch {

@@ -60,6 +60,8 @@ export interface BoardContext {
   actions?: { id: string; label: string }[];
   /** End turn (#44): the page shows the link and sharing options, with this summary of what the turn does. */
   onEndTurn?: (orders: PlayerOrders, summaryHtml: string) => Promise<void>;
+  /** Concede the battle (#143), once the player has confirmed. */
+  onConcede?: (summaryHtml: string) => Promise<void>;
   /** Exactly what ending the turn with these orders would do (orders mode). */
   preview?: (orders: PlayerOrders) => TurnPreview;
   /** The enemies a unit could attack from a hex, each with its tally sheet. */
@@ -504,6 +506,24 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     render();
   }
 
+  /**
+   * Concede (#143): confirm first, then the concession goes to the next player like any turn's link.
+   */
+  function askConcede(): void {
+    const eliminated = new Set(view.eliminated);
+    const rest = ctx.players.filter((p) => p.id !== ctx.me && !eliminated.has(p.id));
+    const what = rest.length === 1
+      ? `Your army leaves the field and <b>${esc(rest[0].name)} wins</b>. Your flags and points no longer count.`
+      : 'Your army leaves the field and the battle goes on without you. Your flags and points no longer count.';
+    const dlg = openDialog('Concede the battle?', `<p>${what}</p><p class="small">Nothing is sent yet: the concession is final once you send the link, as with any turn.</p>
+      <p class="cta"><button data-concede-yes>Concede</button> <button class="secondary" data-dialog-close>Keep fighting</button></p>`);
+    dlg.querySelector('[data-concede-yes]')!.addEventListener('click', async () => {
+      dlg.close();
+      busy = true;
+      try { await ctx.onConcede!(`<p><b>You concede.</b> ${what}</p>`); } finally { busy = false; }
+    });
+  }
+
   /** Clear every order this turn (#74); Undo brings them back. */
   function clearOrders(): void {
     if (!Object.keys(toOrders()).length) return;
@@ -840,6 +860,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         ? `${unitDesc(e.unit, e.owner, e.unitType)} held: morale ${e.morale} against ${plural(e.losses, 'loss', 'losses')}.`
         : `${unitDesc(e.unit, e.owner, e.unitType)} broke and disbanded: morale ${e.morale} against ${plural(e.losses, 'loss', 'losses')}.`;
       case 'score': return `${player(e.player)?.name ?? 'Someone'} scored ${e.points} ${scoreWhy(e)}.`;
+      case 'concede': return `${player(e.player)?.name ?? 'A player'} conceded: their army left the field.`;
       case 'claim': return `${unitDesc(e.unit, e.owner, e.unitType)} planted ${e.owner === ctx.me ? 'your' : `${player(e.owner)?.name ?? 'its side'}'s`} flag on ${objectiveName(e.hex)}${e.from ? `, replacing ${player(e.from)?.name ?? 'the enemy'}'s` : ''}.`;
       case 'gameover': return `Game over. ${e.reason}`;
       default: return (e as { type: string }).type;
@@ -1417,7 +1438,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <button class="secondary small-btn" data-zoom="in" aria-label="Zoom in">+</button>
       <button class="secondary small-btn" data-zoom="fit">Fit map</button>
       ${ctx.threats && !view.finished ? `<button class="secondary small-btn threat-toggle" data-threats aria-pressed="${threatsOn}" title="Shade the hexes enemy units could strike on their next turn">⚠ Threats</button>` : ''}
-      ${ctx.mode === 'orders' ? /* #74 */ '<span class="undo"><button class="secondary small-btn" data-undo title="Undo the last change to your orders">↶ Undo</button><button class="secondary small-btn" data-clear title="Clear all your orders this turn">Clear all</button></span>' : ''}
+      ${ctx.mode === 'orders' ? /* #74 */ '<span class="undo"><button class="secondary small-btn" data-undo title="Undo the last change to your orders">↶ Undo</button><button class="secondary small-btn" data-clear title="Clear all your orders this turn">Clear all</button></span>' : ''}${ctx.onConcede ? '<button class="secondary small-btn concede" data-concede title="Give up the battle">Concede</button>' : ''}
       ${!setup && !viewOnly ? /* no use during deployment (#62), once the battle is over (#82) or the turn is sent (#83) */ `<span class="cycle"><button class="secondary small-btn" data-cycle="-1" aria-label="Previous unit" title="Previous unit">◀</button><span class="small">your units</span><button class="secondary small-btn" data-cycle="1" aria-label="Next unit" title="Next unit">▶</button></span>` : ''}
       ${setup /* deployment has its own hint (#63) */ ? `<span class="small hint-inline hint-hover">Hover over a unit or terrain for details${ctx.mode === 'deploy' ? ' · press Place, then click a hex in your starting zone · click a placed unit to take it off' : ''}</span>
       <span class="small hint-inline hint-touch">Tap a unit for its details, hold on terrain for its effects${ctx.mode === 'deploy' ? ' · tap Place, then a hex in your starting zone · tap a placed unit to take it off' : ''}</span>`
@@ -1612,6 +1633,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const tt = (ev.target as Element).closest<HTMLButtonElement>('[data-threats]');
     if (tt) { threatsOn = !threatsOn; tt.setAttribute('aria-pressed', String(threatsOn)); say(threatsOn ? 'Shaded: where enemy units could strike on their next turn, darker where more of them can. Rest on (or press and hold) a hex for which units and how hard.' : ''); return render(); }
     if ((ev.target as Element).closest('[data-clear]')) return clearOrders();
+    if ((ev.target as Element).closest('[data-concede]')) return askConcede();
     const cycle = (ev.target as Element).closest<HTMLElement>('[data-cycle]')?.dataset.cycle;
     if (cycle) {
       const mine = myUnits();

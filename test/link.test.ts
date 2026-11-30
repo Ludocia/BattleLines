@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createGame, endTurn, deploy, readGame, encodeGame, verifyReplay, packState, turnsSince, linkLabel, type Game,
+  createGame, endTurn, concedeTurn, deploy, readGame, encodeGame, verifyReplay, packState, turnsSince, linkLabel, type Game,
 } from '../src/shared/game.js';
 import { ERAS, zoneOf } from '../src/shared/setup.js';
 import { randomBattleName, randomPlayerName } from '../src/shared/names.js';
@@ -227,4 +227,23 @@ test('the map draw travels in the link (#141), and a link naming an impossible d
   assert.deepEqual(back.state.map, g.state.map);
   const bad = structuredClone(g); bad.link.mt = 9999;
   await assert.rejects(viaLink(bad), LinkError);
+});
+
+test('conceding (#143): with two players the other wins at once; with three the battle goes on; the replay checks it', async () => {
+  const g = await deployedGame(2);
+  const me = g.state.current;
+  const remembered = packState(g.state);
+  const c = concedeTurn(g);
+  assert.equal(c.events[0].type, 'concede');
+  assert.equal(c.state.finished, true);
+  assert.deepEqual(c.state.result?.winners, [c.state.players[1 - me].id]);
+  assert.equal(c.state.result?.reason, 'The other side conceded.');
+  const back = await viaLink(c);
+  assert.equal(back.state.finished, true);
+  assert.equal(verifyReplay(back.link, remembered), 'verified', 'a concession replays like any turn');
+  const three = await deployedGame(3);
+  const c3 = await viaLink(concedeTurn(three));
+  assert.equal(c3.state.finished, false, 'two armies remain');
+  assert.ok(!c3.state.units.some((u) => u.owner === three.state.players[three.state.current].id && u.strength > 0), 'the conceding army has left');
+  assert.notEqual(c3.state.current, three.state.current);
 });

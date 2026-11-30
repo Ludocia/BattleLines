@@ -10,7 +10,7 @@ import { esc, store, openDialog } from './util.js';
 import { ERAS, MAP_SIZES, POINT_LIMITS, MIN_PLAYERS, maxPlayers, zoneOf, SCENARIOS, roundOptions, OBJECTIVE_OPTIONS } from '../shared/setup.js';
 import { boardView, previewTurn, attackOptions, resolvePlayerTurn, threatsTo, threatHits, threatTogether } from '../shared/engine.js';
 import {
-  createGame, endTurn, deploy, readGame, encodeGame, verifyReplay, turnsSince, packState, playerId, playerIndex,
+  createGame, endTurn, concedeTurn, deploy, readGame, encodeGame, verifyReplay, turnsSince, packState, playerId, playerIndex,
   type Game, type GameLink, type PackedState, type TurnRecord,
 } from '../shared/game.js';
 import { LinkError } from '../shared/link.js';
@@ -540,6 +540,12 @@ function playScreen(game: Game): void {
       const hash = await encodeGame(ended.link);
       const t = sendText(ended.state, ended.link, ended.events);
       sendDialog('Review and send your turn', summaryHtml, hash, t, () => commitTurn(ended, hash, me), () => sentScreen(ended, hash, me, ended.events), 'Back to orders');
+    },
+    onConcede: async (summaryHtml) => {
+      const ended = concedeTurn(game);
+      const hash = await encodeGame(ended.link);
+      const t = sendText(ended.state, ended.link, ended.events);
+      sendDialog('Send your concession', summaryHtml, hash, t, () => commitTurn(ended, hash, me), () => sentScreen(ended, hash, me, ended.events), 'Back to orders');
     },
   });
 }

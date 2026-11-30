@@ -241,7 +241,12 @@ export interface ClaimEvent {
   /** Whose flag it replaced, if any. */
   from: PlayerId | null;
 }
-export type GameEvent = DeployEvent | MoveEvent | HaltEvent | TurnEvent | ClashEvent | AttackEvent | DestroyedEvent | MoraleEvent | ScoreEvent | ClaimEvent | GameOverEvent;
+/** A player conceded (#143): their army left the field. */
+export interface ConcedeEvent {
+  type: 'concede';
+  player: PlayerId;
+}
+export type GameEvent = DeployEvent | MoveEvent | HaltEvent | TurnEvent | ClashEvent | AttackEvent | DestroyedEvent | MoraleEvent | ScoreEvent | ClaimEvent | ConcedeEvent | GameOverEvent;
 
 // ---------------------------------------------------------------- the board as shown to a player
 

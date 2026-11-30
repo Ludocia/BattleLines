@@ -516,7 +516,28 @@ export function resolvePlayerTurn(prevState: GameState, orders: PlayerOrders): T
   resolveMovement(state, { [active]: valid }, events, struck);
   resolveCombat(state, active, valid, events, struck);
   resolveScoring(state, active, events);
+  finishTurn(state, events);
+  return { state, events };
+}
 
+/**
+ * Concede (#143): the current player's army leaves the field (its units are gone, scoring nothing for
+ * anyone), and the turn passes on as if they had ended it. With one army left, the battle ends and it wins;
+ * with more, the battle goes on without them.
+ */
+export function concede(prevState: GameState): TurnResolution {
+  if (prevState.finished) throw new Error('The game is over.');
+  if (prevState.phase === 'deploy') throw new Error('Players are still deploying.');
+  const state = structuredClone(prevState);
+  const active = currentPlayer(state);
+  const events: GameEvent[] = [{ type: 'concede', player: active }];
+  for (const u of state.units) if (u.owner === active) u.strength = 0;
+  finishTurn(state, events, true);
+  return { state, events };
+}
+
+/** The end of a player's turn: the next player, round scoring, and whether the battle is over. */
+function finishTurn(state: GameState, events: GameEvent[], conceded = false): void {
   // Next player with units left; a new round starts when play wraps around.
   const n = state.players.length;
   let next = state.current;
@@ -544,7 +565,7 @@ export function resolvePlayerTurn(prevState: GameState, orders: PlayerOrders): T
     state.finished = true;
     state.result = {
       winners,
-      reason: hillWon ? `Held the hill for ${HILL_TARGET} rounds.` : ownersAlive.size <= 1 ? 'Only one army remains.' : 'Turn limit reached.',
+      reason: hillWon ? `Held the hill for ${HILL_TARGET} rounds.` : ownersAlive.size <= 1 ? (conceded ? 'The other side conceded.' : 'Only one army remains.') : 'Turn limit reached.',
     };
     events.push({ type: 'gameover', ...state.result });
   }
@@ -553,7 +574,6 @@ export function resolvePlayerTurn(prevState: GameState, orders: PlayerOrders): T
     if (wrapped) state.turn += 1;
     state.current = next;
   }
-  return { state, events };
 }
 
 /**
