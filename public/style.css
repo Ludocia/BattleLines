@@ -337,3 +337,4 @@ svg .attack-from.strong { stroke-width: 2.4; stroke-opacity: 1; }
 /* Last turn's moves (#124): dashed in the mover's colour on a pale halo, so they don't read as rivers. */
 svg .path.trail-halo { stroke: #fffbe9; stroke-width: 5.5; opacity: .8; }
 svg .path.trail { stroke-width: 2.5; stroke-dasharray: 6 4; opacity: .9; }
+.tip { background: #f1ecdc; border-left: 3px solid var(--accent); padding: 6px 10px; }

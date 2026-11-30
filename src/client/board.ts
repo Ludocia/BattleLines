@@ -93,6 +93,13 @@ const FOCUS_ZOOM = 1.25;         // minimum zoom when jumping to a unit
 const MIN_OPEN_ZOOM = { touch: 0.8, mouse: 0.65 };
 const MAX_OPEN_ZOOM = 1.5;
 
+/** Tips for a first battle (#128), one in each of the first rounds; the rules' "How to fight" has them all. */
+const TIPS = [
+  'Select a unit to see what it can attack: red marks hit, grey ones do no damage, and a crosshair marks each hex it could attack from. Nothing is final until you end your turn.',
+  'Don\'t stop next to an enemy you haven\'t hurt: it attacks first on its turn. Turn on ⚠ Threats to see where the enemy can strike next.',
+  'Gang up and go round: each extra unit attacking the same enemy adds +1 (up to +2), and hitting its flank adds +1, its rear +2.',
+];
+
 /** The best attack a unit could make on an enemy this turn, and from where (#113). */
 type Reach = { option: AttackOption; hex: HexKey; facing: Facing | undefined; steps: number };
 
@@ -1073,7 +1080,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   function openReports(intro?: BoardContext['intro']): void {
     // A turn with no orders still gets a line (#121), so an empty report never reads as still loading.
     const reports = ctx.reports;
-    const body = `${intro ? `${finalRound() ? `<p class="final-round"><b>Final round!</b> The battle ends when round ${ctx.turnLimit} does.</p>` : ''}<div class="howto">${howToWinHtml()}</div><p>${esc(intro.text)}</p>` : ''}
+    // A tip for newcomers in each of the first rounds (#128), from the rules' "How to fight".
+    const tip = intro && !view.finished && ctx.round >= 1 && ctx.round <= TIPS.length
+      ? `<p class="tip small"><b>Tip:</b> ${TIPS[ctx.round - 1]} <a href="rules.html#how-to-fight" target="_blank" rel="noopener">How to fight</a></p>` : '';
+    const body = `${intro ? `${finalRound() ? `<p class="final-round"><b>Final round!</b> The battle ends when round ${ctx.turnLimit} does.</p>` : ''}<div class="howto">${howToWinHtml()}</div><p>${esc(intro.text)}</p>${tip}` : ''}
       ${reports.length ? reports.map((r) => { const lines = r.events.map(describe).filter(Boolean);
         return `<h3>${esc(r.title)}</h3>${lines.length ? `<ol class="log">${lines.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>` : '<p class="small">No orders: no unit moved, turned or attacked.</p>'}`; }).join('')
         : '<p class="small">No turns have been played yet.</p>'}

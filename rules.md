@@ -11,6 +11,28 @@ These rules are version **17**, the same as the game's link version: a link from
 
 The numbers in these rules are placeholders while the game is being playtested, and will change.
 
+## How to fight
+
+New to wargames? These six ideas win most battles. The rest of the rules give the details.
+
+- **Facing, flanks and the rear.** Every unit faces one hexside, shown by the point on its counter. Hit
+  it from the side (its **flank**) for +1, or from behind (its **rear**) for +2. Turning is free, so
+  face your units toward the enemy at the end of each move (section 5).
+- **Gang up.** Each of your other units attacking the same enemy in the same turn adds +1, up to +2
+  (**support**). Two units attacking together often destroy what one alone can't scratch.
+- **Ground is armour.** Woods, villages and ruins add their **cover** to a defender, and higher ground
+  adds up to +2 to an attacker. Attacking across a river costs −2, so cross by a bridge or fire instead
+  (sections 6 and 7).
+- **Don't stop next to an enemy you haven't hurt.** Only the player whose turn it is attacks, so a unit
+  left next to a fresh enemy will be attacked first. Move in to attack, or stay out of reach. Turn on
+  **⚠ Threats** to see where the enemy can strike next turn, and how hard.
+- **Read the marks.** Select a unit: red marks are enemies it can hurt, grey ones enemies it can't
+  (picking one says why). A dotted mark is an enemy it could attack after moving, and a crosshair marks
+  each hex it could attack from. Nothing is final until you end your turn: the page shows exactly what
+  will happen first.
+- **Points come from objectives.** In most scenarios you score by holding objectives at the end of each
+  round, not by destroying units (section 9). A unit on an objective with no enemy next to it holds it.
+
 ## 1. Setting up
 
 1. One player opens the site and chooses the **era**, the **map size**, the **point limit**, the
@@ -128,7 +150,8 @@ lake and out again, but never through it. Every hex also has an
 
 1. **Attacks are optional.** A unit attacks only if you order it to, and only the enemy you pick. To
    attack, select your unit and click the enemy on the map (enemies it can reach are marked in red).
-   Click it again, or choose "Don't attack", to cancel.
+   Click it again, or choose "Don't attack", to cancel. Clicking an enemy it could reach only by moving
+   first (a dotted mark) moves it to the best hex for that attack, turned to face the enemy.
 2. After movement, a unit attacks its target in **close combat** if the target is next to it. If the
    target isn't in reach once the unit has moved, there is no attack.
 3. The attack is a **tally** of modifiers, shown before you end your turn:
@@ -142,7 +165,9 @@ lake and out again, but never through it. Every hex also has an
    - **Support**: each attack gets + 1 for each of your other units attacking the same target this turn, up
      to + 2. Support counts close combat and fire alike. Free attacks (section 4, "Engaging and disengaging") get no support.
 4. On the map, enemies your unit can reach are marked in red, and grey when the attack would do no damage;
-   picking one of those says why (for example, too far or uphill).
+   picking one of those says why (for example, too far or uphill). Enemies it could attack after moving
+   have a dotted mark, and a crosshair marks each hex it could attack from; a hex's info box lists the
+   enemies it could attack from there.
 5. All your attacks land together, after movement. Each hit removes one point of the target's strength;
    a unit at 0 is **destroyed**.
 
