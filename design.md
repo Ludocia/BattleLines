@@ -62,8 +62,10 @@ Everything is after `#`, which browsers never send to the web server, so the hos
 - **Contents:** link version, game id, name, era, map size, point limit, map seed, scenario, rounds,
   number of objectives (where chosen), player names in turn order,
   the changing state (phase; each player's army; each unit's type, owner, position, facing and strength;
-  scores; round and whose turn it is), and the last round of player-turns (orders and
-  what happened), used for reports and replay checks.
+  scores; round and whose turn it is; with random events, the players' key commitments, the code revealed
+  last, the cards in force and whether the player to move has drawn), and the last round of player-turns
+  (orders, the event code revealed, and what happened), used for reports and replay checks. The deck travels
+  as `ev` (left out for none).
 - **Not in the link:** the map, datasheets and unit names. They are rebuilt from the era, map size, seed, number of players and the map draw (`mt`).
 - **Size:** after three rounds, about 650 characters for 2 players on the small map, and about 1,700 for 4
   players with 44 units on the large map.
@@ -71,6 +73,22 @@ Everything is after `#`, which browsers never send to the web server, so the hos
 ## Prescriptive Combat and Fair Play
 - There are no dice. Every attack's result is fixed by a tally of modifiers, so the same position and the
   same orders always give the same result. (The seed in the link only generates the map.)
+- **Random events (#176)** are the only chance, and it comes before orders, never in an attack. A card is drawn
+  at the start of each battle turn (`drawEvent` in `src/shared/events.ts`); the deck (`DECKS`: mild by default,
+  full, or none) and the cards (`CARDS`, each with a scope and a duration in the drawing player's turns) are in
+  the rules' generated table. A card's effects go through the rules engine: `stats` applies Fresh orders
+  (+1 move) and Fog (range −2) to datasheets, and `stepCost`/`stepProblem` take the weather (Rain: no ford,
+  marsh +1). Weather is an ordinary card; a new one replaces the old.
+- **Nobody can foresee or choose a card** (`src/shared/keys.ts`). When a player deploys, their browser makes a
+  32-byte secret (kept in `localStorage` as `battlelines:key:<game>|<player>`) and the deployment carries its
+  commitment: the secret hashed `CHAIN` (40) times with SHA-256. Their code for round t is the secret hashed
+  40 − t times; anyone can check it by hashing it t times back to the commitment, and nobody can work out a
+  later code from an earlier one. A card is drawn from `sha256(last code revealed | this code | round | player)`,
+  so the drawing player can't foresee it (they don't know the code revealed before them until the link
+  arrives) and the player before can't either (they don't know the next player's code). Each turn record
+  carries its code, so replays (`verifyReplay`) re-check every draw. The SHA-256 is written out in TypeScript,
+  as the engine is synchronous. A backup (`BLKEY1.<game>.<player>.<secret>`, shown by the 🔑 Key button) moves a
+  key to another browser; without it, the page asks for it when the player opens their turn.
 - While a player plans, the page runs their orders through the rules engine and shows exactly what ending
   the turn would do: each attack and each morale check as a tally sheet listing every modifier, the units
   destroyed or disbanded, units that

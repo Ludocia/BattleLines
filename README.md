@@ -21,7 +21,7 @@ named on the map, and in games of three or more the bar numbers the players in t
 
 1. **Set up.** Open the site, which starts with a short page about the game and the games your browser
    remembers, and press **Start a new game**. Choose the era, the map size, the point limit, the scenario, the
-   number of rounds and the number of players, and name the players. Every choice starts with a sensible default, including random names that suit the era: battles such as "Combat of Beaumont-le-Val" or "Assault on Hill 213", and commanders such as "Colonel Ashby" or "Captain Sokolov" (🎲 draws another), so you can press Create game straight away. The game puts the players in a random order.
+   number of rounds, the random events (a mild deck by default, a full deck, or none) and the number of players, and name the players. Every choice starts with a sensible default, including random names that suit the era: battles such as "Combat of Beaumont-le-Val" or "Assault on Hill 213", and commanders such as "Colonel Ashby" or "Captain Sokolov" (🎲 draws another), so you can press Create game straight away. The game puts the players in a random order.
 2. **Deploy (turn 0).** Each player in turn picks one of the era's armies (no two players can pick the
    same one), then chooses units from it and places them in their starting zone, up to the point limit,
    and passes the link on. A row of buttons above the map picks the unit to place; the list beside (or below) the map gives each unit's full stats and what it's good at. Once they have picked an army, **Deploy army for me** draws a random set of its
@@ -102,6 +102,11 @@ named on the map, and in games of three or more the bar numbers the players in t
   following one doubles a unit's speed whatever the ground. Rivers run along hex edges from higher ground into lakes, always downhill or level:
   troops must stop at a river before crossing, and attacking across it is hard. Where a road crosses a
   river there is a bridge.
+- **Random events**: at the start of each battle turn you draw an event card: usually Calm, sometimes Rain
+  (no fording, slow marsh), Fog (shorter fire), Fresh orders (your units move further) or, if you're in last
+  place, Reinforcements. A card says exactly what it does before you give orders, so attacks stay exact. Cards
+  are drawn with a key your browser holds, so nobody can foresee or choose them; the **🔑 Key** button backs it
+  up, to play the game from another device.
 - **Elevation**: every hex has a height. Most units can climb or descend only one level per step
   (light troops can manage two), so steep drops act as cliffs. Attacking from higher ground is stronger;
   attacking uphill is weaker.
@@ -165,6 +170,7 @@ pull requests are tested by `.github/workflows/tests.yml`. See [AD-03](Procedure
   - `engine.ts`: the rules engine (pure functions). Resolves a player's turn.
   - `setup.ts`: eras, armies and unit datasheets (placeholders), map sizes, point limits, starting zones and objectives round the centre, the fair-battlefield search, and turn 0 (deployment).
   - `world.ts`: the boundless battlefield (#145): terrain, heights, rivers and roads worked out for any hex from the seed.
+  - `events.ts`: random event cards and decks, the draw and its effects (#176). `keys.ts`: the players' keys for the draw, and SHA-256.
   - `hex.ts`: hex maths and facing. `terrain.ts`: terrain table. `names.ts`: random battle and commander names for each era.
   - `link.ts`: the link encoding (compression, base64url).
   - `game.ts`: set up a game, deploy, end a turn, read a link, check the other players' turns by replay.

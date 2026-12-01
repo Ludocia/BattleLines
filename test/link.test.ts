@@ -7,7 +7,13 @@ import { ERAS, zoneOf } from '../src/shared/setup.js';
 import { randomBattleName, randomPlayerName } from '../src/shared/names.js';
 import { encodeFragment, fromB64u, toB64u, LinkError } from '../src/shared/link.js';
 import { terrainAt, elevationAt, neighboursOn } from '../src/shared/terrain.js';
+import { codeFor, commitmentOf, sha256hex } from '../src/shared/keys.js';
 import type { GameState, PlayerOrders } from '../src/shared/types.js';
+
+/** Each player's secret for random events (#176): fixed for the tests (a browser makes a random one). */
+const secretOf = (player: number) => sha256hex(`test player ${player}`);
+/** End the current player's turn, drawing their event card with their code when the game has events. */
+const turn = (g: Game, orders: PlayerOrders) => endTurn(g, orders, codeFor(secretOf(g.state.current), g.state.turn));
 
 const NAMES = ['Alice', 'Bob', 'Cara', 'Dev'];
 const newGame = (players: number, era = 'ww2', size = 'small', points = 150) =>
@@ -29,7 +35,7 @@ function autoDeploy(state: GameState) {
     units.push({ type, hex });
     spent += ds.points;
   }
-  return { army: army.id, units };
+  return { army: army.id, units, key: commitmentOf(secretOf(state.current)) };
 }
 
 /** Send a game through a link and read it back, as the next player would. */
@@ -111,7 +117,7 @@ test('damaged links give a clear error', async () => {
 
 test('turns pass between players; reports show what happened since your last turn', async () => {
   let g = await deployedGame(3);
-  for (let i = 0; i < 3; i++) g = await viaLink(endTurn(g, someOrders(g.state)));
+  for (let i = 0; i < 3; i++) g = await viaLink(turn(g, someOrders(g.state)));
   assert.equal(g.state.turn, 2);
   assert.equal(g.state.current, 0);
   const since = turnsSince(g.link, 0);
@@ -125,7 +131,7 @@ test('each player can check the others\' turns by replay, deployment included; a
   for (let i = 0; i < 9; i++) {
     const me = g.state.current;
     assert.equal(verifyReplay(g.link, remembered[me] ?? null), i < 3 ? 'unknown' : 'verified', `turn ${i}`);
-    const ended = g.state.phase === 'deploy' ? deploy(g, autoDeploy(g.state)) : endTurn(g, someOrders(g.state));
+    const ended = g.state.phase === 'deploy' ? deploy(g, autoDeploy(g.state)) : turn(g, someOrders(g.state));
     remembered[me] = packState(ended.state);
     g = await viaLink(ended);
   }
@@ -139,12 +145,12 @@ test('same link + same orders = same result (there are no dice)', async () => {
   const a = await viaLink(g);
   const b = await viaLink(g);
   const orders = someOrders(a.state);
-  assert.deepEqual(endTurn(a, orders).link, endTurn(b, orders).link);
+  assert.deepEqual(turn(a, orders).link, turn(b, orders).link);
 });
 
 test('the game ends at the turn limit', async () => {
   let g = await deployedGame(2);
-  for (let i = 0; i < 40 && !g.state.finished; i++) g = await viaLink(endTurn(g, {}));
+  for (let i = 0; i < 40 && !g.state.finished; i++) g = await viaLink(turn(g, {}));
   assert.ok(g.state.finished);
   assert.ok(g.state.result);
   assert.equal(linkLabel(g.link), 'Final');
@@ -163,7 +169,7 @@ test('link sizes stay short', async () => {
   const rows: string[] = [];
   for (const [size, players, points] of [['small', 2, 150], ['medium', 4, 200], ['large', 2, 300], ['large', 4, 300]] as const) {
     let g = await deployedGame(players, 'ww2', size, points);
-    for (let i = 0; i < players * 3; i++) g = await viaLink(endTurn(g, someOrders(g.state)));
+    for (let i = 0; i < players * 3; i++) g = await viaLink(turn(g, someOrders(g.state)));
     const units = g.state.units.length;
     const url = `https://ludocia.github.io/BattleLines/#${await encodeGame(g.link)}`;
     rows.push(`${size} map, ${players} players, ${points} points (${units} units) after 3 rounds: ${url.length} chars`);
@@ -245,4 +251,23 @@ test('conceding (#143): with two players the other wins at once; with three the 
   assert.equal(c3.state.finished, false, 'two armies remain');
   assert.ok(!c3.state.units.some((u) => u.owner === three.state.players[three.state.current].id && u.strength > 0), 'the conceding army has left');
   assert.notEqual(c3.state.current, three.state.current);
+});
+
+test('random events (#176): on by default (mild), each turn draws a card with the player\'s code, and replays check it', async () => {
+  let g = await deployedGame(2);
+  assert.equal(g.link.ev, 'mild');
+  assert.equal(g.state.events?.keys.every((k) => /^[0-9a-f]{64}$/.test(k)), true, 'every player\'s key commitment, made as they deployed');
+  assert.throws(() => endTurn(g, {}), /key/, 'a turn needs the player\'s code');
+  const mine = packState(g.state);
+  const first = turn(g, {});
+  assert.equal(first.events[0].type, 'card', 'the card comes first in the turn\'s report');
+  assert.match(first.link.h.at(-1)!.k ?? '', /^[0-9a-f]{64}$/, 'the code travels with the turn');
+  g = await viaLink(first);
+  assert.equal(verifyReplay(g.link, mine), 'verified');
+  const forged = structuredClone(g.link);
+  forged.h.at(-1)!.k = codeFor(secretOf(1), 1);
+  assert.equal(verifyReplay(forged, mine), 'mismatch', 'someone else\'s code doesn\'t replay');
+  assert.equal(createGame({ gameName: 'x', era: 'ww2', size: 'small', points: 150, players: ['A', 'B'], events: 'none' }).link.ev, undefined);
+  const none = createGame({ gameName: 'x', era: 'ww2', size: 'small', points: 150, players: ['A', 'B'], events: 'none' });
+  assert.equal(none.state.events, undefined, 'a game without events needs no keys');
 });

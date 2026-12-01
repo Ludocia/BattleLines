@@ -35,6 +35,6 @@ When a change affects players or how the project works, update in the same chang
 ## The game's design
 
 - Battle Lines is a static site. The whole game travels in the link; every player sees the whole battlefield. No server, no accounts, no hidden information.
-- The rules engine (`src/shared/engine.ts`) is pure and deterministic. There are no dice: combat is a tally of modifiers, so the same orders always give the same result, and the page shows players exactly what their orders will do before they end the turn.
+- The rules engine (`src/shared/engine.ts`) is pure and deterministic. There are no dice: combat is a tally of modifiers, so the same orders always give the same result, and the page shows players exactly what their orders will do before they end the turn. The only chance is the random event card drawn at the start of a turn, before orders (#176, `src/shared/events.ts`), with keys no player can foresee or choose (`src/shared/keys.ts`).
 - A change that alters how a turn plays out, or how a link is written, changes games in progress: say so, increase `LINK_VERSION` and ask the project lead about keeping the old version available (DV-01 §4.4).
 - `rules.md` is the rulebook, published at https://ludocia.github.io/BattleLines/rules.html, and must describe the game the code plays. Update it in the same change as any mechanic it describes and run `npm run rules` to regenerate its tables and version; `npm test` fails while they are out of date (DV-02). The numbers are placeholders until the project lead settles them.

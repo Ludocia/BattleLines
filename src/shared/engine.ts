@@ -6,12 +6,14 @@
 import { neighbors, distance, line, isFacing, facingToward, arcOf } from './hex.js';
 import { terrainAt, elevationAt, onMap, neighboursOn, stepCost, stepProblem, hasRiver, hasBridge, fordsRiver, RIVER_ATTACK, BRIDGE_ATTACK } from './terrain.js';
 import { HILL_TARGET, FLAG_POINTS } from './setup.js';
+import { withEvents, weatherOf, mustDraw, endOfTurnEvents } from './events.js';
 import type {
   AttackEvent, Datasheet, Facing, GameEvent, GameState, MoraleEvent, ScoreEvent, TallyLine, HexKey, PlayerId, PlayerOrders, PlayerView, Unit, UnitId, VisibleUnit,
 } from './types.js';
 
 const alive = (state: GameState): Unit[] => state.units.filter((u) => u.strength > 0);
-const stats = (state: GameState, unit: { type: string }): Datasheet => state.datasheets[unit.type];
+/** A unit's datasheet, with any random event cards in force applied (#176). */
+const stats = (state: GameState, unit: { type: string; owner?: PlayerId }): Datasheet => withEvents(state, unit, state.datasheets[unit.type]);
 
 // ---------------------------------------------------------------- line of sight
 
@@ -65,9 +67,9 @@ export function validateOrders(state: GameState, playerId: PlayerId, orders: unk
       }
       const t = terrainAt(state.map, h);
       if (t.impassable) { errors.push(`${unit.name}: cannot enter ${t.name}`); ok = false; break; }
-      const problem = stepProblem(state.map, prev, h, i, mp); // slow ground, roads, rivers and climbs
+      const problem = stepProblem(state.map, prev, h, i, mp, weatherOf(state)); // slow ground, roads, rivers and climbs, weather (#176)
       if (problem) { errors.push(`${unit.name}: ${problem}`); ok = false; break; }
-      mp -= stepCost(state.map, prev, h);
+      mp -= stepCost(state.map, prev, h, weatherOf(state));
       prev = h;
     }
     const facing = (order as { facing?: unknown } | null)?.facing;
@@ -177,7 +179,7 @@ function resolveMovement(state: GameState, ordersByPlayer: Record<PlayerId, Play
     }
     for (const m of accepted) {
       const hex = m.path.shift()!;
-      m.mp -= stepCost(state.map, m.unit.hex, hex);
+      m.mp -= stepCost(state.map, m.unit.hex, hex, weatherOf(state));
       m.unit.facing = facingToward(m.unit.hex, hex);
       m.unit.hex = hex;
       m.traversed.push(hex);
@@ -515,6 +517,7 @@ const hasUnits = (state: GameState, id: PlayerId) => state.units.some((u) => u.o
 export function resolvePlayerTurn(prevState: GameState, orders: PlayerOrders): TurnResolution {
   if (prevState.finished) throw new Error('The game is over.');
   if (prevState.phase === 'deploy') throw new Error('Players are still deploying.');
+  if (mustDraw(prevState)) throw new Error('The player must draw their event card first.'); // #176
   const state = structuredClone(prevState);
   const active = currentPlayer(state);
   const events: GameEvent[] = [];
@@ -523,6 +526,7 @@ export function resolvePlayerTurn(prevState: GameState, orders: PlayerOrders): T
   resolveMovement(state, { [active]: valid }, events, struck);
   resolveCombat(state, active, valid, events, struck);
   resolveScoring(state, active, events);
+  endOfTurnEvents(state, active);
   finishTurn(state, events);
   return { state, events };
 }
@@ -539,6 +543,7 @@ export function concede(prevState: GameState): TurnResolution {
   const active = currentPlayer(state);
   const events: GameEvent[] = [{ type: 'concede', player: active }];
   for (const u of state.units) if (u.owner === active) u.strength = 0;
+  endOfTurnEvents(state, active);
   finishTurn(state, events, true);
   return { state, events };
 }
@@ -614,6 +619,9 @@ export function boardView(state: GameState, viewer: PlayerId | null): PlayerView
     turnLimit: state.turnLimit,
     finished: state.finished,
     result: state.result,
+    era: state.era,
+    active: state.events?.active ?? [],
+    weather: weatherOf(state),
     eliminated: state.phase === 'deploy' ? [] : state.players.filter((p) => !alive(state).some((u) => u.owner === p.id)).map((p) => p.id),
   };
 }
@@ -646,7 +654,9 @@ export function previewTurn(state: GameState, orders: PlayerOrders): TurnPreview
   let finalIfIdle: Record<PlayerId, number> | undefined;
   if (!after.finished && state.turnLimit && state.turn >= state.turnLimit) {
     let s = after;
-    for (let i = 0; i < state.players.length && !s.finished; i++) s = resolvePlayerTurn(s, {}).state;
+    // The players still to move give no orders, and draw no card (theirs can't be known yet, #176).
+    const idle = (x: GameState) => (x.events ? { ...x, events: { ...x.events, drawn: true } } : x);
+    for (let i = 0; i < state.players.length && !s.finished; i++) s = resolvePlayerTurn(idle(s), {}).state;
     if (s.finished) finalIfIdle = s.scores;
   }
   return { events, endHex, endFacing, holders: after.objectives.map((_, i) => objectiveHolder(after, i)), finalIfIdle };
@@ -681,6 +691,7 @@ export function moveReach(state: GameState, unit: Unit): HexKey[] {
 /** moveReach, with the route the unit would take to each hex (the cheapest; for tests and the page). */
 export function moveRoutes(state: GameState, unit: Unit): Map<HexKey, HexKey[]> {
   const ds = stats(state, unit);
+  const weather = weatherOf(state);
   const units = alive(state);
   const blocked = new Set(units.filter((u) => u.owner !== unit.owner).map((u) => u.hex));
   const friends = new Set(units.filter((u) => u.owner === unit.owner && u.id !== unit.id).map((u) => u.hex));
@@ -698,7 +709,9 @@ export function moveRoutes(state: GameState, unit: Unit): Map<HexKey, HexKey[]> 
       if (Math.abs(elevationAt(state.map, n) - elevationAt(state.map, h)) > ds.climb) continue;
       const first = h === unit.hex;
       if (!first && fordsRiver(state.map, h, n)) continue;
-      const c = best.get(h)! + stepCost(state.map, h, n);
+      const sc = stepCost(state.map, h, n, weather);
+      if (sc === Infinity) continue; // a river in flood (#176)
+      const c = best.get(h)! + sc;
       if (!first && c > ds.move) continue;
       if (!best.has(n) || c < best.get(n)!) { best.set(n, c); prev.set(n, h); queue.push(n); }
     }

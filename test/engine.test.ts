@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { neighbors, distance, line, label, facingToward, arcOf, FACING_NAMES, inBounds, hexesWithin } from '../src/shared/hex.js';
-import { TERRAIN, edgeKey, terrainAt, terrainTypeAt, elevationAt, onMap, neighboursOn, featuresIn, stepCost, hasBridge, RIVER_CROSSING_COST, ROAD_STEP_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK } from '../src/shared/terrain.js';
+import { TERRAIN, RAIN_MARSH_COST, edgeKey, terrainAt, terrainTypeAt, elevationAt, onMap, neighboursOn, featuresIn, stepCost, hasBridge, RIVER_CROSSING_COST, ROAD_STEP_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK } from '../src/shared/terrain.js';
 import { SCENARIOS, HILL_TARGET, objectiveCosts, unfairness, FAIR_TOLERANCE, FORD_STOP_COST, MAP_TRIES, FLAG_POINTS, flagHex, CENTRE, clearObjective, OBJECTIVE_TERRAIN, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ERAS, MAP_SIZES, eraDatasheets } from '../src/shared/setup.js';
 import { resolvePlayerTurn, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, SUPPORT_MAX, HEIGHT_CAP, MIN_HITS, HIT_DIVISOR, hitsFor, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody, moveReach, moveRoutes, threatsTo, threatHits, threatTogether } from '../src/shared/engine.js';
 import { riversOf } from '../src/shared/world.js';
+import { sha256hex, commitmentOf, codeFor, checkCode } from '../src/shared/keys.js';
+import { drawEvent, DECKS, FOG_RANGE, weatherOf, inLastPlace } from '../src/shared/events.js';
 import type { GameEvent, AttackEvent, MoraleEvent, Datasheet, GameState, GridMap, WorldMap, HexKey, PlayerOrders, Unit } from '../src/shared/types.js';
 
 /** Simple unit types for rule tests (the eras' own units are tested separately). */
@@ -1019,4 +1021,117 @@ test('scenarios: Capture the Flags scores for enemy flags held, not your own', (
   s.units = [unit('a', 'p0', 'infantry', theirs), unit('b', 'p0', 'infantry', own), unit('z', 'p1', 'infantry', '8,11')];
   const r = resolvePlayerTurn({ ...s, current: 1 }, {}); // the end of the round (#77)
   assert.deepEqual(scoreEvents(r.events).map((e) => [e.player, e.points, e.reason, e.hex]), [['p0', FLAG_POINTS, 'flag', theirs]]);
+});
+
+// ---------------------------------------------------------------- random events (#176)
+
+/** An open test battle with random events: every player has a key, and p0 is to draw. */
+function eventsState(deck: 'mild' | 'full' = 'mild') {
+  const s = openState(2);
+  const secrets = s.players.map((_, i) => sha256hex(`secret ${i}`));
+  s.events = { deck, keys: secrets.map(commitmentOf), last: '', active: [], drawn: false };
+  return { s, secrets };
+}
+
+test('events: key chains (#176): a code fits its round and no other, and a later code can\'t be worked out', () => {
+  assert.equal(sha256hex('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  const secret = sha256hex('k');
+  const key = commitmentOf(secret);
+  for (const t of [1, 2, 7, 15]) assert.equal(checkCode(key, t, codeFor(secret, t)), true);
+  assert.equal(checkCode(key, 3, codeFor(secret, 2)), false, 'the wrong round');
+  assert.equal(checkCode(key, 1, codeFor(sha256hex('other'), 1)), false, 'someone else\'s');
+  assert.equal(sha256hex(codeFor(secret, 4)), codeFor(secret, 3), 'each code hashes to the one before, so codes can be checked but not foreseen');
+});
+
+test('events: a card is drawn before orders, with the player\'s own code, the same every time', () => {
+  const { s, secrets } = eventsState();
+  assert.throws(() => resolvePlayerTurn(s, {}), /draw/);
+  assert.throws(() => drawEvent(s, codeFor(secrets[1], s.turn)), /key/, 'not with another player\'s key');
+  assert.throws(() => drawEvent(s, codeFor(secrets[0], s.turn + 1)), /key/, 'not with another round\'s code');
+  const a = drawEvent(s, codeFor(secrets[0], s.turn));
+  assert.deepEqual(drawEvent(s, codeFor(secrets[0], s.turn)), a, 'deterministic');
+  assert.equal(a.events[0].type, 'card');
+  assert.equal(a.state.events!.drawn, true);
+  assert.equal(a.state.events!.last, codeFor(secrets[0], s.turn));
+  assert.throws(() => drawEvent(a.state, codeFor(secrets[0], s.turn)), /No card/, 'one card a turn');
+  const after = resolvePlayerTurn(a.state, {}).state;
+  assert.equal(after.events!.drawn, false, 'the next player has a card to draw');
+  // Over many draws, the mild deck draws something other than Calm about one time in four.
+  let events = 0; const N = 400;
+  for (let i = 0; i < N; i++) {
+    const x = eventsState();
+    x.s.events!.last = sha256hex(`previous ${i}`);
+    const c = drawEvent(x.s, codeFor(x.secrets[0], x.s.turn)).events[0] as { card: string };
+    if (c.card !== 'calm') events++;
+  }
+  const share = events / N;
+  const expected = 1 - DECKS.mild.calm / Object.values(DECKS.mild).reduce((n, k) => n + k, 0);
+  assert.ok(Math.abs(share - expected) < 0.08, `${events} events in ${N} draws`);
+});
+
+test('events: rain floods rivers and slows marsh; fog shortens fire; fresh orders add a hex of movement', () => {
+  const s = openState();
+  s.map.rivers = [edgeKey('4,5', '5,5')];
+  s.map.terrain[5 * 16 + 6] = 'marsh';
+  s.units = [unit('a', 'p0', 'heavy', '4,5'), unit('z', 'p1', 'infantry', '15,11')];
+  const rainy = { ...s, events: { deck: 'mild' as const, keys: ['', ''], last: '', active: [{ card: 'rain', owner: 'p1', turns: 2 }], drawn: true } };
+  assert.equal(stepCost(s.map, '4,5', '5,5', 'rain'), Infinity, 'no ford in the rain');
+  assert.equal(stepCost(s.map, '5,5', '6,5', 'rain'), TERRAIN.marsh.cost + RAIN_MARSH_COST);
+  assert.equal(validateOrders(rainy, 'p0', { a: { path: ['5,5'] } }).ok, false, 'even as a first step');
+  assert.match(validateOrders(rainy, 'p0', { a: { path: ['5,5'] } }).errors.join(), /flood/);
+  assert.notDeepEqual(moveRoutes(rainy, rainy.units[0]).get('5,5')?.slice(0, 1), ['5,5'], 'it can only go round, not across');
+  assert.equal(validateOrders(s, 'p0', { a: { path: ['5,5'] } }).ok, true, 'fordable in clear weather');
+  // Fog: rifles (range 4) reach only 2 hexes.
+  const shooter = unit('r', 'p0', 'rifle', '4,5', { facing: facingToward('4,5', '7,5') });
+  const target = unit('b', 'p1', 'infantry', '7,5');
+  const clear = { ...s, units: [shooter, target] };
+  const foggy = { ...clear, events: { ...rainy.events, active: [{ card: 'fog', owner: 'p1', turns: 2 }] } };
+  assert.equal(attackOptions(clear, 'r', '4,5').length, 1);
+  assert.equal(attackOptions(foggy, 'r', '4,5').length, 0, 'three hexes away: out of range in fog');
+  assert.equal(boardView(foggy, 'p0').units.find((u) => u.id === 'r')!.own && (boardView(foggy, 'p0').units.find((u) => u.id === 'r') as { range: number }).range, 4 - FOG_RANGE);
+  assert.equal(boardView(foggy, 'p0').weather, 'fog');
+  // Fresh orders: the drawing player's units move 1 further; the other side's don't.
+  const fresh = { ...s, events: { ...rainy.events, active: [{ card: 'fresh', owner: 'p0', turns: 1 }] } };
+  const far = moveReach(fresh, s.units[0]).length;
+  assert.ok(far > moveReach(s, s.units[0]).length);
+  assert.equal(moveReach(fresh, s.units[1]).length, moveReach(s, s.units[1]).length);
+});
+
+test('events: cards last their owner\'s turns; a new weather card replaces the old; reinforcements go to the last player', () => {
+  const { s, secrets } = eventsState('full');
+  // Find draws (by varying the code revealed before) that give each card.
+  const drawWith = (st: GameState, card: string, player = st.current) => {
+    for (let i = 0; i < 500; i++) {
+      const x = structuredClone(st);
+      x.events!.last = sha256hex(`seed ${card} ${i}`);
+      const r = drawEvent(x, codeFor(secrets[player], x.turn));
+      if ((r.events[0] as { card: string }).card === card) return r;
+    }
+    throw new Error(`no ${card}`);
+  };
+  const rain = drawWith(s, 'rain');
+  assert.deepEqual(rain.state.events!.active, [{ card: 'rain', owner: 'p0', turns: 2 }]);
+  let st = resolvePlayerTurn(rain.state, {}).state; // p0's first turn of rain ends
+  assert.deepEqual(st.events!.active, [{ card: 'rain', owner: 'p0', turns: 1 }]);
+  const fog = drawWith(st, 'fog'); // p1 draws fog: it replaces the rain
+  assert.deepEqual(fog.state.events!.active.map((a) => a.card), ['fog']);
+  st = resolvePlayerTurn(fog.state, {}).state;
+  const calm = drawWith(st, 'calm');
+  st = resolvePlayerTurn(calm.state, {}).state; // p0's turn: the fog is p1's, and still in force
+  assert.equal(weatherOf(st), 'fog');
+  // Reinforcements: only for the player in last place, the cheapest unit of their army, in their zone.
+  const real = createSetupState('ww2', 'small', 150, [{ id: 'p0', side: 0 }, { id: 'p1', side: 1 }], 9, { events: 'full' });
+  const behind: GameState = { ...real, phase: 'battle', turn: 1, events: { ...s.events! }, units: [unit('x', 'p0', 'infantry', zoneOf(real, 'p0')[0]), unit('y', 'p1', 'infantry', zoneOf(real, 'p1')[0])],
+    datasheets: { ...real.datasheets, ...TEST_UNITS }, armies: { p0: 'us', p1: 'german' }, scores: { p0: 0, p1: 2 } };
+  const r = drawWith(behind, 'reinforce');
+  const arrived = r.events.find((e) => e.type === 'reinforce') as { unit: string; hex: string; unitType: string };
+  assert.ok(arrived, 'the last player gets a unit');
+  const cheapest = Object.entries(ERAS.ww2.armies.find((a) => a.id === 'us')!.units).sort((a, b) => a[1].points - b[1].points)[0][0];
+  assert.equal(arrived.unitType, cheapest);
+  assert.ok(zoneOf(behind, 'p0').includes(arrived.hex));
+  assert.equal(r.state.units.length, behind.units.length + 1);
+  const ahead = drawWith({ ...behind, scores: { p0: 2, p1: 0 } }, 'reinforce');
+  assert.equal(ahead.events.some((e) => e.type === 'reinforce'), false, 'not for the leader');
+  assert.equal((ahead.events[0] as { note?: string }).note, 'not in last place');
+  assert.equal(inLastPlace({ ...behind, scores: { p0: 1, p1: 1 } }, 'p0'), false, 'not when tied');
 });

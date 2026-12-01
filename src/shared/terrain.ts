@@ -1,6 +1,6 @@
 // Placeholder terrain table. Real values come from the rules document later.
 // Shared with the browser.
-import type { GameMap, GridMap, HexKey, Terrain, TerrainType } from './types.js';
+import type { GameMap, GridMap, HexKey, Terrain, TerrainType, Weather } from './types.js';
 import { inBounds, neighbors } from './hex.js';
 import { worldTerrain, worldElevation, worldRiver, worldRoad, worldFeatures } from './world.js';
 
@@ -48,23 +48,31 @@ export const hasBridge = (map: GameMap, a: HexKey, b: HexKey) => hasRiver(map, a
 /** Whether a step crosses a river other than by a bridge (it must then be the first step of a move). */
 export const fordsRiver = (map: GameMap, from: HexKey, to: HexKey) => hasRiver(map, from, to) && !hasRoad(map, from, to);
 
-/** Movement points to step from one hex into an adjacent one (Infinity if it can't be entered). */
-export function stepCost(map: GameMap, from: HexKey, to: HexKey): number {
+/**
+ * Movement points to step from one hex into an adjacent one (Infinity if it can't be entered). In the rain
+ * (#176) a river can't be forded and marsh costs RAIN_MARSH_COST more.
+ */
+export function stepCost(map: GameMap, from: HexKey, to: HexKey, weather: Weather = null): number {
   const t = terrainAt(map, to);
   if (t.impassable) return Infinity;
   const climb = Math.max(0, elevationAt(map, to) - elevationAt(map, from)) * CLIMB_COST;
   if (hasRoad(map, from, to)) return ROAD_STEP_COST + climb; // following a road; crossing a river by its bridge
-  return t.cost + climb + (hasRiver(map, from, to) ? RIVER_CROSSING_COST : 0);
+  if (weather === 'rain' && hasRiver(map, from, to)) return Infinity; // in flood: no ford (#176)
+  const wet = weather === 'rain' && terrainTypeAt(map, to) === 'marsh' ? RAIN_MARSH_COST : 0;
+  return t.cost + wet + climb + (hasRiver(map, from, to) ? RIVER_CROSSING_COST : 0);
 }
+/** How much more marsh costs to enter in the rain (#176). */
+export const RAIN_MARSH_COST = 1;
 
 /**
  * Why a unit can't take this step of a move (`index` 0 is the first step; `mp` the movement it has left
  * before the step), or null if it can. The first step is always allowed, whatever it costs, so slow
  * ground never traps a unit.
  */
-export function stepProblem(map: GameMap, from: HexKey, to: HexKey, index: number, mp: number): string | null {
+export function stepProblem(map: GameMap, from: HexKey, to: HexKey, index: number, mp: number, weather: Weather = null): string | null {
+  if (weather === 'rain' && fordsRiver(map, from, to)) return 'the river is in flood (rain): it can\'t be forded';
   if (index > 0 && fordsRiver(map, from, to)) return 'must stop at the river before crossing';
-  if (index > 0 && stepCost(map, from, to) > mp) return 'not enough movement';
+  if (index > 0 && stepCost(map, from, to, weather) > mp) return 'not enough movement';
   return null;
 }
 

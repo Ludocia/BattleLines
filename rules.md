@@ -6,7 +6,7 @@ battlefield, and there are no dice: the page shows exactly what your orders will
 turn. These rules describe the game as it plays on the [live site](https://ludocia.github.io/BattleLines/).
 
 <!-- generated:version -->
-These rules are version **22**, the same as the game's link version: a link from another version won't open.
+These rules are version **23**, the same as the game's link version: a link from another version won't open.
 <!-- /generated -->
 
 The numbers in these rules are placeholders while the game is being playtested, and will change.
@@ -78,8 +78,8 @@ Point limits: 100, 150, 200, 300. Rounds: 6, 8, 10, 12, 15 (at least 8 on a Smal
 ## 3. The turn
 
 The battle is fought in **rounds**. In each round every player with units left takes one turn, in turn
-order. On your turn you give orders to your units, then end the turn. Ending the turn resolves it in
-this order:
+order. On your turn you first draw an event card, if the game has random events (section 10); then you
+give orders to your units, and end the turn. Ending the turn resolves it in this order:
 
 1. **Movement**: your units move along their ordered paths (section 4). Units leaving an enemy's front
    hexes take its free attacks as they go (section 4, "Engaging and disengaging").
@@ -271,7 +271,41 @@ brown high ground.
 9. When it ends, the player with the most points wins; if only one army is left, it wins. Players with
    no units left can't win. A tie shares the victory.
 
-## 10. Armies and units
+## 10. Random events
+
+Most games have **random events** (the setup's choice: a mild deck by default, a full deck, or none). At the
+start of each of your battle turns, before you give orders, you draw an **event card**. Most cards are Calm:
+nothing happens. The others change the battle for a while:
+
+<!-- generated:events -->
+| Card | Mild deck | Full deck | Touches | Lasts | What it does |
+| --- | --- | --- | --- | --- | --- |
+| **Calm** | 12 of 16 | 4 of 8 | – | – | Nothing happens. |
+| **Fresh orders** (Fuel arrives in the Second World War) | 1 of 16 | 1 of 8 | your army | this turn | Your units move 1 hex further this turn. |
+| **Rain** | 1 of 16 | 1 of 8 | the battlefield | 2 of your turns | Rivers are in flood: no unit can ford one (bridges still cross). Marsh costs 1 more to enter. Replaces any weather in force. |
+| **Fog** | 1 of 16 | 1 of 8 | the battlefield | 2 of your turns | Every unit's fire range is 2 shorter (a unit left with a range of 1 can't fire). Replaces any weather in force. |
+| **Reinforcements** | 1 of 16 | 1 of 8 | your army | instant | If you are in last place: the cheapest unit of your army joins you, in your starting zone, on the free hex nearest the centre. Otherwise nothing happens. |
+<!-- /generated -->
+
+1. **A card says exactly what it does, and for how long, as soon as it is drawn.** It shows on your screen
+   before your orders and in everyone's reports, and the cards in force are listed above the map. Your
+   orders' preview takes them into account, so there is still no chance in an attack: the chance is only in
+   the draw.
+2. **Scope.** A card touches your own army (Fresh orders, Reinforcements) or the whole battlefield (the
+   weather: Rain and Fog). Only one weather card is in force at a time: a new one replaces it.
+3. **Duration** counts the drawing player's turns, including the one the card is drawn in: a card that
+   lasts 2 turns is in force for the rest of this turn and until the end of your next one. An instant card
+   (Reinforcements) happens at once. A card ends early if its player is out of the battle.
+4. **Catch-up.** Reinforcements only help the player in **last place**: nobody still in the battle has fewer
+   points, and someone has more. A tie for the lead or an even score is not last place.
+5. **Nobody can foresee or choose a card.** Each player's browser holds a secret key, made when they deploy.
+   A card is drawn from a code worked out from your key for this round and the code the player before you
+   revealed. Neither of you can know the other's code in advance, and every code can be checked against the
+   key's public commitment, so every player's browser re-checks every draw. Because the key lives in your
+   browser, you play a game from that browser; the **🔑 Key** button gives a backup to paste into another
+   one.
+
+## 11. Armies and units
 
 Each era has its own terrain and four armies, each with its own units. A unit's datasheet gives:
 

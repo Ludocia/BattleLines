@@ -3,6 +3,7 @@
 // The eras, armies and numbers here are PLACEHOLDERS until the rules and datasheets are written.
 import { neighbors, facingToward, hexAt, hexesWithin, distance } from './hex.js';
 import { stepCost, hasRiver, hasRoad, terrainAt, terrainTypeAt, elevationAt, neighboursOn } from './terrain.js';
+import { isCommitment } from './keys.js';
 import type { Datasheet, DeployEvent, Facing, GameMap, GameState, HexKey, PlayerId, TerrainType, Unit, WorldMap } from './types.js';
 
 // ---------------------------------------------------------------- eras, armies, units
@@ -384,6 +385,8 @@ export interface ScenarioOptions {
   scenario?: string; rounds?: number; objectives?: number;
   /** Which draw of the map to use (#141), as found when the game was created; searched for if left out. */
   mapTry?: number;
+  /** Random events (#176): the deck, or none. */
+  events?: 'none' | 'mild' | 'full';
 }
 
 /** A new game at turn 0: map and objectives, no units yet; player 1 deploys first. */
@@ -421,6 +424,8 @@ export function createSetupState(eraId: string, sizeId: string, pointLimit: numb
     scores: Object.fromEntries(players.map((p) => [p.id, 0])),
     finished: false,
     result: null,
+    // Random events (#176): the deck, the players' key commitments (made as they deploy), the cards in force.
+    ...(opts.events && opts.events !== 'none' ? { events: { deck: opts.events, keys: players.map(() => ''), last: '', active: [], drawn: false } } : {}),
   };
 }
 
@@ -435,6 +440,8 @@ export interface Placement {
 export interface Deployment {
   army: string;
   units: Placement[];
+  /** The player's key commitment (#176, see keys.ts), when the game has random events. */
+  key?: string;
 }
 
 export const zoneOf = (state: GameState, playerId: PlayerId): HexKey[] => {
@@ -468,6 +475,7 @@ export function validateDeployment(state: GameState, playerId: PlayerId, input: 
   }
   const cost = deploymentCost(state, { units: units.filter((u) => army.units[u?.type]) });
   if (cost > state.pointLimit) errors.push(`The army costs ${cost} points; the limit is ${state.pointLimit}.`);
+  if (state.events && !isCommitment(d?.key)) errors.push('Missing the player\'s key for random events.');
   return { ok: errors.length === 0, errors };
 }
 
@@ -498,6 +506,7 @@ export function resolveDeployment(prev: GameState, d: Deployment): { state: Game
     state.units.push(unit);
   }
   state.armies[me] = d.army;
+  if (state.events) state.events.keys[state.current] = d.key!; // #176
   const event: DeployEvent = { type: 'deploy', player: me, army: d.army, units: d.units.length, points: deploymentCost(state, d) };
   if (state.current + 1 < state.players.length) state.current += 1;
   else {

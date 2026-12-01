@@ -10,6 +10,7 @@ import type {
 import type { AttackOption, TurnPreview, Threat } from '../shared/engine.js';
 import type { Army, Deployment, Placement } from '../shared/setup.js';
 import { SCENARIOS, CENTRE, directionName } from '../shared/setup.js';
+import { CARDS, cardName } from '../shared/events.js';
 import { FIRE_DEFENCE_OFFSET, MIN_HITS, HIT_DIVISOR, SUPPORT_MAX } from '../shared/engine.js';
 /** How support adds up (#73), for the threat totals (#168). */
 const SUPPORT_NOTE = `+1 support for each other attacker, up to +${SUPPORT_MAX}`;
@@ -29,6 +30,8 @@ export interface BoardPlayer { id: PlayerId; name: string; side: number; army?: 
 
 export interface BoardContext {
   gameName: string;
+  /** Random events (#176): show the player's key backup (a button in the map tools). */
+  keyBackup?: () => void;
   round: number;
   turnLimit: number;
   players: BoardPlayer[];
@@ -360,7 +363,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         // The first step of a move is always allowed; later steps need the movement, and can't ford a river.
         const first = h === start;
         if (!first && fordsRiver(view.map, h, n)) continue;
-        const c = best.get(h)!.cost + stepCost(view.map, h, n);
+        const sc = stepCost(view.map, h, n, view.weather); // the weather (#176): no ford in the rain
+        if (sc === Infinity) continue;
+        const c = best.get(h)!.cost + sc;
         if (!first && c > budget) continue;
         if (!best.has(n) || c < best.get(n)!.cost) { best.set(n, { cost: c, prev: h }); queue.push(n); }
       }
@@ -544,7 +549,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const cut = [u.hex, ...routes.keys()].some((h) => neighbors(h).some((n) => onMap(view.map, n) && !routes.has(n) && n !== u.hex && fordsRiver(view.map, h, n)));
     if (!cut) return '';
     riverSaid = true;
-    return `A river cuts ${u.name}'s move short: ${RIVER_HOW}`;
+    return view.weather === 'rain' ? `A river cuts ${u.name}'s move short: it is in flood (Rain) and can't be forded while the rain lasts; a bridge still crosses it.` : `A river cuts ${u.name}'s move short: ${RIVER_HOW}`;
   }
 
   /**
@@ -702,7 +707,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     // Across a river (#154): name it, and say how to cross.
     // A river crossing from a hex it can reach, toward the hex clicked (roughly on the way).
     const onTheWay = (h: HexKey, n: HexKey) => distance(u.hex, n) + distance(n, hex) <= distance(u.hex, hex) + 1;
-    if ([u.hex, ...routes.keys()].some((h) => neighbors(h).some((n) => onMap(view.map, n) && !routes.has(n) && fordsRiver(view.map, h, n) && onTheWay(h, n)))) return RIVER_NOTE;
+    if ([u.hex, ...routes.keys()].some((h) => neighbors(h).some((n) => onMap(view.map, n) && !routes.has(n) && fordsRiver(view.map, h, n) && onTheWay(h, n)))) {
+      return view.weather === 'rain' ? 'a river is in the way, in flood (Rain): it can\'t be forded while the rain lasts; cross by a bridge.' : RIVER_NOTE;
+    }
     return 'the way is blocked: steep ground, or an enemy it must stop next to.';
   }
 
@@ -1226,6 +1233,12 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       }
       case 'score': return `${player(e.player)?.name ?? 'Someone'} scored ${e.points} ${scoreWhy(e)}.`;
       case 'concede': return `${player(e.player)?.name ?? 'A player'} conceded: their army left the field.`;
+      case 'card': { // random events (#176)
+        const who = player(e.player)?.name ?? 'Someone';
+        if (e.card === 'calm') return `${who} drew Calm: nothing happens.`;
+        return `${who} drew ${cardName(e.card, view.era)}${e.note ? `, but nothing happens: ${e.note}` : `: ${CARDS[e.card]?.text ?? ''}`}`;
+      }
+      case 'reinforce': return `${unitDesc(e.unit, e.owner, e.unitType)} arrived as reinforcements.`;
       case 'claim': return `${unitDesc(e.unit, e.owner, e.unitType)} planted ${e.owner === ctx.me ? 'your' : `${player(e.owner)?.name ?? 'its side'}'s`} flag on ${objectiveName(e.hex)}${e.from ? `, replacing ${player(e.from)?.name ?? 'the enemy'}'s` : ''}.`;
       case 'gameover': return `Game over. ${e.reason}`;
       default: return (e as { type: string }).type;
@@ -1809,6 +1822,20 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     return `<p class="small"><b>Final score, if the players still to move give no orders:</b> ${ctx.players.map((p) => `${esc(p.name)} ${f[p.id] ?? 0}`).join(', ')} (the flags' end-of-battle points included).</p>`;
   }
 
+  /** The event cards in force (#176): each card's name, whose it is, how long it has left, and what it does. */
+  function eventsInForce(): string {
+    return `<b>In force:</b> ${view.active.map((a) => {
+      const c = CARDS[a.card];
+      const whose = player(a.owner)?.name ?? '';
+      // `turns` counts the owner's turns still to come, the one under way included when it's theirs.
+      const theirs = a.owner === ctx.current;
+      const left = theirs
+        ? (a.turns === 1 ? `to the end of ${esc(whose)}'s turn` : `this turn and ${a.turns - 1 === 1 ? `${esc(whose)}'s next` : `${a.turns - 1} more of ${esc(whose)}'s turns`}`)
+        : (a.turns === 1 ? `until the end of ${esc(whose)}'s next turn` : `for ${a.turns} more of ${esc(whose)}'s turns`);
+      return `<span class="event-card ${esc(a.card)}"><b>${esc(cardName(a.card, view.era))}</b> (${left}): ${esc(c?.scope === 'army' ? c.text.replace(/^Your units/, `${whose}'s units`) : c?.text ?? '')}</span>`;
+    }).join(' ')}`;
+  }
+
   function renderBanner(): string {
     const parts: string[] = [];
     if (ctx.notice) parts.push(`<div class="banner ${ctx.notice.kind}">${ctx.notice.html}</div>`);
@@ -1817,6 +1844,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       parts.push(`<div class="banner ok">The battle is over. ${esc(view.result?.reason)} ${winners ? `Victory: ${esc(winners)}.` : ''}</div>`);
     } else if (ctx.me && ctx.round > 0 && !myUnits().length) parts.push('<div class="banner warn">Your army has been destroyed.</div>');
     if (finalRound()) parts.push(`<div class="banner warn"><b>Final round!</b> The battle ends when round ${ctx.turnLimit} does.</div>`); // #78
+    if (!view.finished && view.active.length) parts.push(`<div class="banner events">${eventsInForce()}</div>`); // #176
     return parts.join('');
   }
 
@@ -1841,7 +1869,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <button class="secondary small-btn" data-zoom="fit">Fit map</button>
       <select class="focus-pick small-btn" data-focus aria-label="What Fit map frames" title="What Fit map frames: a player's units, the objectives or the whole battle">${focusOptions()}</select>
       ${ctx.threats && !view.finished ? `<button class="secondary small-btn threat-toggle" data-threats aria-pressed="${threatsOn}" title="Shade the hexes enemy units could strike on their next turn">⚠ Threats: ${threatsOn ? 'on' : 'off'}</button>` : ''}
-      ${ctx.mode === 'orders' ? /* #74 */ '<span class="undo"><button class="secondary small-btn" data-undo title="Undo the last change to your orders">↶ Undo</button><button class="secondary small-btn" data-clear title="Clear all your orders this turn">Clear all</button></span>' : ''}${ctx.mode === 'orders' ? `<button class="secondary small-btn coach-toggle" data-coach aria-pressed="${coachOn}" title="Tips for a first battle, at the moment they matter">Coach: ${coachOn ? 'on' : 'off'}</button>` : ''}${ctx.onConcede ? '<button class="secondary small-btn concede" data-concede title="Give up the battle">Concede</button>' : ''}
+      ${ctx.mode === 'orders' ? /* #74 */ '<span class="undo"><button class="secondary small-btn" data-undo title="Undo the last change to your orders">↶ Undo</button><button class="secondary small-btn" data-clear title="Clear all your orders this turn">Clear all</button></span>' : ''}${ctx.mode === 'orders' ? `<button class="secondary small-btn coach-toggle" data-coach aria-pressed="${coachOn}" title="Tips for a first battle, at the moment they matter">Coach: ${coachOn ? 'on' : 'off'}</button>` : ''}${ctx.onConcede ? '<button class="secondary small-btn concede" data-concede title="Give up the battle">Concede</button>' : ''}${ctx.keyBackup ? '<button class="secondary small-btn" data-key title="Your key for random events, to play this game from another browser">🔑 Key</button>' : ''}
       ${!setup && !viewOnly ? /* no use during deployment (#62), once the battle is over (#82) or the turn is sent (#83) */ `<span class="cycle"><button class="secondary small-btn" data-cycle="-1" aria-label="Previous unit" title="Previous unit">◀</button><span class="small">your units</span><button class="secondary small-btn" data-cycle="1" aria-label="Next unit" title="Next unit">▶</button></span>` : ''}
       ${setup /* deployment has its own hint (#63) */ ? `<span class="small hint-inline hint-hover">Hover over a unit or terrain for details${ctx.mode === 'deploy' ? ' · press Place, then click a hex in your starting zone · click a placed unit to take it off' : ''}</span>
       <span class="small hint-inline hint-touch">Tap a unit for its details, hold on terrain for its effects${ctx.mode === 'deploy' ? ' · tap Place, then a hex in your starting zone · tap a placed unit to take it off' : ''}</span>`
@@ -1852,7 +1880,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     </div>
     <div class="placebar" id="placebar" hidden></div>
     <div class="mapframe">
-      <div class="mapwrap" id="mapwrap"></div>
+      <div class="mapwrap${view.weather && !view.finished ? ` weather-${view.weather}` : ''}" id="mapwrap"></div>
       <div class="map-msg" id="mapmsg" role="status" hidden></div>
       <div class="infobox" id="infobox" hidden></div>
     </div>
@@ -2045,6 +2073,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (tt) { threatsOn = !threatsOn; tt.setAttribute('aria-pressed', String(threatsOn)); tt.textContent = `⚠ Threats: ${threatsOn ? 'on' : 'off'}`; say(threatsOn ? 'Shaded: where enemy units could strike on their next turn, darker where more of them can. Rest on (or press and hold) a hex for which units and how hard.' : ''); return render(); }
     if ((ev.target as Element).closest('[data-clear]')) return clearOrders();
     if ((ev.target as Element).closest('[data-concede]')) return askConcede();
+    if ((ev.target as Element).closest('[data-key]')) return ctx.keyBackup?.();
     const cb = (ev.target as Element).closest<HTMLButtonElement>('[data-coach]');
     if (cb) {
       coachOn = !coachOn;

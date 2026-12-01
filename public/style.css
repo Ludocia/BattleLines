@@ -357,3 +357,14 @@ svg .danger-dot.safe { fill: #2e7d32; } svg .danger-dot.risky { fill: #d08a00; }
 @media (max-width: 600px) { .gamebar { min-height: 66px; align-content: flex-start; } }
 /* The focus picker (#145): what Fit map frames. */
 .maptools .focus-pick { font-size: 13px; padding: 4px 6px; max-width: 12em; }
+
+/* Random events (#176): the cards in force, and the weather over the map. */
+.banner.events { background: #eef3f8; border-color: #9db7d0; }
+.banner.events .event-card { display: inline-block; margin-right: 10px; }
+.mapwrap.weather-rain { box-shadow: inset 0 0 0 3px #6fa3cc; }
+.mapwrap.weather-rain svg .river { stroke-width: 8; stroke: #4f86b8; }
+.mapwrap.weather-fog svg { filter: saturate(.55) brightness(1.06); }
+.mapwrap.weather-fog { box-shadow: inset 0 0 0 3px #a8adb3; }
+.card-drawn { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: #fbf8f1; margin: 8px 0; }
+.card-drawn h3 { margin: 0 0 4px; }
+.key-backup { width: 100%; font-family: monospace; font-size: 12px; }

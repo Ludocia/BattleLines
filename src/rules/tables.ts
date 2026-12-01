@@ -3,6 +3,7 @@
 import { TERRAIN } from '../shared/terrain.js';
 import { ERAS, MAP_SIZES, POINT_LIMITS, SCENARIOS, ROUND_OPTIONS, OBJECTIVE_OPTIONS } from '../shared/setup.js';
 import { LINK_VERSION } from '../shared/link.js';
+import { CARDS, DECKS } from '../shared/events.js';
 import type { TerrainType } from '../shared/types.js';
 
 const row = (cells: (string | number)[]) => `| ${cells.join(' | ')} |`;
@@ -38,6 +39,16 @@ function unitsTables(): string {
   return out.join('\n').trimEnd();
 }
 
+function eventsTable(): string {
+  const count = (deck: keyof typeof DECKS, id: string) => DECKS[deck][id] ?? 0;
+  const total = (deck: keyof typeof DECKS) => Object.values(DECKS[deck]).reduce((n, k) => n + k, 0);
+  return table(['Card', 'Mild deck', 'Full deck', 'Touches', 'Lasts', 'What it does'],
+    Object.values(CARDS).map((c) => [`**${c.name}**${c.names ? ` (${Object.entries(c.names).map(([era, n]) => `${n} in the ${ERAS[era]?.name ?? era}`).join(', ')})` : ''}`,
+      `${count('mild', c.id)} of ${total('mild')}`, `${count('full', c.id)} of ${total('full')}`,
+      c.scope === 'none' ? '–' : c.scope === 'army' ? 'your army' : 'the battlefield',
+      c.turns === 0 ? (c.scope === 'none' ? '–' : 'instant') : c.turns === 1 ? 'this turn' : `${c.turns} of your turns`, c.text]));
+}
+
 function scenariosTable(): string {
   return table(['Scenario', 'How to win'], Object.values(SCENARIOS).map((sc) => [`**${sc.name}**`, sc.description]));
 }
@@ -49,6 +60,7 @@ export function generatedSections(): Record<string, string> {
     terrain: terrainTable(),
     sizes: sizesTable(),
     scenarios: scenariosTable(),
+    events: eventsTable(),
     units: unitsTables(),
   };
 }

@@ -125,6 +125,30 @@ export interface GameState {
   scores: Record<PlayerId, number>;
   finished: boolean;
   result: GameResult | null;
+  /** Random events (#176), when the game has a deck; left out for a game without events. */
+  events?: EventsState;
+}
+
+/** Random events (#176): the deck, the players' key commitments and codes, and the cards in force. */
+export interface EventsState {
+  deck: 'mild' | 'full';
+  /** Each player's key commitment (see keys.ts), made when they deploy; '' until then. */
+  keys: string[];
+  /** The code revealed last, by anyone; a card is drawn from it and the drawing player's own code. */
+  last: string;
+  /** Cards in force. */
+  active: ActiveEvent[];
+  /** Whether the player whose turn it is has drawn their card. */
+  drawn: boolean;
+}
+
+export interface ActiveEvent {
+  /** The card's id (see CARDS in events.ts). */
+  card: string;
+  /** The player who drew it: its duration counts their turns. */
+  owner: PlayerId;
+  /** Turns of the owner's it lasts, counting the one it was drawn in. */
+  turns: number;
 }
 
 export interface UnitOrder {
@@ -263,7 +287,12 @@ export interface ConcedeEvent {
   type: 'concede';
   player: PlayerId;
 }
-export type GameEvent = DeployEvent | MoveEvent | HaltEvent | TurnEvent | ClashEvent | AttackEvent | DestroyedEvent | MoraleEvent | ScoreEvent | ClaimEvent | ConcedeEvent | GameOverEvent;
+export type GameEvent = CardEvent | ReinforceEvent | DeployEvent | MoveEvent | HaltEvent | TurnEvent | ClashEvent | AttackEvent | DestroyedEvent | MoraleEvent | ScoreEvent | ClaimEvent | ConcedeEvent | GameOverEvent;
+
+/** A random event card drawn at the start of a player's turn (#176). */
+export interface CardEvent { type: 'card'; player: PlayerId; card: string; round: number; note?: string }
+/** A unit that arrives with a Reinforcements card (#176). */
+export interface ReinforceEvent { type: 'reinforce'; unit: UnitId; owner: PlayerId; unitType: string; hex: HexKey }
 
 // ---------------------------------------------------------------- the board as shown to a player
 
@@ -292,4 +321,11 @@ export interface PlayerView {
   finished: boolean;
   result: GameResult | null;
   eliminated: PlayerId[];
+  /** Random events (#176): the cards in force, and the weather they make; the era, for the cards' names. */
+  era: string;
+  active: ActiveEvent[];
+  weather: Weather;
 }
+
+/** The weather a card makes (#176), which changes movement: none, rain or fog. */
+export type Weather = 'rain' | 'fog' | null;

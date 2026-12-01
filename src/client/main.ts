@@ -10,10 +10,12 @@ import { esc, store, openDialog } from './util.js';
 import { ERAS, MAP_SIZES, POINT_LIMITS, MIN_PLAYERS, maxPlayers, zoneOf, SCENARIOS, roundOptions, OBJECTIVE_OPTIONS, zoneAngle, directionName } from '../shared/setup.js';
 import { boardView, previewTurn, attackOptions, resolvePlayerTurn, threatsTo, threatHits, threatTogether } from '../shared/engine.js';
 import {
-  createGame, endTurn, concedeTurn, deploy, readGame, encodeGame, verifyReplay, turnsSince, packState, playerId, playerIndex,
+  createGame, endTurn, concedeTurn, deploy, drawCard, type EndedTurn, readGame, encodeGame, verifyReplay, turnsSince, packState, playerId, playerIndex,
   type Game, type GameLink, type PackedState, type TurnRecord,
 } from '../shared/game.js';
 import { LinkError } from '../shared/link.js';
+import { newSecret, codeFor, commitmentOf } from '../shared/keys.js';
+import { mustDraw, CARDS as EVENT_CARDS, cardName, DECK_NAMES } from '../shared/events.js';
 import { randomBattleName, randomPlayerName } from '../shared/names.js';
 import type { GameEvent, GameState, PlayerId } from '../shared/types.js';
 
@@ -301,6 +303,8 @@ function setupScreen(): void {
         <label id="objectives-row">Number of objectives <select name="objectives">${OBJECTIVE_OPTIONS.map((n) => `<option value="${n}">${n}</option>`).join('')}</select></label>
         <label>Rounds <select name="rounds"></select><span class="small hint rounds-note" hidden></span></label>
         <label>Point limit (per player) <select name="points">${pointOptions}</select></label>
+        <label>Random events <select name="events">${(['mild', 'full', 'none'] as const).map((d) => `<option value="${d}">${DECK_NAMES[d]}${d === 'mild' ? ' (a card on about one turn in four)' : d === 'full' ? ' (about one turn in two)' : ''}</option>`).join('')}</select></label>
+        <p class="hint">Each player draws an event card at the start of their turn: weather, fresh orders, reinforcements for whoever is last, or (most often) nothing. A card says exactly what it does before you give orders. <a href="rules.html#10-random-events" target="_blank" rel="noopener">The cards</a></p>
         <label>Number of players <select name="count"></select></label>
         <div id="names"></div>
         <p class="hint">The battlefield has no edges: the players start spaced evenly round the objectives, the first
@@ -400,6 +404,7 @@ function setupScreen(): void {
       gameName: String(data.get('gameName') ?? ''), era: String(data.get('era')), size: String(data.get('size')),
       points: Number(data.get('points')), players: data.getAll('player').map(String),
       scenario: String(data.get('scenario')), rounds: Number(data.get('rounds')),
+      events: String(data.get('events') ?? 'mild') as 'none' | 'mild' | 'full',
       ...(SCENARIOS[String(data.get('scenario'))]?.objectives === 'choose' ? { objectives: Number(data.get('objectives')) } : {}),
     });
     const hash = await encodeGame(game.link);
@@ -454,10 +459,10 @@ function gameScreen(game: Game, hash: string): void {
     intro: state.phase === 'deploy'
       ? { title: `Turn 0 · ${who} deploys`, play: `Deploy ${who}'s army`,
         text: `${who} picks an army from the ${ERAS[state.era].name} and places units in their starting zone, up to ${state.pointLimit} points.` }
-      : { title: `Round ${state.turn} · ${who}'s turn`, play: `Play ${who}'s turn`, text: `What has happened since ${who} last moved:` },
+      : { title: `Round ${state.turn} · ${who}'s turn`, play: `Play ${who}'s turn`, text: `${mustDraw(state) ? `${who} draws an event card first, with the key their browser holds. ` : ''}What has happened since ${who} last moved:` },
     afterRender: (root) => {
       const btn = root.querySelector<HTMLButtonElement>('[data-play]');
-      if (btn) btn.onclick = () => (state.phase === 'deploy' ? deployScreen(game) : playScreen(game));
+      if (btn) btn.onclick = () => (state.phase === 'deploy' ? deployScreen(game) : startTurn(game));
     },
   });
 }
@@ -515,7 +520,8 @@ function deployScreen(game: Game): void {
       zone: zoneOf(state, playerId(me)),
       pointLimit: state.pointLimit,
       onFinish: async (d, summaryHtml) => {
-        const ended = deploy(game, d);
+        // Random events (#176): this browser makes the player's secret, and the link gets their key commitment.
+        const ended = deploy(game, link.ev ? { ...d, key: commitmentOf(secretFor(link, me, true)!) } : d);
         const hash = await encodeGame(ended.link);
         const t = sendText(ended.state, ended.link, ended.events);
         sendDialog('Review and send your deployment', summaryHtml, hash, t, () => commitTurn(ended, hash, me), () => sentScreen(ended, hash, me, ended.events), 'Back to deployment');
@@ -524,8 +530,83 @@ function deployScreen(game: Game): void {
   });
 }
 
-function playScreen(game: Game): void {
-  const { link, state } = game;
+// ---------------------------------------------------------------- random events: keys and the draw (#176)
+
+/** Where this browser keeps a player's secret for a game's random events. */
+const keyName = (link: GameLink, p: number) => `battlelines:key:${link.id}|${p}`;
+/** The player's secret, made now if `create` and there is none yet. */
+function secretFor(link: GameLink, p: number, create = false): string | null {
+  let secret = store.get<string>(keyName(link, p));
+  if (!secret && create) { secret = newSecret(); store.set(keyName(link, p), secret); }
+  return secret;
+}
+/** A key backup: everything another browser needs to play this player's turns. */
+const backupOf = (link: GameLink, p: number, secret: string) => `BLKEY1.${link.id}.${p}.${secret}`;
+
+/** Show a player's key backup, to copy and keep (or paste into another browser). */
+function keyBackupDialog(link: GameLink, p: number): void {
+  const secret = secretFor(link, p);
+  openDialog('Your key for this game', secret
+    ? `<p>Random events are drawn with a key that only this browser holds, so nobody can see or change your cards in
+        advance. To play <b>${esc(link.players[p])}</b>'s turns in <b>${esc(link.name)}</b> from another browser or device, copy this
+        backup and paste it there when it asks. Keep it to yourself: it lets anyone play your turns.</p>
+      <textarea class="key-backup" rows="3" readonly>${esc(backupOf(link, p, secret))}</textarea>
+      <div class="row dlg-buttons"><button data-copy-key>Copy</button><button class="secondary" data-dialog-close>Close</button></div>`
+    : '<p>This browser doesn\'t hold your key for this game.</p><div class="row dlg-buttons"><button class="secondary" data-dialog-close>Close</button></div>');
+  const dlg = document.querySelector('dialog.bl-dialog');
+  dlg?.querySelector('[data-copy-key]')?.addEventListener('click', async (ev) => {
+    const ta = dlg.querySelector<HTMLTextAreaElement>('textarea')!;
+    try { await navigator.clipboard.writeText(ta.value); (ev.target as HTMLButtonElement).textContent = 'Copied'; } catch { ta.select(); }
+  });
+}
+
+/** This browser has no key (or the wrong one) for the player whose turn it is: paste a backup to go on. */
+function restoreKeyDialog(game: Game, p: number, then: () => void, why = ''): void {
+  const { link } = game;
+  const dlg = openDialog(`${link.players[p]}'s key`, `<p>${why || `This browser doesn't hold <b>${esc(link.players[p])}</b>'s key for this game.`}
+      Each turn starts with a random event card, drawn with a key that only the player's own browser holds. Open this
+      link in the browser ${esc(link.players[p])} deployed with, or paste their key backup here.</p>
+    <textarea class="key-backup" rows="3" placeholder="BLKEY1...."></textarea><p class="error" hidden></p>
+    <div class="row dlg-buttons"><button data-use-key>Use this key</button><button class="secondary" data-dialog-close>Cancel</button></div>`);
+  dlg.querySelector('[data-use-key]')!.addEventListener('click', () => {
+    const text = dlg.querySelector<HTMLTextAreaElement>('textarea')!.value.trim();
+    const [tag, id, who, secret] = text.split('.');
+    const err = dlg.querySelector<HTMLElement>('.error')!;
+    const fits = tag === 'BLKEY1' && id === link.id && Number(who) === p && /^[0-9a-f]{64}$/.test(secret ?? '') && commitmentOf(secret) === game.state.events?.keys[p];
+    if (!fits) { err.hidden = false; err.textContent = `That isn't ${link.players[p]}'s key for this game.`; return; }
+    store.set(keyName(link, p), secret);
+    dlg.close();
+    then();
+  });
+}
+
+/** Start a battle turn (#176): draw the player's event card with their key, show it, then give orders. */
+function startTurn(game: Game): void {
+  const p = game.state.current;
+  if (!mustDraw(game.state)) return playScreen(game);
+  const secret = secretFor(game.link, p);
+  if (!secret) return restoreKeyDialog(game, p, () => startTurn(game));
+  const code = codeFor(secret, game.state.turn);
+  let drawn: EndedTurn;
+  try { drawn = drawCard(game, code); } catch {
+    return restoreKeyDialog(game, p, () => startTurn(game), `The key this browser holds for <b>${esc(game.link.players[p])}</b> doesn't fit this game.`);
+  }
+  playScreen(game, { drawn, code });
+  const card = drawn.events.find((e) => e.type === 'card');
+  if (card && card.type === 'card') {
+    const c = EVENT_CARDS[card.card];
+    const extra = drawn.events.filter((e) => e.type === 'reinforce').length ? ' A unit has joined your army in your starting zone.' : card.note ? ` Nothing happens: ${esc(card.note)}.` : '';
+    openDialog('Your event card', `<div class="card-drawn"><h3>${esc(cardName(card.card, game.state.era))}</h3>
+      <p>${esc(c?.text ?? '')}${c && c.turns > 1 ? ` It lasts this turn and your next ${c.turns - 1 === 1 ? 'one' : `${c.turns - 1}`}.` : c && c.turns === 1 ? ' This turn only.' : ''}${extra}</p></div>
+      <p class="small">Drawn with your key: nobody could see it coming or change it. Your orders' preview takes it into account.</p>
+      <div class="row dlg-buttons"><button data-dialog-close>Give orders</button></div>`);
+  }
+}
+
+function playScreen(game: Game, draw?: { drawn: EndedTurn; code: string }): void {
+  const { link } = game;
+  // With a card drawn (#176), orders are given on the position after the draw; the turn is ended from before it.
+  const state = draw ? draw.drawn.state : game.state;
   const me = state.current;
   const notice = checkNotice(game, me);
   mountBoard(app, {
@@ -545,8 +626,9 @@ function playScreen(game: Game): void {
     attackOptions: (unitId, hex, facing, supporters) => attackOptions(state, unitId, hex, facing, supporters),
     // The first-game coach (#144) starts on until this browser has seen a battle through to the end.
     coach: !recentGames().some((g) => g.status === 'finished'),
+    ...(link.ev ? { keyBackup: () => keyBackupDialog(link, me) } : {}),
     onEndTurn: async (orders, summaryHtml) => {
-      const ended = endTurn(game, orders);
+      const ended = endTurn(game, orders, draw?.code);
       const hash = await encodeGame(ended.link);
       const t = sendText(ended.state, ended.link, ended.events);
       sendDialog('Review and send your turn', summaryHtml, hash, t, () => commitTurn(ended, hash, me), () => sentScreen(ended, hash, me, ended.events), 'Back to orders');
@@ -583,10 +665,11 @@ function sentScreen(game: Game, hash: string, me: number, events: GameEvent[]): 
     mode: 'review',
     reports: [{ title: events.some((e) => e.type === 'deploy') ? 'Your deployment' : 'Your turn', events }],
     keepView: true,
+    ...(link.ev ? { keyBackup: () => keyBackupDialog(link, me) } : {}),
     threats: finished ? undefined : threatsFor(state, playerId(me)),
     showResult: finished, // the turn that ended the battle: who won (#78)
     onRematch: () => rematch(game),
-    notice: { kind: 'ok', html: `Turn complete. ${esc(t.text)}` },
+    notice: { kind: 'ok', html: `Turn complete. ${esc(t.text)}${link.ev && events.some((e) => e.type === 'deploy') ? ' Your key for random events is kept by this browser: to play from another device, press <b>🔑 Key</b> to back it up.' : ''}` },
     actions: [{ id: 'send-again', label: 'Send the link again' }],
     afterRender: (root) => {
       const btn = root.querySelector<HTMLButtonElement>('[data-action-id="send-again"]');

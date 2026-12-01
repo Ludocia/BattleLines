@@ -3,6 +3,7 @@
 // Nothing is hidden: every player sees the whole battlefield.
 import { createSetupState, resolveDeployment, ERAS, MAP_SIZES, POINT_LIMITS, MIN_PLAYERS, maxPlayers, SCENARIOS, roundOptions, OBJECTIVE_OPTIONS, MAP_TRIES, type Deployment } from './setup.js';
 import { resolvePlayerTurn, concede } from './engine.js';
+import { drawEvent, mustDraw, CARDS } from './events.js';
 import { randomBattleName } from './names.js';
 import { decodeFragment, encodeFragment, LinkError, LINK_VERSION, sha256, toB64u } from './link.js';
 import type { Facing, GameEvent, GameResult, GameState, HexKey, PlayerOrders } from './types.js';
@@ -27,10 +28,16 @@ export interface PackedState {
   w: GameResult | null;
   /** Hold the Field (#127): each objective's flag, as a player index, or -1 for none. Left out while there are none. */
   o?: number[];
+  /**
+   * Random events (#176): the players' key commitments, the code revealed last, the cards in force as
+   * [card, owner index, turns left], and whether the player to move has drawn. Left out for a game without events.
+   */
+  e?: { k: string[]; l: string; a: [string, number, number][]; d: 0 | 1 };
 }
 
 /** One player-turn: orders given (or, on turn 0, the deployment) and what happened. */
-export interface TurnRecord { t: number; p: number; o?: PlayerOrders; d?: Deployment; x?: 1; e: GameEvent[] }
+/** One player-turn: orders given (or, on turn 0, the deployment) and what happened. `k`: the event code revealed (#176). */
+export interface TurnRecord { t: number; p: number; o?: PlayerOrders; d?: Deployment; x?: 1; k?: string; e: GameEvent[] }
 
 /** Everything in a link. */
 export interface GameLink {
@@ -49,6 +56,8 @@ export interface GameLink {
   obj?: number;
   /** Which draw of the map to use (#141); 0 when left out. */
   mt?: number;
+  /** Random events (#176): the deck; left out for none. */
+  ev?: 'mild' | 'full';
   /** Player names, in turn order (shuffled when the game was set up). */
   players: string[];
   s: PackedState;
@@ -70,10 +79,11 @@ export function packState(state: GameState): PackedState {
     f: state.finished ? 1 : 0,
     w: state.result,
     ...(state.claims.some(Boolean) ? { o: state.claims.map((c) => (c ? playerIndex(c) : -1)) } : {}),
+    ...(state.events ? { e: { k: state.events.keys, l: state.events.last, a: state.events.active.map((a) => [a.card, playerIndex(a.owner), a.turns] as [string, number, number]), d: state.events.drawn ? 1 : 0 } } : {}),
   };
 }
 
-type Setup = Pick<GameLink, 'era' | 'size' | 'points' | 'players' | 'seed' | 'sc' | 'rounds' | 'obj' | 'mt'>;
+type Setup = Pick<GameLink, 'era' | 'size' | 'points' | 'players' | 'seed' | 'sc' | 'rounds' | 'obj' | 'mt' | 'ev'>;
 
 function baseState(g: Setup): GameState {
   if (!ERAS[g.era]) throw new LinkError(`This link uses an era this version doesn't have (${g.era}).`);
@@ -81,7 +91,7 @@ function baseState(g: Setup): GameState {
   if (!SCENARIOS[g.sc]) throw new LinkError(`This link uses a scenario this version doesn't have (${g.sc}).`);
   if (g.mt !== undefined && !(Number.isInteger(g.mt) && g.mt >= 0 && g.mt < MAP_TRIES)) throw new LinkError('This link names a map this version can\'t draw.');
   return createSetupState(g.era, g.size, g.points, g.players.map((_, i) => ({ id: playerId(i), side: i })), g.seed,
-    { scenario: g.sc, rounds: g.rounds, objectives: g.obj, mapTry: g.mt });
+    { scenario: g.sc, rounds: g.rounds, objectives: g.obj, mapTry: g.mt, events: g.ev ?? 'none' });
 }
 
 export function unpackState(g: Setup, packed: PackedState): GameState {
@@ -104,6 +114,17 @@ export function unpackState(g: Setup, packed: PackedState): GameState {
   });
   state.finished = packed.f === 1;
   state.result = packed.w;
+  if (state.events) {
+    const e = packed.e;
+    if (!e || !Array.isArray(e.k) || e.k.length !== state.players.length || typeof e.l !== 'string' || !Array.isArray(e.a)) throw new LinkError('The link\'s random events are damaged.');
+    state.events.keys = e.k.map(String);
+    state.events.last = e.l;
+    state.events.active = e.a.map(([card, owner, turns]) => {
+      if (!CARDS[card] || !(owner >= 0 && owner < state.players.length) || !Number.isInteger(turns)) throw new LinkError('The link names an event card this version doesn\'t have.');
+      return { card, owner: playerId(owner), turns };
+    });
+    state.events.drawn = e.d === 1;
+  }
   if (packed.o) state.claims = state.objectives.map((_, i) => (packed.o![i] >= 0 && packed.o![i] < state.players.length ? playerId(packed.o![i]) : null));
   return state;
 }
@@ -147,6 +168,8 @@ export interface NewGame {
   players: string[];
   /** Scenario id (default Hold the Field), number of rounds (default: the map size's) and objectives. */
   scenario?: string;
+  /** Random events (#176): the deck (default mild), or none. */
+  events?: 'none' | 'mild' | 'full';
   rounds?: number;
   objectives?: number;
 }
@@ -184,6 +207,7 @@ export function createGame(g: NewGame): Game {
     sc: scenario.id,
     rounds,
     ...(scenario.objectives === 'choose' && g.objectives !== undefined ? { obj: g.objectives } : {}),
+    ...((g.events ?? 'mild') !== 'none' ? { ev: (g.events ?? 'mild') as 'mild' | 'full' } : {}),
     players: shuffle(names),
     s: { ph: 0, t: 0, c: 0, a: [], u: [], s: [], f: 0, w: null },
     h: [],
@@ -210,11 +234,28 @@ export function deploy(game: Game, d: Deployment): EndedTurn {
   return { link: { ...game.link, s: packState(state), h }, state, events };
 }
 
-/** Resolve the current player's orders and produce the link for the next player. */
-export function endTurn(game: Game, orders: PlayerOrders): EndedTurn {
-  const before = game.state;
-  const { state, events } = resolvePlayerTurn(before, orders);
-  const h = record(game, { t: before.turn, p: before.current, o: orders, e: events });
+/**
+ * The current player's event card (#176), drawn with the code their browser reveals: the game as it stands
+ * once the card is drawn, for giving orders. The turn is ended from the game before the draw, with the same code.
+ */
+export function drawCard(game: Game, code: string): EndedTurn {
+  const { state, events } = drawEvent(game.state, code);
+  return { link: game.link, state, events };
+}
+
+/** Resolve the current player's orders and produce the link for the next player. With events, `code` draws their card first. */
+export function endTurn(game: Game, orders: PlayerOrders, code?: string): EndedTurn {
+  let before = game.state;
+  const drawn: GameEvent[] = [];
+  if (mustDraw(before)) {
+    if (!code) throw new Error('This turn needs the player\'s key, to draw their event card.');
+    const d = drawEvent(before, code);
+    before = d.state;
+    drawn.push(...d.events);
+  }
+  const { state, events: done } = resolvePlayerTurn(before, orders);
+  const events = [...drawn, ...done];
+  const h = record(game, { t: before.turn, p: before.current, o: orders, ...(drawn.length ? { k: code } : {}), e: events });
   return { link: { ...game.link, s: packState(state), h }, state, events };
 }
 
@@ -247,7 +288,10 @@ export function verifyReplay(link: GameLink, mine: PackedState | null): Verifica
       if (state.finished) break;
       if (entry.d) state = resolveDeployment(state, entry.d).state;
       else if (entry.x) state = concede(state).state;
-      else state = resolvePlayerTurn(state, entry.o ?? {}).state;
+      else {
+        if (entry.k) state = drawEvent(state, entry.k).state; // the event card, checked against the player's key (#176)
+        state = resolvePlayerTurn(state, entry.o ?? {}).state;
+      }
     }
   } catch {
     return 'mismatch';
