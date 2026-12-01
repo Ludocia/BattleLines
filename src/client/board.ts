@@ -1013,7 +1013,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const sc = SCENARIOS[view.scenario];
     if (!sc) return '';
     const holds = !view.objectives.length ? '' : view.scenario === 'hold'
-      ? ' Only the flags standing when the battle ends score, so the last rounds decide it.'
+      ? ' Hold flags early: each scores every round it stands, and once more at the end.'
       : ' You <b>hold</b> an objective when one of your units stands on it with no enemy next to it.';
     const end = view.scenario === 'hill' ? '' : ` The battle ends after round ${ctx.turnLimit}, or as soon as only one army is left (it wins); otherwise the most points wins.`;
     return `<p><b>${esc(sc.name)}:</b> ${esc(sc.description)}${holds}${end}</p>`;
@@ -1081,8 +1081,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const holder = view.objectiveHolders[i];
     if (view.scenario === 'hold') { // flags (#127)
       const name = esc(objectiveName(hex).replace(/^the /, '').replace(/^./, (c) => c.toUpperCase()));
-      return holder ? `<b>${name}:</b> ${esc(player(holder)?.name ?? '')}'s flag. It scores 1 for them if it's still there when the battle ends; an enemy unit ending its move here replaces it.`
-        : `<b>${name}:</b> no flag yet. End a unit's move here to plant yours; flags score when the battle ends.`;
+      return holder ? `<b>${name}:</b> ${esc(player(holder)?.name ?? '')}'s flag. It scores 1 for them at the end of every round, and 1 more if it's still there when the battle ends; an enemy unit ending its move here replaces it.`
+        : `<b>${name}:</b> no flag yet. End a unit's move here to plant yours; each flag scores at the end of every round and when the battle ends.`;
     }
     const what = view.objectiveOwners[i] ? `${esc(player(view.objectiveOwners[i]!)?.name ?? '')}'s flag` : esc(objectiveName(hex).replace(/^the /, '').replace(/^./, (c) => c.toUpperCase()));
     if (holder) return `<b>${what}:</b> held by ${esc(player(holder)?.name ?? '')}.`;
@@ -1451,11 +1451,14 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
    * (its scores are in the list) and in scenarios that don't score for holding.
    */
   function roundScoring(): string {
-    // Hold the Field (#127, #108): flags, scored only when the battle ends.
+    // Hold the Field (#127, #149): flags, scored at the end of every round and again when the battle ends.
     if (view.scenario === 'hold' && pv && ctx.me && !pv.events.some((e) => e.type === 'gameover')) {
+      const eliminatedNow = new Set(view.eliminated);
+      const order = ctx.players.filter((p) => !eliminatedNow.has(p.id));
+      const lastName = order[order.length - 1]?.name ?? '';
       const mine = view.objectives.filter((_, i) => pv!.holders[i] === ctx.me).map((h) => objectiveName(h));
       const theirs = view.objectives.map((h, i) => [h, pv!.holders[i]] as const).filter(([, p]) => p && p !== ctx.me).map(([h, p]) => `${objectiveName(h)} (${player(p!)?.name ?? 'the enemy'})`);
-      return `<p class="small round-scoring">Flags score only when the battle ends, after round ${ctx.turnLimit}. When your turn ends your flag will be on ${esc(mine.length ? andList(mine) : 'no objective')}${theirs.length ? `; the enemy's on ${esc(andList(theirs))}` : ''}.</p>`;
+      return `<p class="small round-scoring">Each flag scores 1 at the end of every round (after ${esc(lastName)}'s turn), and 1 more when the battle ends after round ${ctx.turnLimit}. When your turn ends your flag will be on ${esc(mine.length ? andList(mine) : 'no objective')}${theirs.length ? `; the enemy's on ${esc(andList(theirs))}` : ''}.</p>`;
     }
     if (!['hold', 'hill', 'flags'].includes(view.scenario) || !pv || !ctx.me || pv.events.some((e) => e.type === 'gameover')) return ''; // no round end to come
     const eliminated = new Set(view.eliminated);

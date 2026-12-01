@@ -31,7 +31,8 @@ fog of war was dropped because it complicated play and invited players to dig in
      every player, when the last player's turn of the round ends (#77), in King of the Hill and Capture the
      Flags. Hold the Field (#127, #108) keeps a flag per objective in the state (`claims`, packed as `o` and
      left out while there are none): a unit ending its move on an objective plants its side's flag (#131;
-     passing through doesn't), and the flags score only when the battle ends.
+     passing through doesn't); the flags score at the end of every round (#149) and once more when the
+     battle ends.
    - The battlefield (#107, #141) is redrawn from related seeds until every objective is clear and the
      opposing sides' movement to the objectives is even (`objectiveCosts`, `unfairness`: river fords count
      as a stop). The draw chosen travels in the link as `mt`, so opening a game rebuilds only that map.

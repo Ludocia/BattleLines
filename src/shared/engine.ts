@@ -469,8 +469,11 @@ const addScore = (state: GameState, events: GameEvent[], e: Omit<ScoreEvent, 'ty
  */
 function scoreRound(state: GameState, events: GameEvent[]): void {
   for (const p of state.players) {
-    if (state.scenario === 'hill') { // Hold the Field scores only when the battle ends (#108)
+    if (state.scenario === 'hill') {
       for (const hex of state.objectives) if (holderOf(state, hex) === p.id) addScore(state, events, { player: p.id, points: 1, reason: 'hold', hex });
+    } else if (state.scenario === 'hold') {
+      // Hold the Field (#149): each flag scores 1 at the end of every round, as well as when the battle ends.
+      state.objectives.forEach((hex, i) => { if (state.claims[i] === p.id) addScore(state, events, { player: p.id, points: 1, reason: 'hold', hex }); });
     } else if (state.scenario === 'flags') {
       state.objectives.forEach((hex, i) => {
         if (state.objectiveOwners[i] !== p.id && holderOf(state, hex) === p.id) addScore(state, events, { player: p.id, points: FLAG_POINTS, reason: 'flag', hex });

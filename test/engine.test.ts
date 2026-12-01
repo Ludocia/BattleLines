@@ -902,7 +902,7 @@ test('scenarios: Decisive Ground scores only when the battle ends', () => {
   assert.deepEqual(scoreEvents(last.events).map((e) => [e.player, e.reason, e.hex]), [['p0', 'final', o0], ['p1', 'final', o1]]);
 });
 
-test('scenarios: Hold the Field plants a flag where a unit ends its move (#127, #131) and scores flags when the battle ends (#108)', () => {
+test('scenarios: Hold the Field plants a flag where a unit ends its move (#127, #131); flags score every round (#149) and at the end (#108)', () => {
   const s = openState(2, 'hold');
   const [o0] = s.objectives;
   const [n1, n2] = neighbors(o0).filter((h) => inBounds(h, s.map.cols, s.map.rows));
@@ -922,16 +922,18 @@ test('scenarios: Hold the Field plants a flag where a unit ends its move (#127, 
   assert.equal(t1.state.units.find((u) => u.id === 'a')!.hex, beyond);
   assert.equal(boardView(t1.state, 'p1').objectiveHolders[0], 'p0', 'the flag counts for p0 with nobody on it');
   assert.equal(boardView(t1.state, 'p1').objectiveContested[0], false);
-  // The round ends: no running score in Hold the Field.
+  // p1's turn ends the round: each flag scores 1 for its player (#149).
   const s2 = { ...t1.state, units: t1.state.units.map((u) => (u.id === 'b' ? { ...u, hex: n2 } : u)) };
   const t2 = play(s2, 1, { b: { path: [o0] } });
-  assert.equal(scoreEvents(t2.events).length, 0, 'no score at the end of a round');
+  assert.deepEqual(scoreEvents(t2.events).map((e) => [e.player, e.reason, e.hex]), [['p1', 'hold', o0]], 'the round-end score, for the flag as it stands then');
   assert.equal(t2.state.claims[0], 'p1', 'an enemy moving onto it replaces the flag');
   assert.deepEqual(t2.events.filter((e) => e.type === 'claim').map((e) => (e as { from: unknown }).from), ['p0']);
   // The battle ends: each flag scores 1 for its owner.
   const last = play({ ...t2.state, turn: s.turnLimit }, 1, {});
   assert.equal(last.state.finished, true);
-  assert.deepEqual(scoreEvents(last.events).map((e) => [e.player, e.reason, e.hex]), [['p1', 'final', o0]]);
+  assert.deepEqual(scoreEvents(last.events).map((e) => [e.player, e.reason, e.hex]), [['p1', 'hold', o0], ['p1', 'final', o0]], 'the last round scores, and the end once more');
+  // A turn that doesn't end the round scores nothing.
+  assert.equal(scoreEvents(play(t2.state, 0, {}).events).length, 0);
 });
 
 test('objectives are placed evenly between opposing starting zones (#77)', () => {
