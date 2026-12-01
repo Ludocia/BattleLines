@@ -8,16 +8,16 @@
 import { mountBoard, SIDE_COLORS, SIDE_NAMES, type BoardContext, type BoardPlayer } from './board.js';
 import { esc, store, openDialog } from './util.js';
 import { ERAS, MAP_SIZES, POINT_LIMITS, MIN_PLAYERS, maxPlayers, zoneOf, SCENARIOS, roundOptions, OBJECTIVE_OPTIONS, zoneAngle, directionName } from '../shared/setup.js';
-import { boardView, previewTurn, attackOptions, resolvePlayerTurn, threatsTo, threatHits, threatTogether } from '../shared/engine.js';
+import { boardView, previewTurn, attackOptions, resolvePlayerTurn, threatsTo, threatHits, threatTogether, moraleTally } from '../shared/engine.js';
 import {
-  createGame, endTurn, concedeTurn, deploy, drawCard, type EndedTurn, readGame, encodeGame, verifyReplay, turnsSince, packState, playerId, playerIndex,
+  createGame, endTurn, concedeTurn, deploy, drawCard, playCard, type EndedTurn, readGame, encodeGame, verifyReplay, turnsSince, packState, playerId, playerIndex,
   type Game, type GameLink, type PackedState, type TurnRecord,
 } from '../shared/game.js';
 import { LinkError } from '../shared/link.js';
 import { newSecret, codeFor, commitmentOf } from '../shared/keys.js';
-import { mustDraw, CARDS as EVENT_CARDS, cardName, DECK_NAMES } from '../shared/events.js';
+import { mustDraw, turnOrder, CARDS as EVENT_CARDS, cardName, DECK_NAMES } from '../shared/events.js';
 import { randomBattleName, randomPlayerName } from '../shared/names.js';
-import type { GameEvent, GameState, PlayerId } from '../shared/types.js';
+import type { CardEvent, GameEvent, GameState, PlayerId } from '../shared/types.js';
 
 const app = document.getElementById('app')!;
 /** The landing page, as index.html has it, kept to show again whenever there is no game link. */
@@ -226,14 +226,21 @@ function sendText(state: GameState, link: GameLink, events: GameEvent[]): Sendin
   const deploying = state.phase === 'deploy';
   const subject = finished ? `Battle Lines: ${link.name} — the battle is over`
     : `Battle Lines: ${link.name} — ${deploying ? 'your turn to deploy' : 'your move'}, ${next}`;
+  // Players out of the battle (#191) follow it by link: they're sent each turn's link too.
+  const out = state.players.filter((p) => !state.units.some((u) => u.owner === p.id && u.strength > 0)).map((p) => link.players[playerIndex(p.id)]);
+  const watchers = deploying || finished ? '' : out.join(' and ');
+  const watch = watchers ? ` Send it to ${watchers} too: out of the battle, they follow it by link.` : '';
+  const held = events.some((e) => e.type === 'card' && e.card === 'last' && e.effect);
   if (finished) return { title: 'Send the final link to everyone', text: 'The battle is over. This link shows the final position.', subject, kind: 'final', message: 'The battle is over. See how it ended!',
     pending: 'Once you send this link, your last turn is done and everyone can see how the battle ended.' };
-  return { title: `Send this link to ${next}`, subject, kind: deploying ? 'deploy' : 'turn',
-    message: deploying ? `${next}, it's your turn to deploy.` : `${next}, it's your turn.`,
-    pending: `Once you send this link, your ${events.some((e) => e.type === 'deploy') ? 'deployment' : 'turn'} is done and ${next} ${deploying ? 'deploys' : 'moves'} next.`,
+  return { title: `Send this link to ${next}${watchers ? ` (and ${watchers}, to watch)` : ''}`, subject, kind: deploying ? 'deploy' : 'turn',
+    message: deploying ? `${next}, it's your turn to deploy.` : `${next}, it's your turn.${watchers ? ` ${watchers}: this link shows the battle as it stands.` : ''}`,
+    pending: held ? `Once you send this link, ${next} moves, and your turn comes at the end of the round.${watch}`
+      : `Once you send this link, your ${events.some((e) => e.type === 'deploy') ? 'deployment' : 'turn'} is done and ${next} ${deploying ? 'deploys' : 'moves'} next.${watch}`,
     text: deploying ? `Your army is in place. ${next} deploys next.`
-      : state.turn === 1 && events.some((e) => e.type === 'deploy') ? `Everyone has deployed: the battle begins! ${next} moves first.`
-        : `Your turn is done. ${next} moves next.` };
+      : held ? `You hold back. ${next} moves now; your turn comes at the end of the round.${watch}`
+        : state.turn === 1 && events.some((e) => e.type === 'deploy') ? `Everyone has deployed: the battle begins! ${next} moves first.`
+          : `Your turn is done. ${next} moves next.${watch}` };
 }
 
 /** Run an async form action with a busy button and an error line. */
@@ -303,8 +310,8 @@ function setupScreen(): void {
         <label id="objectives-row">Number of objectives <select name="objectives">${OBJECTIVE_OPTIONS.map((n) => `<option value="${n}">${n}</option>`).join('')}</select></label>
         <label>Rounds <select name="rounds"></select><span class="small hint rounds-note" hidden></span></label>
         <label>Point limit (per player) <select name="points">${pointOptions}</select></label>
-        <label>Random events <select name="events">${(['mild', 'full', 'none'] as const).map((d) => `<option value="${d}">${DECK_NAMES[d]}${d === 'mild' ? ' (a card on about one turn in four)' : d === 'full' ? ' (about one turn in two)' : ''}</option>`).join('')}</select></label>
-        <p class="hint">Each player draws an event card at the start of their turn: weather, fresh orders, reinforcements for whoever is last, or (most often) nothing. A card says exactly what it does before you give orders. <a href="rules.html#10-random-events" target="_blank" rel="noopener">The cards</a></p>
+        <label>Random events <select name="events">${(['mild', 'full', 'none'] as const).map((d) => `<option value="${d}">${DECK_NAMES[d]}${d === 'mild' ? ' (smaller effects)' : d === 'full' ? ' (more weather and reinforcements)' : ''}</option>`).join('')}</select></label>
+        <p class="hint">Each player holds a hand of event cards, open to all: every turn they draw one and play one before giving orders, such as rain, fresh orders, reinforcements for whoever is last, or Hold back to move last. A card says exactly what it does before you give orders. <a href="rules.html#10-random-events" target="_blank" rel="noopener">The cards</a></p>
         <label>Number of players <select name="count"></select></label>
         <div id="names"></div>
         <p class="hint">The battlefield has no edges: the players start spaced evenly round the objectives, the first
@@ -439,6 +446,14 @@ function createdScreen(game: Game, hash: string): void {
   document.getElementById('deploy-now')!.onclick = () => deployScreen(game);
 }
 
+/** Players out of the battle (#190, #191): they keep their points and follow the battle by link. */
+function outLine(game: Game): string {
+  const { state, link } = game;
+  if (state.phase !== 'battle') return '';
+  const out = state.players.filter((p) => !state.units.some((u) => u.owner === p.id && u.strength > 0) && !(state.conceded ?? []).includes(p.id));
+  return out.map((p) => `${link.players[playerIndex(p.id)]} is out of the battle, keeping ${state.scores[p.id]} point${state.scores[p.id] === 1 ? '' : 's'}: if that's you, this link lets you follow the battle to the end. `).join('');
+}
+
 /** Someone opened a game link: show the battlefield and whose turn it is. */
 function gameScreen(game: Game, hash: string): void {
   const { link, state } = game;
@@ -460,7 +475,8 @@ function gameScreen(game: Game, hash: string): void {
     intro: state.phase === 'deploy'
       ? { title: `Turn 0 · ${who} deploys`, play: `Deploy ${who}'s army`,
         text: `${who} picks an army from the ${ERAS[state.era].name} and places units in their starting zone, up to ${state.pointLimit} points.` }
-      : { title: `Round ${state.turn} · ${who}'s turn`, play: `Play ${who}'s turn`, text: `${mustDraw(state) ? `${who} draws an event card first. ` : ''}What has happened since ${who} last moved:` },
+      : { title: `Round ${state.turn} · ${who}'s turn`, play: `Play ${who}'s turn`,
+        text: `${outLine(game)}${mustDraw(state) ? `${who} draws an event card and plays one first. ` : state.events?.deferred.includes(state.current) ? `${who} held back earlier this round: no card this time. ` : ''}What has happened since ${who} last moved:` },
     afterRender: (root) => {
       const btn = root.querySelector<HTMLButtonElement>('[data-play]');
       if (btn) btn.onclick = () => (state.phase === 'deploy' ? deployScreen(game) : startTurn(game));
@@ -493,6 +509,19 @@ function threatsFor(state: GameState, viewer: PlayerId): NonNullable<BoardContex
       together: (list, unitId, hex, facing) => {
         const u = after.units.find((x) => x.id === unitId);
         return u ? { hits: threatTogether(after, list, { ...u, hex, facing }), strength: u.strength } : { hits: 0, strength: 0 };
+      },
+      // Morale where a unit would stand (#196): the fewest hits that would make it check morale and break.
+      breakAt: (unitId, hex) => {
+        const u = after.units.find((x) => x.id === unitId);
+        if (!u) return null;
+        const placed = { ...after, units: after.units.map((x) => (x.id === unitId ? { ...x, hex } : x)) };
+        const full = after.datasheets[u.type].strength;
+        for (let h = 1; h < u.strength; h++) {
+          const left = { ...u, hex, strength: u.strength - h };
+          const m = moraleTally(placed, left);
+          if (left.strength * 2 <= full && !m.held) return { hits: h, morale: m.morale, tally: m.tally.slice(1).map((t) => `${t.label} ${t.value > 0 ? '+' : '−'}${Math.abs(t.value)}`) };
+        }
+        return null;
       },
     };
   };
@@ -582,7 +611,10 @@ function restoreKeyDialog(game: Game, p: number, then: () => void, why = ''): vo
   });
 }
 
-/** Start a battle turn (#176): draw the player's event card with their key, show it, then give orders. */
+/**
+ * Start a battle turn (#176, #199): draw into the player's hand with their key, then the player chooses the card
+ * to play before giving orders. A held-back turn (#191) has no card: straight to orders.
+ */
 function startTurn(game: Game): void {
   const p = game.state.current;
   if (!mustDraw(game.state)) return playScreen(game);
@@ -593,22 +625,68 @@ function startTurn(game: Game): void {
   try { drawn = drawCard(game, code); } catch {
     return restoreKeyDialog(game, p, () => startTurn(game), `What this browser keeps for <b>${esc(game.link.players[p])}</b> doesn't fit this game.`);
   }
-  playScreen(game, { drawn, code });
-  const card = drawn.events.find((e) => e.type === 'card');
-  if (card && card.type === 'card') {
-    const c = EVENT_CARDS[card.card];
-    const extra = drawn.events.filter((e) => e.type === 'reinforce').length ? ' A unit has joined your army, next to your weakest unit.' : card.note ? (card.effect ? ` ${esc(card.note)}.` : ` Nothing happens: ${esc(card.note)}.`) : '';
-    openDialog('Your event card', `<div class="card-drawn"><h3>${esc(cardName(card.card, game.state.era))}</h3>
-      <p>${esc(c?.text ?? '')}${c && c.turns > 1 ? ` It lasts this turn and ${c.turns - 1 === 1 ? 'your next turn' : `your next ${c.turns - 1} turns`} (about ${c.turns - 1 === 1 ? 'one round' : `${c.turns - 1} rounds`}).` : c && c.turns === 1 ? ' This turn only.' : ''}${extra}</p></div>
-      <p class="small">Nobody could see this card coming or change it. Your orders' preview takes it into account.</p>
-      <div class="row dlg-buttons"><button data-dialog-close>Give orders</button></div>`);
-  }
+  chooseCard(game, drawn, code);
 }
 
-function playScreen(game: Game, draw?: { drawn: EndedTurn; code: string }): void {
+/** What a card does, with how long it lasts. */
+function cardText(id: string): string {
+  const c = EVENT_CARDS[id];
+  if (!c) return '';
+  return `${c.text}${c.turns > 1 ? ` It lasts this turn and ${c.turns - 1 === 1 ? 'your next turn' : `your next ${c.turns - 1} turns`}.` : c.turns === 1 ? ' This turn only.' : ''}`;
+}
+
+/** The hand (#199): the player picks the card to play this turn. Closing the box goes back to the turn's start. */
+function chooseCard(game: Game, drawn: EndedTurn, code: string): void {
+  const p = game.state.current;
+  const { state } = drawn;
+  const hand = state.events!.hands[p];
+  const fresh = (drawn.events.find((e) => e.type === 'draw') as { cards: string[] } | undefined)?.cards ?? [];
+  const first = fresh.length > 1;
+  let chosen = false;
+  const dlg = openDialog('Play an event card', `<p>${first ? 'Your first hand: three cards.' : `You drew <b>${esc(cardName(fresh[0], state.era))}</b>.`}
+      Play one now, before you give orders; you keep the other two for later turns. Everyone can see every hand.</p>
+    <div class="hand-choice">${hand.map((c, i) => `<button class="hand-card${!first && i === hand.length - 1 ? ' new' : ''}" data-card="${i}">
+      <b>${esc(cardName(c, state.era))}</b>${!first && i === hand.length - 1 ? ' <span class="small">(new)</span>' : ''}<span class="small">${esc(cardText(c))}</span></button>`).join('')}</div>
+    <p class="small">Nobody could see these cards coming or change them. Your orders' preview takes the card you play into account.</p>`,
+  () => { if (!chosen) gameScreen(game, location.hash.slice(1)); });
+  dlg.querySelectorAll<HTMLButtonElement>('[data-card]').forEach((btn) => btn.addEventListener('click', () => {
+    chosen = true;
+    dlg.close();
+    playChosen(game, drawn, code, hand[Number(btn.dataset.card)]);
+  }));
+}
+
+/** Play the chosen card: give orders, or after Hold back (#191), send the link on and wait for the end of the round. */
+function playChosen(game: Game, drawn: EndedTurn, code: string, card: string): void {
+  const p = game.state.current;
+  const played = playCard(drawn, card);
+  const ev = played.events.find((e) => e.type === 'card') as CardEvent;
+  if (played.state.current !== p) {
+    void (async () => {
+      const ended = endTurn(game, {}, code, card);
+      const hash = await encodeGame(ended.link);
+      const t = sendText(ended.state, ended.link, ended.events);
+      const after = turnOrder(ended.state).map((i) => game.link.players[i]);
+      sendDialog('Hold back: send the link on', `<p>You play <b>${esc(cardName(card, game.state.era))}</b>: ${esc(game.link.players[ended.state.current])} moves now, and your turn comes at the end of the round, without another card.
+        From now on the order is ${esc(after.join(', '))}.</p>`, hash, t, () => commitTurn(ended, hash, p), () => sentScreen(ended, hash, p, ended.events), 'Choose another card');
+      document.querySelector('dialog.bl-dialog')?.addEventListener('close', () => {
+        if (location.hash.slice(1) !== hash) chooseCard(game, drawn, code);
+      }, { once: true });
+    })();
+    return;
+  }
+  playScreen(game, { state: played.state, code, card, played: ev });
+  const extra = played.events.some((e) => e.type === 'reinforce') ? ' A unit has joined your army, next to your weakest unit.'
+    : ev.note ? (ev.effect ? ` ${esc(ev.note)}.` : ` Nothing happens: ${esc(ev.note)}.`) : '';
+  openDialog('Your event card', `<div class="card-drawn"><h3>${esc(cardName(card, game.state.era))}</h3><p>${esc(cardText(card))}${extra}</p></div>
+    <p class="small">The line above the map names it for the rest of your turn.</p>
+    <div class="row dlg-buttons"><button data-dialog-close>Give orders</button></div>`);
+}
+
+function playScreen(game: Game, draw?: { state: GameState; code: string; card: string; played: CardEvent }): void {
   const { link } = game;
-  // With a card drawn (#176), orders are given on the position after the draw; the turn is ended from before it.
-  const state = draw ? draw.drawn.state : game.state;
+  // With a card played (#176, #199), orders are given on the position after it; the turn is ended from before the draw.
+  const state = draw ? draw.state : game.state;
   const me = state.current;
   const notice = checkNotice(game, me);
   mountBoard(app, {
@@ -629,8 +707,9 @@ function playScreen(game: Game, draw?: { drawn: EndedTurn; code: string }): void
     // The first-game coach (#144) starts on until this browser has seen a battle through to the end.
     coach: !recentGames().some((g) => g.status === 'finished'),
     ...(link.ev ? { keyBackup: () => keyBackupDialog(link, me) } : {}),
+    ...(draw ? { played: draw.played } : {}),
     onEndTurn: async (orders, summaryHtml) => {
-      const ended = endTurn(game, orders, draw?.code);
+      const ended = endTurn(game, orders, draw?.code, draw?.card);
       const hash = await encodeGame(ended.link);
       const t = sendText(ended.state, ended.link, ended.events);
       sendDialog('Review and send your turn', summaryHtml, hash, t, () => commitTurn(ended, hash, me), () => sentScreen(ended, hash, me, ended.events), 'Back to orders');

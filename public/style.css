@@ -142,7 +142,7 @@ svg .cliff { fill: none; stroke: #3b2a16; stroke-width: 3.5; stroke-linecap: rou
 
 /* Turn 0: deployment (#7) */
 svg .obj-name { font-size: 10px; text-anchor: middle; fill: #333; paint-order: stroke; stroke: rgba(255,255,255,.85); stroke-width: 3px; pointer-events: none; }
-svg .zone { fill-opacity: .16; stroke-opacity: .8; stroke-width: 1.5; stroke-dasharray: 3 3; pointer-events: none; }
+svg .zone { fill-opacity: .22; stroke-opacity: 1; stroke-width: 2.5; stroke-dasharray: 5 3; pointer-events: none; }
 svg .zone.active { fill-opacity: .22; }
 svg .zone.other { fill-opacity: .07; stroke-opacity: .45; stroke-dasharray: 2 4; }
 .deploy .army { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); }
@@ -374,3 +374,18 @@ svg .danger-dot.safe { fill: #2e7d32; } svg .danger-dot.risky { fill: #d08a00; }
 .card-drawn { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: #fbf8f1; margin: 8px 0; }
 .card-drawn h3 { margin: 0 0 4px; }
 .key-backup { width: 100%; font-family: monospace; font-size: 12px; }
+/* The hand (#199): choosing the card to play. */
+.hand-choice { display: grid; gap: 8px; margin: 10px 0; }
+.hand-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: #fbf8f1; color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.hand-card:hover, .hand-card:focus-visible { border-color: #9db7d0; background: #f3efe4; }
+.hand-card.new { border-color: #b7791f; }
+.hand-card .small { font-weight: normal; }
+ul.hand { margin: 4px 0 10px; padding-left: 20px; }
+.banner.events .event-card.played { font-weight: normal; }
+.banner.events [data-hands] { margin-left: 4px; }
+.info-plain .mod { color: #7a5b16; }
+svg .unit .num { font-size: 9px; font-weight: bold; fill: #fff; paint-order: stroke; stroke: #2d2a24; stroke-width: 2px; }
+svg .objective.over { stroke-width: 2; opacity: 0.9; }
+.focus-label { display: inline-flex; align-items: center; gap: 4px; }
+/* Phones (#198): a dialog's last row of buttons stays in view at the bottom while its text scrolls. */
+.bl-dialog .dlg-body > .dlg-buttons:last-child { position: sticky; bottom: 0; background: var(--paper); padding: 8px 0 2px; margin-bottom: 0; }

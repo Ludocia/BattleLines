@@ -48,8 +48,10 @@ fog of war was dropped because it complicated play and invited players to dig in
      rest on a ring between the players, each in a gap as near as can be the same number of steps from the
      two zones beside it (`objectiveHexes`). Flags stand in front of each zone, toward the centre.
    - The page produces the link for the next player, with buttons to copy, email or share it.
-4. **Rounds:** a round ends when every player has moved. The game ends after the last round, or when only
-   one army is left.
+4. **Rounds:** a round ends when every player has moved, in the turn order (`turnOrder`: the seating order
+   until a Hold back card moves a player to the end, #191). The game ends after the last round, or when only
+   one army is left. A player whose units are all gone is out (an `out` event, #190) and keeps their points;
+   the most points wins, but a player who conceded (`conceded`) can't.
 
 ## The Link
 
@@ -68,9 +70,11 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   number of objectives (where chosen), player names in turn order,
   the changing state (phase; each player's army; each unit's type, owner, position, facing and strength;
   scores; round and whose turn it is; with random events, the players' key commitments, the code revealed
-  last, the cards in force and whether the player to move has drawn), and the last round of player-turns
-  (orders, the event code revealed, and what happened), used for reports and replay checks. The deck travels
-  as `ev` (left out for none).
+  last, the cards in force, each player's hand (#199), whether the player to move has drawn and played, and
+  the players held back this round; the turn order `r` and the players who conceded `x`, when there are any),
+  and about two rounds of player-turns (orders, the event code revealed, the card played, and what happened),
+  used for reports and replay checks. The deck travels as `ev` (left out for none). A turn held back by
+  Hold back has a card and no orders; the same player's orders come in a later record of the round.
 - **Not in the link:** the map, datasheets and unit names. They are rebuilt from the era, map size, seed, number of players and the map draw (`mt`).
 - **Size:** after three rounds, about 650 characters for 2 players on the small map, and about 1,700 for 4
   players with 44 units on the large map.
@@ -78,22 +82,25 @@ Everything is after `#`, which browsers never send to the web server, so the hos
 ## Prescriptive Combat and Fair Play
 - There are no dice. Every attack's result is fixed by a tally of modifiers, so the same position and the
   same orders always give the same result. (The seed in the link only generates the map.)
-- **Random events (#176)** are the only chance, and it comes before orders, never in an attack. A card is drawn
-  at the start of each battle turn (`drawEvent` in `src/shared/events.ts`); the deck (`DECKS`: mild by default,
+- **Random events (#176)** are the only chance, and it comes before orders, never in an attack. Each player
+  holds an open hand (#199): at the start of each battle turn they draw (`drawEvent` in `src/shared/events.ts`:
+  `FIRST_DRAW` cards the first time, then one) and play one card of their choice (`playEvent`), keeping
+  `HAND_SIZE`. Hold back (#191) moves the player to the end of the turn order and passes the turn on; their
+  orders come at the end of the round, without another card. The deck (`DECKS`: mild by default,
   full, or none) and the cards (`CARDS`, each with a scope and a duration in the drawing player's turns) are in
   the rules' generated table. Every card does something (#188: no Calm). A card's effects go through the rules
   engine: `stats` (via `withEvents`) applies moves (Fresh orders, Weary troops), ranges (Steady aim; Fog caps
   them at `FOG_MAX_RANGE`), defence (Dig in) and morale (Rousing drums) to datasheets; `stepCost`/`stepProblem`
-  take the weather (Rain: no ford, marsh +1); Supply wagons and Reinforcements (next to the drawing player's
-  weakest unit) act in `drawEvent`. Weather is an ordinary card; a new one replaces the old.
+  take the weather (Rain: no ford, marsh +1); Supply wagons and Reinforcements (next to the player's
+  weakest unit) act in `playEvent`. Weather is an ordinary card; a new one replaces the old.
 - **Nobody can foresee or choose a card** (`src/shared/keys.ts`). When a player deploys, their browser makes a
   32-byte secret (kept in `localStorage` as `battlelines:key:<game>|<player>`) and the deployment carries its
   commitment: the secret hashed `CHAIN` (40) times with SHA-256. Their code for round t is the secret hashed
   40 − t times; anyone can check it by hashing it t times back to the commitment, and nobody can work out a
-  later code from an earlier one. A card is drawn from `sha256(last code revealed | this code | round | player)`,
+  later code from an earlier one. A card is drawn from `sha256(last code revealed | this code | round | player | card)` (the card's number in the draw),
   so the drawing player can't foresee it (they don't know the code revealed before them until the link
   arrives) and the player before can't either (they don't know the next player's code). Each turn record
-  carries its code, so replays (`verifyReplay`) re-check every draw. The SHA-256 is written out in TypeScript,
+  carries its code and the card played, so replays (`verifyReplay`) re-check every draw. The SHA-256 is written out in TypeScript,
   as the engine is synchronous. A backup (`BLKEY1.<game>.<player>.<secret>`, shown by the 📱 Other device button) moves a
   key to another browser; without it, the page asks for it when the player opens their turn.
 - While a player plans, the page runs their orders through the rules engine and shows exactly what ending

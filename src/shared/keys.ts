@@ -72,6 +72,6 @@ export const checkCode = (commitment: string, t: number, code: string) =>
 export const isCommitment = (k: unknown): k is string => typeof k === 'string' && /^[0-9a-f]{64}$/.test(k);
 
 /** The number a card is drawn with: from the code just revealed and the last code anyone else revealed. */
-export function drawNumber(previous: string, code: string, round: number, player: number): number {
-  return parseInt(sha256hex(`${previous}|${code}|${round}|${player}`).slice(0, 8), 16);
+export function drawNumber(previous: string, code: string, round: number, player: number, card = 0): number {
+  return parseInt(sha256hex(`${previous}|${code}|${round}|${player}|${card}`).slice(0, 8), 16);
 }

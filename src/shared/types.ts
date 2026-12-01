@@ -127,6 +127,13 @@ export interface GameState {
   result: GameResult | null;
   /** Random events (#176), when the game has a deck; left out for a game without events. */
   events?: EventsState;
+  /**
+   * The order players move in each round (#191), as indices into players: the order they were seated in,
+   * until a Hold back card moves a player to the end. Left out while it is the seating order.
+   */
+  order?: number[];
+  /** Players who conceded (#143, #191): a player knocked out keeps their points, but one who conceded can't win. */
+  conceded?: PlayerId[];
 }
 
 /** Random events (#176): the deck, the players' key commitments and codes, and the cards in force. */
@@ -140,6 +147,15 @@ export interface EventsState {
   active: ActiveEvent[];
   /** Whether the player whose turn it is has drawn their card. */
   drawn: boolean;
+  /**
+   * Each player's hand (#199), open to everyone: the first draw deals three cards, each later draw one, and a
+   * player plays one card each turn before giving orders, so they keep two between turns.
+   */
+  hands: string[][];
+  /** Whether the player whose turn it is has played their card (#199). */
+  played: boolean;
+  /** Players who played Hold back this round (#191): their turn comes at the end of the round, without another card. */
+  deferred: number[];
 }
 
 export interface ActiveEvent {
@@ -260,6 +276,9 @@ export interface ScoreEvent {
   unit?: UnitId;
   unitOwner?: PlayerId;
   unitType?: string;
+  /** For 'kill' (#197): the unit credited, the one that did the most to it, and its type. */
+  by?: UnitId;
+  byType?: string;
 }
 export interface GameOverEvent extends GameResult {
   type: 'gameover';
@@ -287,13 +306,17 @@ export interface ConcedeEvent {
   type: 'concede';
   player: PlayerId;
 }
-export type GameEvent = AdvanceEvent | PushbackEvent | CardEvent | ReinforceEvent | DeployEvent | MoveEvent | HaltEvent | TurnEvent | ClashEvent | AttackEvent | DestroyedEvent | MoraleEvent | ScoreEvent | ClaimEvent | ConcedeEvent | GameOverEvent;
+export type GameEvent = AdvanceEvent | PushbackEvent | CardEvent | ReinforceEvent | DeployEvent | MoveEvent | HaltEvent | TurnEvent | ClashEvent | AttackEvent | DestroyedEvent | MoraleEvent | ScoreEvent | ClaimEvent | ConcedeEvent | GameOverEvent | DrawEvent | OutEvent;
 
 /** After combat (#173): the strongest attacker next to a hex its target left moves into it. */
 export interface AdvanceEvent { type: 'advance'; unit: UnitId; owner: PlayerId; unitType: string; from: HexKey; to: HexKey; /** Its facing before it advanced. */ fromFacing: Facing }
 /** After combat (#173): a unit that lost more than PUSHBACK_SHARE of its strength in one turn's attacks falls back a hex. */
 export interface PushbackEvent { type: 'pushback'; unit: UnitId; owner: PlayerId; unitType: string; from: HexKey; to: HexKey; lost: number; of: number }
-/** A random event card drawn at the start of a player's turn (#176). */
+/** Cards drawn into a player's hand at the start of their turn (#199). */
+export interface DrawEvent { type: 'draw'; player: PlayerId; cards: string[]; round: number }
+/** A player's last unit is gone (#190, #191): they are out of the battle, and keep the points they have. */
+export interface OutEvent { type: 'out'; player: PlayerId; points: number }
+/** An event card played from a player's hand at the start of their turn (#176, #199). */
 export interface CardEvent { type: 'card'; player: PlayerId; card: string; round: number; note?: string; /** The note says what it did, not why nothing happened. */ effect?: boolean }
 /** A unit that arrives with a Reinforcements card (#176). */
 export interface ReinforceEvent { type: 'reinforce'; unit: UnitId; owner: PlayerId; unitType: string; hex: HexKey }
@@ -325,6 +348,14 @@ export interface PlayerView {
   finished: boolean;
   result: GameResult | null;
   eliminated: PlayerId[];
+  /** Players who conceded: out, and can't win (#191). */
+  conceded: PlayerId[];
+  /** The order players move in this round (#191). */
+  order: PlayerId[];
+  /** Each player's hand of event cards (#199), open to all. */
+  hands: Record<PlayerId, string[]>;
+  /** Each unit's move, fire range, defence and morale with the event cards in force (#193), where they differ from its datasheet. */
+  modified: Record<UnitId, Pick<Datasheet, 'move' | 'range' | 'defence' | 'morale'>>;
   /** Random events (#176): whether the game has them, the cards in force, and the weather they make; the era, for the cards' names. */
   era: string;
   events: boolean;

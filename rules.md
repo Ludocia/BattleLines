@@ -6,7 +6,7 @@ battlefield, and there are no dice: the page shows exactly what your orders will
 turn. These rules describe the game as it plays on the [live site](https://ludocia.github.io/BattleLines/).
 
 <!-- generated:version -->
-These rules are version **24**, the same as the game's link version: a link from another version won't open.
+These rules are version **25**, the same as the game's link version: a link from another version won't open.
 <!-- /generated -->
 
 The numbers in these rules are placeholders while the game is being playtested, and will change.
@@ -78,8 +78,10 @@ Point limits: 100, 150, 200, 300. Rounds: 6, 8, 10, 12, 15 (at least 8 on a Smal
 ## 3. The turn
 
 The battle is fought in **rounds**. In each round every player with units left takes one turn, in turn
-order. On your turn you first draw an event card, if the game has random events (section 10); then you
-give orders to your units, and end the turn. Ending the turn resolves it in this order:
+order: the order players were seated in when the game was set up, until a **Hold back** card moves a player
+to the end (section 10). On your turn you first draw an event card and play one from your hand, if the game
+has random events (section 10); then you give orders to your units, and end the turn. Ending the turn
+resolves it in this order:
 
 1. **Movement**: your units move along their ordered paths (section 4). Units leaving an enemy's front
    hexes take its free attacks as they go (section 4, "Engaging and disengaging").
@@ -283,49 +285,63 @@ brown high ground.
      value divided by the value of the unit that did the most to it this turn, rounded, and at least 1: so a
      cheap unit that brings down a dear one scores more (a 15-point unit bringing down a 40-point one scores 3).
    - In **King of the Hill** they score nothing: only the hill counts.
-7. A player whose units are all gone is out of the game, and loses their turns.
+7. A player whose units are all gone is **out of the battle**: they take no more turns, and their flags no
+   longer score, but they **keep the points they have scored** and can still win on points. Everyone is told
+   in the turn's report, the scores mark them "(out)", and each later turn's link goes to them too, so they
+   can follow the battle to the end.
    **Conceding**: on your turn you may concede instead of giving orders. Your army leaves the field (its
-   units are gone, and score nothing for anyone), and your flags and points no longer count. With one other
-   army left, it wins at once; with more, the battle goes on without you.
+   units are gone, and score nothing for anyone). A player who concedes **can't win**: unlike a player
+   knocked out, they don't keep their points. With one other army left, the battle ends; with more, it goes
+   on without you.
 8. The battle ends after the last round, or as soon as only one army is left, or, in **King of the
    Hill**, at the end of the round in which a player reaches the target.
-9. When it ends, the player with the most points wins; if only one army is left, it wins. Players with
-   no units left can't win. A tie shares the victory.
+9. When it ends, the player with the most points wins, whether or not they still have units; a player who
+   conceded can't win. A tie shares the victory.
 
 ## 10. Random events
 
-Most games have **random events** (the setup's choice: a mild deck by default, a full deck, or none). At the
-start of each of your battle turns, before you give orders, you draw an **event card**. Every card does
-something, some a little and some a lot:
+Most games have **random events** (the setup's choice: a mild deck by default, a full deck, or none). Each
+player holds a **hand of event cards**, open for everyone to see. At the start of each of your battle turns,
+before you give orders, you **draw** a card (on your first turn, three) and then **play** one from your hand,
+whichever you choose; you keep the other two for later turns. Every card does something, some a little and
+some a lot:
 
 <!-- generated:events -->
 | Card | Mild deck | Full deck | Touches | Lasts | What it does |
 | --- | --- | --- | --- | --- | --- |
-| **Fresh orders** (Fuel arrives in the Second World War) | 2 of 16 | 2 of 16 | your army | this turn | Your units move 1 hex further this turn. |
-| **Weary troops** (Fuel shortage in the Second World War) | 2 of 16 | 1 of 16 | your army | this turn | Your units move 1 hex less this turn (at least 1). |
-| **Steady aim** | 2 of 16 | 2 of 16 | your army | this turn | Your units that fire reach 1 hex further this turn. |
-| **Dig in** | 2 of 16 | 1 of 16 | your army | 2 of your turns | Your units have +1 defence for this turn and until the end of your next one. |
-| **Rousing drums** (Good news from home in the Second World War) | 2 of 16 | 1 of 16 | your army | 2 of your turns | Your units have +1 morale for this turn and until the end of your next one. |
-| **Supply wagons** (Supply trucks in the Second World War) | 2 of 16 | 2 of 16 | your army | instant | Your most damaged unit regains 1 strength (never above its full strength). If none is damaged, nothing happens. |
-| **Rain** | 1 of 16 | 2 of 16 | the battlefield | 2 of your turns | Rivers are in flood: no unit can ford one (bridges still cross). Marsh costs 1 more to enter. Replaces any weather in force. |
-| **Fog** | 1 of 16 | 2 of 16 | the battlefield | 2 of your turns | No unit can fire further than 2 hexes. Replaces any weather in force. |
-| **Reinforcements** | 2 of 16 | 3 of 16 | your army | instant | If you are in last place: the cheapest unit of your army joins you, next to your weakest unit. Otherwise nothing happens. |
+| **Fresh orders** (Fuel arrives in the Second World War) | 2 of 18 | 2 of 18 | your army | this turn | Your units move 1 hex further this turn. |
+| **Weary troops** (Fuel shortage in the Second World War) | 2 of 18 | 1 of 18 | your army | this turn | Your units move 1 hex less this turn (at least 1). |
+| **Steady aim** | 2 of 18 | 2 of 18 | your army | this turn | Your units that fire reach 1 hex further this turn. |
+| **Dig in** | 2 of 18 | 1 of 18 | your army | 2 of your turns | Your units have +1 defence for this turn and until the end of your next one. |
+| **Rousing drums** (Good news from home in the Second World War) | 2 of 18 | 1 of 18 | your army | 2 of your turns | Your units have +1 morale for this turn and until the end of your next one. |
+| **Supply wagons** (Supply trucks in the Second World War) | 2 of 18 | 2 of 18 | your army | instant | Your most damaged unit regains 1 strength (never above its full strength). If none is damaged, nothing happens. |
+| **Rain** | 1 of 18 | 2 of 18 | the battlefield | 2 of your turns | Rivers are in flood: no unit can ford one (bridges still cross). Marsh costs 1 more to enter. Replaces any weather in force. |
+| **Fog** | 1 of 18 | 2 of 18 | the battlefield | 2 of your turns | No unit can fire further than 2 hexes. Replaces any weather in force. |
+| **Reinforcements** | 2 of 18 | 3 of 18 | your army | instant | If you are in last place: the cheapest unit of your army joins you, next to your weakest unit. Otherwise nothing happens. |
+| **Hold back** | 2 of 18 | 2 of 18 | the turn order | until another player plays it | You wait: the others move first, and your turn comes at the end of this round. You move last in every round after, until another player plays Hold back. |
 <!-- /generated -->
 
-1. **A card says exactly what it does, and for how long, as soon as it is drawn.** It shows on your screen
-   before your orders and in everyone's reports, and the cards in force are listed above the map. Your
-   orders' preview takes them into account, so there is still no chance in an attack: the chance is only in
-   the draw.
-2. **Scope.** A card touches your own army (most cards) or the whole battlefield (the weather: Rain and
+1. **A card says exactly what it does, and for how long, as soon as it is played.** The card you played is
+   named above the map for the rest of your turn and in everyone's reports, and the cards in force are listed
+   there too; **Hands** shows every player's hand. Your orders' preview takes the cards into account, so there
+   is still no chance in an attack: the chance is only in the draw. Since you choose when to play a card, you
+   can keep Supply wagons until a unit is damaged, or Reinforcements until you are in last place.
+2. **Hold back.** Playing it, you wait: the players after you this round move first, and your turn comes at
+   the end of the round, without another card (you give orders then). From then on you move **last in every
+   round**, until another player plays Hold back and takes the last place: the order is otherwise unchanged.
+   If you already move last, you give orders at once.
+3. **Scope.** A card touches your own army (most cards) or the whole battlefield (the weather: Rain and
    Fog). Only one weather card is in force at a time: a new one replaces it.
-3. **Duration** counts the drawing player's turns, including the one the card is drawn in: a card that
+4. **Duration** counts the turns of the player who played it, including the one it is played in: a card that
    lasts 2 turns is in force for the rest of this turn and until the end of your next one. An instant card
    (Supply wagons, Reinforcements) happens at once. A card ends early if its player is out of the battle.
-4. **Catch-up.** Reinforcements only help the player in **last place**: nobody still in the battle has fewer
+   Two of the same card in force add up: two Dig in cards give +2 defence. A unit's info box shows its
+   values with the cards in force.
+5. **Catch-up.** Reinforcements only help the player in **last place**: nobody still in the battle has fewer
    points, and someone has more. The new unit arrives next to that player's weakest unit (least strength,
    then the cheapest), on the free hex with fewest enemies next to it, or in the starting zone if there is none. A tie for the lead or an even score is not last place.
-5. **Nobody can foresee or choose a card.** Each player's browser holds a secret key, made when they deploy.
-   A card is drawn from a code worked out from your key for this round and the code the player before you
+6. **Nobody can foresee or choose a draw.** Each player's browser holds a secret key, made when they deploy.
+   A draw is made from a code worked out from your key for this round and the code the player before you
    revealed. Neither of you can know the other's code in advance, and every code can be checked against the
    key's public commitment, so every player's browser re-checks every draw. Because the key lives in your
    browser, you play a game from that browser; the **📱 Other device** button gives a backup to paste into another

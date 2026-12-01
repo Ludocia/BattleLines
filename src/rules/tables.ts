@@ -45,8 +45,8 @@ function eventsTable(): string {
   return table(['Card', 'Mild deck', 'Full deck', 'Touches', 'Lasts', 'What it does'],
     Object.values(CARDS).map((c) => [`**${c.name}**${c.names ? ` (${Object.entries(c.names).map(([era, n]) => `${n} in the ${ERAS[era]?.name ?? era}`).join(', ')})` : ''}`,
       `${count('mild', c.id)} of ${total('mild')}`, `${count('full', c.id)} of ${total('full')}`,
-      c.scope === 'none' ? '–' : c.scope === 'army' ? 'your army' : 'the battlefield',
-      c.turns === 0 ? (c.scope === 'none' ? '–' : 'instant') : c.turns === 1 ? 'this turn' : `${c.turns} of your turns`, c.text]));
+      c.scope === 'none' ? 'the turn order' : c.scope === 'army' ? 'your army' : 'the battlefield',
+      c.turns === 0 ? (c.scope === 'none' ? 'until another player plays it' : 'instant') : c.turns === 1 ? 'this turn' : `${c.turns} of your turns`, c.text]));
 }
 
 function scenariosTable(): string {

@@ -65,7 +65,7 @@ named on the map, and in games of three or more the bar numbers the players in t
    their morale. In Hold the Field, a unit that ends its move on an objective plants your flag there, and each
    flag scores at the end of every round and once more when the battle ends; in King of the Hill and Capture the Flags, every player scores for what they hold
    at the end of each round (after the last player's turn). Every close-combat attack does at least 1 hit; fire must beat the defence to do any. A player can **Concede** on their turn instead: their army leaves the
-   field, and with one other army left, it wins. **End turn** opens a box, **Review and send your
+   field and they can't win; with one other army left, the battle ends. **End turn** opens a box, **Review and send your
    turn**, showing exactly what your turn will do and the link for the next player, with buttons to copy, email or share it. It also
    shows an **email card**: one of several battle pictures with a call to action ("Click here for your next
    turn"), and a short message you can edit, which starts as "Player 2, it's your turn." **Copy card** copies
@@ -80,7 +80,9 @@ named on the map, and in games of three or more the bar numbers the players in t
    Bringing down an enemy unit scores too: in most scenarios, more for a cheap unit beating a dear one.
    After the attacks, your strongest attacker next to a beaten enemy advances into its hex, and an enemy that
    lost more than three quarters of its strength is pushed back a hex. The battle ends after the last round,
-   or when only one army is left, and the player with the most points wins. In the game, the scenario's name in the bar above the map explains how to win, and so does the
+   or when only one army is left, and the player with the most points wins. A player whose units are all gone is
+   out of the battle but keeps their points (and can still win on them); the scores mark them "(out)", and each
+   later link is sent to them too, so they can follow the battle. In the game, the scenario's name in the bar above the map explains how to win, and so does the
    box that opens each turn. On the map, an objective is ringed in the colour of the player who holds it, or
    in red dashes when it's contested (a unit is on it, but an enemy is next to it); in Hold the Field it shows
    whose flag is on it.
@@ -106,10 +108,13 @@ named on the map, and in games of three or more the bar numbers the players in t
   following one doubles a unit's speed whatever the ground. Rivers run along hex edges from higher ground into lakes, always downhill or level:
   troops must stop at a river before crossing, and attacking across it is hard. Where a road crosses a
   river there is a bridge.
-- **Random events**: at the start of each battle turn you draw an event card, and every card does something:
+- **Random events**: each player holds a hand of event cards, open for all to see. At the start of each battle
+  turn you draw a card (three on your first turn) and play one of your hand, whichever you choose, keeping two for later:
   Fresh orders or Weary troops (move further or less), Steady aim, Dig in, Rousing drums, Supply wagons (a
-  damaged unit recovers), Rain (no fording, slow marsh), Fog (no fire beyond 2 hexes) or, if you're in last
-  place, Reinforcements beside your weakest unit. A card says exactly what it does before you give orders, so attacks stay exact. Cards
+  damaged unit recovers), Rain (no fording, slow marsh), Fog (no fire beyond 2 hexes), Reinforcements beside your
+  weakest unit if you're in last place, or **Hold back**: you wait, the others move first, and you move last from
+  then on, until someone else plays it. A card says exactly what it does before you give orders, so attacks stay
+  exact; the line above the map names the card you played, and **Hands** shows everyone's hand. Cards
   are drawn with a key your browser holds, so nobody can foresee or choose them; the **📱 Other device** button backs it
   up, to play the game from another device.
 - **Elevation**: every hex has a height. Most units can climb or descend only one level per step
@@ -175,7 +180,7 @@ pull requests are tested by `.github/workflows/tests.yml`. See [AD-03](Procedure
   - `engine.ts`: the rules engine (pure functions). Resolves a player's turn.
   - `setup.ts`: eras, armies and unit datasheets (placeholders), map sizes, point limits, starting zones and objectives round the centre, the fair-battlefield search, and turn 0 (deployment).
   - `world.ts`: the boundless battlefield (#145): terrain, heights, rivers and roads worked out for any hex from the seed.
-  - `events.ts`: random event cards and decks, the draw and its effects (#176). `keys.ts`: the players' keys for the draw, and SHA-256.
+  - `events.ts`: random event cards and decks, the hands, the draw, playing a card and its effects, Hold back and the turn order (#176, #191, #199). `keys.ts`: the players' keys for the draw, and SHA-256.
   - `hex.ts`: hex maths and facing. `terrain.ts`: terrain table. `names.ts`: random battle and commander names for each era.
   - `link.ts`: the link encoding (compression, base64url).
   - `game.ts`: set up a game, deploy, end a turn, read a link, check the other players' turns by replay.

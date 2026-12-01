@@ -424,8 +424,8 @@ export function createSetupState(eraId: string, sizeId: string, pointLimit: numb
     scores: Object.fromEntries(players.map((p) => [p.id, 0])),
     finished: false,
     result: null,
-    // Random events (#176): the deck, the players' key commitments (made as they deploy), the cards in force.
-    ...(opts.events && opts.events !== 'none' ? { events: { deck: opts.events, keys: players.map(() => ''), last: '', active: [], drawn: false } } : {}),
+    // Random events (#176, #199): the deck, the players' key commitments (made as they deploy), the cards in force, the hands.
+    ...(opts.events && opts.events !== 'none' ? { events: { deck: opts.events, keys: players.map(() => ''), last: '', active: [], drawn: false, hands: players.map(() => []), played: false, deferred: [] } } : {}),
   };
 }
 

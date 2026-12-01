@@ -1,19 +1,28 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createGame, endTurn, concedeTurn, deploy, readGame, encodeGame, verifyReplay, packState, turnsSince, linkLabel, type Game,
+  createGame, endTurn, concedeTurn, drawCard, deploy, readGame, encodeGame, verifyReplay, packState, turnsSince, linkLabel, type Game,
 } from '../src/shared/game.js';
 import { ERAS, zoneOf } from '../src/shared/setup.js';
 import { randomBattleName, randomPlayerName } from '../src/shared/names.js';
 import { encodeFragment, fromB64u, toB64u, LinkError } from '../src/shared/link.js';
 import { terrainAt, elevationAt, neighboursOn } from '../src/shared/terrain.js';
 import { codeFor, commitmentOf, sha256hex } from '../src/shared/keys.js';
+import { mustDraw } from '../src/shared/events.js';
 import type { GameState, PlayerOrders } from '../src/shared/types.js';
 
 /** Each player's secret for random events (#176): fixed for the tests (a browser makes a random one). */
 const secretOf = (player: number) => sha256hex(`test player ${player}`);
-/** End the current player's turn, drawing their event card with their code when the game has events. */
-const turn = (g: Game, orders: PlayerOrders) => endTurn(g, orders, codeFor(secretOf(g.state.current), g.state.turn));
+/**
+ * End the current player's turn: with events, draw with their code, then play a card from the hand (#199):
+ * `card` if given, else the first that isn't Hold back.
+ */
+function turn(g: Game, orders: PlayerOrders, card?: string) {
+  if (!mustDraw(g.state)) return endTurn(g, orders);
+  const code = codeFor(secretOf(g.state.current), g.state.turn);
+  const hand = drawCard(g, code).state.events!.hands[g.state.current];
+  return endTurn(g, orders, code, card ?? hand.find((c) => c !== 'last') ?? hand[0]);
+}
 
 const NAMES = ['Alice', 'Bob', 'Cara', 'Dev'];
 const newGame = (players: number, era = 'ww2', size = 'small', points = 150) =>
@@ -260,14 +269,44 @@ test('random events (#176): on by default (mild), each turn draws a card with th
   assert.throws(() => endTurn(g, {}), /key/, 'a turn needs the player\'s code');
   const mine = packState(g.state);
   const first = turn(g, {});
-  assert.equal(first.events[0].type, 'card', 'the card comes first in the turn\'s report');
+  assert.deepEqual(first.events.slice(0, 2).map((e) => e.type), ['draw', 'card'], 'the draw and the card played come first in the turn\'s report');
   assert.match(first.link.h.at(-1)!.k ?? '', /^[0-9a-f]{64}$/, 'the code travels with the turn');
+  assert.ok(first.link.h.at(-1)!.c, 'and the card played (#199)');
+  assert.equal(first.state.events!.hands[0].length, 2, 'the hand travels in the link');
   g = await viaLink(first);
   assert.equal(verifyReplay(g.link, mine), 'verified');
   const forged = structuredClone(g.link);
   forged.h.at(-1)!.k = codeFor(secretOf(1), 1);
   assert.equal(verifyReplay(forged, mine), 'mismatch', 'someone else\'s code doesn\'t replay');
+  const swapped = structuredClone(g.link);
+  swapped.h.at(-1)!.c = 'rain' === swapped.h.at(-1)!.c ? 'fog' : 'rain';
+  assert.equal(verifyReplay(swapped, mine), 'mismatch', 'nor a card the player didn\'t hold or didn\'t play');
   assert.equal(createGame({ gameName: 'x', era: 'ww2', size: 'small', points: 150, players: ['A', 'B'], events: 'none' }).link.ev, undefined);
   const none = createGame({ gameName: 'x', era: 'ww2', size: 'small', points: 150, players: ['A', 'B'], events: 'none' });
   assert.equal(none.state.events, undefined, 'a game without events needs no keys');
+});
+
+test('Hold back through the link (#191): the turn waits, the order changes, and every step replays', async () => {
+  // The first player holds Hold back (their hand put there for the test, and the link made to match).
+  {
+    let g = await deployedGame(3);
+    g.state.events!.hands[g.state.current] = ['last', 'fresh'];
+    g = { ...g, link: { ...g.link, s: packState(g.state) } };
+    const code = codeFor(secretOf(g.state.current), g.state.turn);
+    const first = g.state.current;
+    const mine = packState(g.state);
+    const held = endTurn(g, {}, code, 'last');
+    assert.equal(held.link.h.at(-1)!.o, undefined, 'no orders yet');
+    assert.notEqual(held.state.current, first);
+    g = await viaLink(held);
+    assert.deepEqual(g.state.order?.at(-1), first, 'the order travels in the link');
+    assert.equal(verifyReplay(g.link, mine), 'verified');
+    g = await viaLink(turn(g, {}));
+    g = await viaLink(turn(g, {}));
+    assert.equal(g.state.current, first, 'their turn at the end of the round');
+    assert.equal(mustDraw(g.state), false, 'without another card');
+    g = await viaLink(turn(g, {}));
+    assert.equal(g.state.turn, 2);
+    assert.equal(verifyReplay(g.link, mine), 'verified', 'the whole round replays from the position before');
+  }
 });
