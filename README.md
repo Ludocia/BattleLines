@@ -16,6 +16,8 @@ round, scenario and scores are in a slim bar above it, and the **Report** button
 The map opens on the forces of the player whose turn it is (their starting zone while deploying), fitted to the
 screen where the hexes stay big enough to tap. The **focus** picker beside the zoom buttons frames any
 player's units, the objectives or the whole battle, and the view glides there so you keep your bearings.
+Your browser remembers where you left the map in each game, so your next turn opens there. Objectives are
+named on the map, and in games of three or more the bar numbers the players in turn order.
 
 1. **Set up.** Open the site, which starts with a short page about the game and the games your browser
    remembers, and press **Start a new game**. Choose the era, the map size, the point limit, the scenario, the
@@ -78,7 +80,9 @@ player's units, the objectives or the whole battle, and the view glides there so
    box that opens each turn. On the map, an objective is ringed in the colour of the player who holds it, or
    in red dashes when it's contested (a unit is on it, but an enemy is next to it); in Hold the Field it shows
    whose flag is on it.
-   When the last round begins, a **Final round!** notice says so. The last player's End turn box names the
+   When the last round begins, a **Final round!** notice says so, and the bar says which round is the last.
+   In the last round the End turn box gives the final score if the players still to move give no orders, and
+   whenever a turn scores, the score after it. The last player's End turn box names the
    winner and the final score, and the final link opens a result: who won and why, and each player's points,
    units left and losses (the **Result** button shows it again). **Rematch** opens the setup form with the same
    settings and players, for a new battlefield and a new turn order.

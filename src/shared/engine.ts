@@ -629,6 +629,11 @@ export interface TurnPreview {
   endFacing: Record<UnitId, Facing>;
   /** Who would hold each objective once the turn's moves and attacks are done (#92), before any round-end scoring. */
   holders: (PlayerId | null)[];
+  /**
+   * In the final round, when this turn doesn't end the battle (#172): the final score if every player still
+   * to move gives no orders. Undefined otherwise.
+   */
+  finalIfIdle?: Record<PlayerId, number>;
 }
 
 /** Run the active player's planned orders through the rules without committing them. */
@@ -638,7 +643,13 @@ export function previewTurn(state: GameState, orders: PlayerOrders): TurnPreview
   const mine = after.units.filter((u) => u.owner === active);
   const endHex = Object.fromEntries(mine.map((u) => [u.id, u.hex]));
   const endFacing = Object.fromEntries(mine.map((u) => [u.id, u.facing]));
-  return { events, endHex, endFacing, holders: after.objectives.map((_, i) => objectiveHolder(after, i)) };
+  let finalIfIdle: Record<PlayerId, number> | undefined;
+  if (!after.finished && state.turnLimit && state.turn >= state.turnLimit) {
+    let s = after;
+    for (let i = 0; i < state.players.length && !s.finished; i++) s = resolvePlayerTurn(s, {}).state;
+    if (s.finished) finalIfIdle = s.scores;
+  }
+  return { events, endHex, endFacing, holders: after.objectives.map((_, i) => objectiveHolder(after, i)), finalIfIdle };
 }
 
 export interface AttackOption extends AttackResult {

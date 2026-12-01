@@ -141,7 +141,8 @@ svg .cliff { fill: none; stroke: #3b2a16; stroke-width: 3.5; stroke-linecap: rou
 .legend i.cliff-key { width: 14px; height: 0; border: 0; border-top: 3px solid #3b2a16; }
 
 /* Turn 0: deployment (#7) */
-svg .zone { fill: #2b6cb0; fill-opacity: .12; stroke: #2b6cb0; stroke-opacity: .5; stroke-width: 1.5; pointer-events: none; }
+svg .obj-name { font-size: 10px; text-anchor: middle; fill: #333; paint-order: stroke; stroke: rgba(255,255,255,.85); stroke-width: 3px; pointer-events: none; }
+svg .zone { fill-opacity: .16; stroke-opacity: .8; stroke-width: 1.5; stroke-dasharray: 3 3; pointer-events: none; }
 svg .zone.active { fill-opacity: .22; }
 .deploy .army { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); }
 .deploy .army:first-of-type { border-top: 0; }
@@ -285,6 +286,11 @@ body:has(dialog.bl-dialog[open]) .header-actions { visibility: hidden; }
   background: var(--header); color: var(--bg); padding: 8px 14px; border-radius: 6px; font-size: 14px; line-height: 1.35;
   box-shadow: 0 4px 14px rgba(0,0,0,.25); pointer-events: none; text-align: center; }
 .map-msg[hidden] { display: none; }
+/* #171: on a phone a long message takes three lines; tap it for the rest. */
+@media (max-width: 600px) {
+  .map-msg { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; pointer-events: auto; font-size: 13px; }
+  .map-msg.open { display: block; }
+}
 .maptools .undo { display: inline-flex; gap: 4px; margin-left: 8px; }
 .not-sent { background: #f8efd6; color: #7a5b0d; padding: 6px 10px; border-radius: 4px; }
 /* Phones (#75): the info box spans the map, at the top or bottom; deploying keeps the unit list in reach */

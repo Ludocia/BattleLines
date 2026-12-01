@@ -136,7 +136,10 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   touch screens, 65% with a mouse), centred on the forces of the player whose turn it is, or their starting
   zone while deploying (#75). A **focus** picker in the map tools (#145) frames any player's units (their zone
   while they deploy), the objectives or the whole battle; the choice is remembered for the game, Fit map
-  frames it, and the view glides there over about 0.6 s (at once with reduced motion). Screens that continue one another (pressing Play, ending a turn) keep the zoom and
+  frames it, and the view glides there over about 0.6 s (at once with reduced motion). Fit map frames the focus
+  within the part of the map box that's on screen (#163). Each player's view (zoom and centre, in map units from
+  hex 0,0) is kept by the browser per game (`battlelines:view:<game>|<player>`), so their next turn, and its
+  turn-start screen, open where they left it (#170). Screens that continue one another (pressing Play, ending a turn) keep the zoom and
   the part of the map in view, so the map doesn't move under the player's finger. On narrow screens the info box
   spans the map at the top or bottom, away from the hex it describes, and while units are being placed a message
   over the map says which. Hovering over a unit (a long press, or tapping an enemy, on a touch screen, #43) shows an info box with its
@@ -173,6 +176,14 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   enemies could strike next turn (#133, from the same `threatsTo` as the overlay); a move or turn keeps the
   attack order if the target is still in reach and says so (#134); a unit that can't attack anyone says why
   (#135); and every move order reports the threats where the unit will stand, with `threatTogether` (#136).
+- After playtest 6: a unit already ordered to move attacks from where it is going when that does as well, or
+  nearly, and the pick never trades down to an attack that does nothing (#161); moving it elsewhere is said
+  plainly. Cancelling an attack that came with its own move restores the orders before that click
+  (`attackMoves`, #162). A placement or enemy tap that can't be carried out says why (`cantAttackWhy`, #165).
+  Threat totals say they include support, and say whether one enemy alone, some of them, or only all of them
+  together could destroy the unit (`destroyWhen`, #168, #169); morale lines show their modifiers (#168). In the
+  final round `previewTurn` also gives `finalIfIdle`, the final score if the players still to move give no
+  orders (#172).
 - Threats are worked out on demand (`threatData`, cached per set of orders), so the hex box (#151), the move
   messages (#136) and the danger dots on move hexes (#153) have them whether or not the overlay is on. The
   combined figure (#152) gives each attacker a hex of its own, by a small search for the best assignment.

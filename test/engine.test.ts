@@ -913,6 +913,10 @@ test('scenarios: Hold the Field plants a flag where a unit ends its move (#127, 
   assert.deepEqual(scoreEvents(t2.events).map((e) => [e.player, e.reason, e.hex]), [['p1', 'hold', o0]], 'the round-end score, for the flag as it stands then');
   assert.equal(t2.state.claims[0], 'p1', 'an enemy moving onto it replaces the flag');
   assert.deepEqual(t2.events.filter((e) => e.type === 'claim').map((e) => (e as { from: unknown }).from), ['p0']);
+  // In the last round, a turn that doesn't end the battle projects the final score if the rest give no orders (#172).
+  const pvLast = previewTurn({ ...t2.state, turn: s.turnLimit, current: 0 }, {});
+  assert.deepEqual(pvLast.finalIfIdle, { p0: t2.state.scores.p0, p1: t2.state.scores.p1 + 2 }, 'p1\'s flag: the round and the end');
+  assert.equal(previewTurn({ ...t2.state, current: 0 }, {}).finalIfIdle, undefined, 'not before the last round');
   // The battle ends: each flag scores 1 for its owner.
   const last = play({ ...t2.state, turn: s.turnLimit }, 1, {});
   assert.equal(last.state.finished, true);
