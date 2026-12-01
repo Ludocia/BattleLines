@@ -347,3 +347,5 @@ svg .planned.phantom circle { stroke-dasharray: 3 3; }
 /* How safe each move hex is (#153). */
 svg .danger-dot { stroke: #fffdf8; stroke-width: 1.5; }
 svg .danger-dot.safe { fill: #2e7d32; } svg .danger-dot.risky { fill: #d08a00; } svg .danger-dot.deadly { fill: #b3261e; }
+/* Phones (#156): the game bar keeps one height from turn to turn, so the buttons under it don't move. */
+@media (max-width: 600px) { .gamebar { min-height: 66px; align-content: flex-start; } }

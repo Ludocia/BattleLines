@@ -630,7 +630,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     say(why);
     const found = units().find((u) => u.id === id);
     const hex = found ? shownHex(found) : undefined;
-    if (hex && zoom < FOCUS_ZOOM) setZoom(FOCUS_ZOOM);
+    // On a phone, no further in than the tappable size (#156): a bigger jump lost the player's bearings.
+    const enough = smallScreen() ? MIN_OPEN_ZOOM.touch : FOCUS_ZOOM;
+    if (hex && zoom < enough) setZoom(enough);
     render();
     if (hex) centerOn(hex, true);
     pulse(hex);
@@ -665,20 +667,32 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     setZoom(ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, (i === -1 ? ZOOMS.length - 1 : i) + dir))], sel ? px(sel.hex) : undefined);
   }
 
-  function zoomToFit(): void {
-    const wrap = document.getElementById('mapwrap')!;
+  /** The zooms Fit map can give: the whole map, and on a phone the tappable fit to the map's height (#120). */
+  function fitZooms(): { both: number; tappable: number | null } {
+    const wrap = document.getElementById('mapwrap');
+    if (!wrap) return { both: zoom, tappable: null };
     const { w, h } = baseSize();
     const both = Math.min(wrap.clientWidth / w, wrap.clientHeight / h, 2);
+    const tappable = Math.min(2, Math.max(MIN_OPEN_ZOOM.touch, wrap.clientHeight / h));
+    return { both, tappable: smallScreen() && both < MIN_OPEN_ZOOM.touch ? tappable : null };
+  }
+  /** What Fit map will do next (#156): on a phone it alternates, so it says which. */
+  function fitLabel(): string {
+    const { tappable } = fitZooms();
+    if (tappable === null) return 'Fit map';
+    return Math.abs(zoom - tappable) < 0.01 ? 'Whole map' : 'Fit to tap';
+  }
+  function zoomToFit(): void {
+    const { both, tappable } = fitZooms();
     // On a phone (#120) the whole map is too small to tap: fit its height instead, and scroll sideways.
     // Pressed again from there (#137), it shows the whole map; a tap then zooms back in (#120).
-    const tappable = Math.min(2, Math.max(MIN_OPEN_ZOOM.touch, wrap.clientHeight / h));
-    if (smallScreen() && both < MIN_OPEN_ZOOM.touch) {
+    if (tappable !== null) {
       if (Math.abs(zoom - tappable) < 0.01) {
         setZoom(both);
-        say('The whole battlefield. Tap the map to zoom back in where you tap, or press Fit map again for the tappable view.');
+        say('The whole battlefield. Tap the map to zoom back in where you tap, or press Fit to tap.');
       } else {
         setZoom(tappable);
-        say('Fitted to the map\'s height, so the hexes are big enough to tap: scroll sideways for the rest, or press Fit map again for the whole battlefield.');
+        say('Fitted to the map\'s height, so the hexes are big enough to tap: scroll sideways for the rest, or press Whole map to see it all.');
       }
       return;
     }
@@ -886,6 +900,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     }
     out.push('</svg>');
     wrap.innerHTML = out.join('');
+    const fitBtn = app.querySelector<HTMLButtonElement>('[data-zoom="fit"]');
+    if (fitBtn) fitBtn.textContent = fitLabel(); // #156
     document.getElementById('zoomlevel')!.textContent = `${Math.round(zoom * 100)}%`;
   }
 
@@ -1342,7 +1358,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         + `<b>${esc(u.code)}</b> ${esc(u.name)} <span class="small">${u.points}</span><span class="small count">${n ? `×${n}` : ''}</span></button>`;
       // Nothing here changes width as units are placed (#129): the count has a fixed slot and the points left
       // a line of their own, so the bar never re-wraps and pushes the map down under the player's finger.
-    }).join('')}<span class="small left">${d.pointLimit - used} points left</span>`;
+    }).join('')}<span class="small left">${smallScreen() ? (placing ? `<b>Placing ${esc(view.datasheets[placing].name)}:</b> tap your starting zone. ` : '<b>Pick a unit</b>, then tap your starting zone. ') : ''}${d.pointLimit - used} points left</span>`;
   }
 
   /** Turn 0: pick an army, then choose units and place them in the starting zone. */
@@ -1614,7 +1630,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   }
   wrap.addEventListener('mousemove', (ev) => {
     // Touch screens (#137): the mouse events a tap makes don't open boxes; a long press does (#43).
-    if (touch) return;
+    // Nor does dragging the map (#156).
+    if (touch || drag?.moved) return;
     const hex = (ev.target as Element).closest<SVGElement>('[data-hex]')?.dataset.hex;
     if (hoverBlock && hex !== hoverBlock) hoverBlock = null;
     const id = hex && hex !== hoverBlock ? unitAt(hex)?.id ?? null : null;
@@ -1807,7 +1824,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   app.onclick = (ev) => {
     if (!selected || ctx.mode !== 'orders') return;
     // The path as the click started: a click on the map redraws it, so the target may no longer be inside it.
-    const on = ev.composedPath().some((el) => el instanceof Element && el.matches('.mapwrap, button, a, input, select, textarea, label, details, summary, dialog, .side, .infobox'));
+    // A tap that just misses the map (its frame, the bars above it, #156) doesn't count as off the map.
+    const on = ev.composedPath().some((el) => el instanceof Element && el.matches('.mapwrap, .mapframe, .maptools, .gamebar, .placebar, button, a, input, select, textarea, label, details, summary, dialog, .side, .infobox'));
     if (on) return;
     selected = pinned = null;
     render();
@@ -1847,7 +1865,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (ctx.mode === 'deploy') {
       // Deploying on a phone (#75): the Place buttons are below the map, so say over it what's being placed.
       const left = (ctx.deploy?.pointLimit ?? 0) - spent();
-      say(placing ? `Placing ${view.datasheets[placing].name} (${view.datasheets[placing].points} points): ${tapOrClick.toLowerCase()} hexes in your starting zone. ${left} points left.` : '', true);
+      // On a phone the hint is in the place bar (#156), not over the map where it hid hexes.
+      say(placing && !smallScreen() ? `Placing ${view.datasheets[placing].name} (${view.datasheets[placing].points} points): ${tapOrClick.toLowerCase()} hexes in your starting zone. ${left} points left.` : '', true);
     }
     if (window.scrollX !== winX || window.scrollY !== winY) window.scrollTo(winX, winY);
     ctx.afterRender?.(app);
