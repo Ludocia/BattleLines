@@ -410,6 +410,9 @@ test('threats together (#114): each attacks with support from the others', () =>
   assert.equal(both, t.reduce((n, x) => n + threatHits(s, x, s.units[0], 1), 0));
   assert.ok(both > alone[0] + alone[1], `support adds hits: ${alone} alone, ${both} together`);
   assert.equal(threatTogether(s, [t[0]], s.units[0]), alone[0], 'one threat alone has no support');
+  // Two attackers that could strike only from the same hex (#152): one gets it, alone, without support.
+  const shared = t.map((x) => ({ ...x, from: ['8,5'], close: true, fire: false }));
+  assert.equal(threatTogether(s, shared, s.units[0]), Math.max(...shared.map((x) => threatHits(s, x, s.units[0]))));
 });
 
 test('threats (#104): every hex moveReach finds, the rules engine really moves the unit to', () => {

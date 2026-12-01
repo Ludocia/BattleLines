@@ -171,7 +171,16 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   let pv: TurnPreview | null = null; // what ending the turn now would do
   /** Threats (#104), worked out once per set of orders while the display is on. */
   let th: ReturnType<NonNullable<BoardContext['threats']>> | null = null;
-  let thKey = '';
+  /** Threats worked out on demand (#151, #153), overlay on or off, once per set of orders. */
+  let tdCache: { key: string; value: ReturnType<NonNullable<BoardContext['threats']>> } | null = null;
+  function threatData(): ReturnType<NonNullable<BoardContext['threats']>> | null {
+    if (!ctx.threats || view.finished) return null;
+    const key = ctx.mode === 'orders' ? JSON.stringify(toOrders()) : '-';
+    if (tdCache?.key !== key) tdCache = { key, value: ctx.threats(ctx.mode === 'orders' ? toOrders() : null) };
+    return tdCache.value;
+  }
+  /** How dangerous each hex the selected unit can move to is (#153), worked out once per unit and orders. */
+  let dangerCache: { key: string; value: Map<HexKey, 'safe' | 'risky' | 'deadly'> } | null = null;
   /** Where the selected unit could attack from (#113), worked out once per unit and set of orders. */
   let reachCache: { key: string; value: { best: Map<UnitId, Reach>; from: Map<HexKey, AttackOption[]>; all: Map<UnitId, Reach[]> } } | null = null;
   const pvAttacks = (): AttackEvent[] => (pv?.events ?? []).filter((e): e is AttackEvent => e.type === 'attack');
@@ -408,7 +417,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
    * whether together they could destroy it. Empty when nothing can.
    */
   function dangerNote(u: OwnUnit): string {
-    const t = ctx.threats?.(toOrders());
+    const t = threatData();
     if (!t) return '';
     const hex = plannedEnd(u).hex;
     const list = t.byHex[hex] ?? [];
@@ -425,7 +434,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   function coachMove(u: OwnUnit): string {
     if (!coachOn) return '';
     const end = plannedEnd(u);
-    const t = ctx.threats?.(toOrders());
+    const t = threatData();
     const list = t?.byHex[end.hex] ?? [];
     if (t && list.length > 1 && t.together(list, u.id, end.hex, end.facing).hits >= u.strength) {
       return tip('gang', 'several enemies could gang up on it there. Keep your units close together, where they can strike back together, or stop out of reach.');
@@ -446,6 +455,27 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       return tip('support', 'each of your other units attacking the same enemy this turn adds +1 (up to +2). Gang up on one enemy at a time.');
     }
     return '';
+  }
+
+  /**
+   * For each hex a unit can move to (#153): safe (no enemy can strike it there next turn), risky (some can),
+   * or deadly (together they could destroy it), as the Threats overlay works it out.
+   */
+  function moveDanger(u: OwnUnit): Map<HexKey, 'safe' | 'risky' | 'deadly'> | null {
+    const t = threatData();
+    if (!t) return null;
+    const key = `${u.id}|${tdCache?.key}`;
+    if (dangerCache?.key === key) return dangerCache.value;
+    const { routes, stops } = reachable(u);
+    const value = new Map<HexKey, 'safe' | 'risky' | 'deadly'>();
+    for (const hex of stops) {
+      const list = t.byHex[hex] ?? [];
+      if (!list.length) { value.set(hex, 'safe'); continue; }
+      const facing = facingToward(routes.get(hex)!.prev, hex);
+      value.set(hex, t.together(list, u.id, hex, facing).hits >= u.strength ? 'deadly' : 'risky');
+    }
+    dangerCache = { key, value };
+    return value;
   }
 
   /** The steps of the cheapest route to a hex, from `reachable`'s routes. */
@@ -469,7 +499,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (!list?.length) return null;
     const top = Math.max(...list.map((r) => r.option.hits));
     const near = list.filter((r) => r.option.hits >= top - 1);
-    const byHex = ctx.threats?.(toOrders()).byHex;
+    const byHex = threatData()?.byHex;
     const danger = (r: Reach) => (byHex?.[r.hex] ?? []).filter((t) => !(t.unit === enemy.id && r.option.hits >= enemy.strength)).length;
     near.sort((a, b) => (byHex ? danger(a) - danger(b) : 0) || b.option.hits - a.option.hits || a.steps - b.steps || (a.facing === undefined ? 0 : 1) - (b.facing === undefined ? 0 : 1));
     return { reach: near[0], danger: byHex ? danger(near[0]) : null };
@@ -745,7 +775,14 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     });
     const sel = ownUnit(selected);
     if (sel && canOrder()) {
-      for (const hex of reachable(sel).stops) { const p = px(hex); out.push(`<polygon class="reach" points="${hexPoints(p.x, p.y)}"/>`); }
+      const danger = moveDanger(sel);
+      for (const hex of reachable(sel).stops) {
+        const p = px(hex);
+        const d = danger?.get(hex);
+        out.push(`<polygon class="reach" points="${hexPoints(p.x, p.y)}"/>`);
+        // How safe each move hex is (#153): a dot, green, amber or red, low in the hex.
+        if (d) out.push(`<circle class="danger-dot ${d}" cx="${p.x}" cy="${(p.y + SIZE * 0.6).toFixed(1)}" r="${(SIZE * 0.17).toFixed(1)}"><title>${d === 'safe' ? 'No enemy can strike here next turn' : d === 'risky' ? 'Enemies could strike here next turn' : 'Enemies could destroy it here next turn'}</title></circle>`);
+      }
       const now = targetOptions(sel);
       for (const o of now) {
         const p = px(o.target.hex);
@@ -973,6 +1010,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
    * and, for one of your units, the most hits each could do to it there.
    */
   function threatLine(hex: HexKey, mine?: OwnUnit): string {
+    // For one of your units the threats always show (#151); for a bare hex, only with the overlay on.
+    const th = mine && canOrder() ? threatData() : threatsOn ? threatData() : null;
     const list = th?.byHex[hex];
     if (!th || !list?.length) return '';
     const facing = mine ? (plannedEnd(mine).hex === hex ? plannedEnd(mine).facing : mine.facing) : 0;
@@ -1198,7 +1237,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <div class="small">${at !== unit.hex ? '<b>Will end on:</b> ' : ''}${t.name}${t.defense ? ` (cover ${t.defense})` : ''} · elevation ${elevationAt(at)} · facing ${FACING_NAMES[facing]} ${FACING_ARROWS[facing]}</div>
       ${at !== unit.hex ? `<div class="small">Now on: ${terrainAt(unit.hex).name} · elevation ${elevationAt(unit.hex)} · facing ${FACING_NAMES[unit.facing]}</div>` : ''}
       ${objectiveLine(at) ? `<div class="small">${objectiveLine(at)}</div>` : ''}
-      ${unit.own && th ? `<div class="small">${threatLine(plannedEnd(unit).hex, unit) || '<b>Threats:</b> no enemy can strike where it will stand.'}</div>` : ''}
+      ${unit.own && canOrder() && threatData() ? `<div class="small">${threatLine(plannedEnd(unit).hex, unit) || '<b>Threats:</b> no enemy can strike where it will stand.'}</div>` : ''}
       ${turn.length ? `<div class="info-turn">${turn.map((x) => `<div>${x}</div>`).join('')}</div>` : ''}`;
   }
 
@@ -1493,7 +1532,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     <div class="legend">${(Object.keys(TERRAIN) as (keyof typeof TERRAIN)[]).map((id) => `<span>${legendIcon(id)}${TERRAIN[id].name}</span>`).join('')}
       <span class="elev-scale">elevation ${ELEVATION_COLORS.slice(0, 5).map((col, i) => `<i style="background:${col}" title="elevation ${i}">${i}</i>`).join('')}</span>
       <span><i class="line-key road-key"></i>road</span><span><i class="line-key river-key"></i>river</span><span><i class="line-key bridge-key"></i>bridge</span>
-      ${view.scenario === 'hold' ? '<span>◌ objective; flag and ring: whose flag is on it</span>' : `<span>◌ objective${view.objectiveOwners.some(Boolean) ? ' (flag: its owner\'s colour)' : ''}; ring: held, in the holder's colour; red dashes: contested</span>`}<span><i class="cliff-key"></i>cliff (2+ levels)</span>${setup ? '' : `<span>faded dashed circle = where a unit ordered to move starts (it is drawn where it will end)</span><span><svg class="key-svg" viewBox="-10 -10 20 20" width="16" height="16"><g class="attack-from strong"><circle r="5"/><path d="M-8,0h16M0,-8v16"/></g></svg>a hex your selected unit could attack from</span>`}${ctx.threats ? `<span>with ⚠ Threats on, enemies that could strike a hex: ${[1, 2, 3].map((n) => `<svg class="key-svg" viewBox="-11 -11 22 22" width="18" height="18"><polygon class="threat t${n}" points="${hexPoints(0, 0, 10)}"/>${n > 1 ? `<polygon class="threat-edge t${n}" points="${hexPoints(0, 0, 7.5)}"/>` : ''}</svg>${n === 3 ? '3+' : n}`).join(' ')}</span>` : ''}</div>
+      ${view.scenario === 'hold' ? '<span>◌ objective; flag and ring: whose flag is on it</span>' : `<span>◌ objective${view.objectiveOwners.some(Boolean) ? ' (flag: its owner\'s colour)' : ''}; ring: held, in the holder's colour; red dashes: contested</span>`}<span><i class="cliff-key"></i>cliff (2+ levels)</span>${setup ? '' : `<span>faded dashed circle = where a unit ordered to move starts (it is drawn where it will end)</span><span><svg class="key-svg" viewBox="-10 -10 20 20" width="16" height="16"><g class="attack-from strong"><circle r="5"/><path d="M-8,0h16M0,-8v16"/></g></svg>a hex your selected unit could attack from</span><span><svg class="key-svg" viewBox="-30 -8 60 16" width="44" height="12"><circle class="danger-dot safe" cx="-18" r="5"/><circle class="danger-dot risky" cx="0" r="5"/><circle class="danger-dot deadly" cx="18" r="5"/></svg>a move hex: safe, threatened, or deadly next turn</span>`}${ctx.threats ? `<span>with ⚠ Threats on, enemies that could strike a hex: ${[1, 2, 3].map((n) => `<svg class="key-svg" viewBox="-11 -11 22 22" width="18" height="18"><polygon class="threat t${n}" points="${hexPoints(0, 0, 10)}"/>${n > 1 ? `<polygon class="threat-edge t${n}" points="${hexPoints(0, 0, 7.5)}"/>` : ''}</svg>${n === 3 ? '3+' : n}`).join(' ')}</span>` : ''}</div>
   </div>
   <aside class="side" id="side"></aside>
 </div>`;
@@ -1761,10 +1800,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const scrolls = new Map([...side.querySelectorAll<HTMLElement>('[data-scroll]')].map((el) => [el.dataset.scroll!, el.scrollTop]));
 
     pv = ctx.mode === 'orders' && ctx.preview ? ctx.preview(toOrders()) : null;
-    if (threatsOn && ctx.threats && !view.finished) {
-      const key = ctx.mode === 'orders' ? JSON.stringify(toOrders()) : '-';
-      if (!th || key !== thKey) { th = ctx.threats(ctx.mode === 'orders' ? toOrders() : null); thKey = key; }
-    } else th = null;
+    th = threatsOn ? threatData() : null;
     document.getElementById('banner')!.innerHTML = renderBanner();
     renderMap();
     side.innerHTML = renderSide();

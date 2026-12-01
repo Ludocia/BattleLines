@@ -744,10 +744,35 @@ export function threatHits(state: GameState, t: Threat, target: Unit, supporters
 }
 
 /**
- * The most hits several threats could do to a unit together (#114): each attacks from its best hex with
- * support from all the others, as the rules give when several units attack the same target in a turn.
- * An upper bound: two attackers may need the same hex.
+ * The most hits several threats could do to a unit together (#114, #152): each attacker on a hex of its
+ * own (two can't share one), chosen to do the most damage, with support from the others that also get a hex,
+ * as the rules give when several units attack the same target in a turn.
  */
 export function threatTogether(state: GameState, threats: Threat[], target: Unit): number {
-  return threats.reduce((sum, t) => sum + threatHits(state, t, target, threats.length - 1), 0);
+  const strike = (t: Threat, supporters: number) => {
+    const e = state.units.find((u) => u.id === t.unit);
+    if (!e) return [];
+    return t.from.filter((r) => (distance(r, target.hex) === 1 ? t.close : t.fire))
+      .map((r) => ({ hex: r, hits: combatTally(state, { ...e, hex: r }, r, target, supporters).hits }))
+      .sort((a, b) => b.hits - a.hits).slice(0, 8); // the best few hexes are enough to search
+  };
+  // The best assignment of attackers to distinct hexes, by a small search (there are only a few threats).
+  const best = (supporters: number) => {
+    const options = threats.map((t) => strike(t, supporters));
+    let top = { hits: 0, used: 0 };
+    const taken = new Set<HexKey>();
+    const go = (i: number, hits: number, used: number) => {
+      if (i === options.length) { if (hits > top.hits) top = { hits, used }; return; }
+      const rest = options.slice(i).reduce((n, o) => n + (o[0]?.hits ?? 0), 0);
+      if (hits + rest <= top.hits) return;
+      for (const o of options[i]) if (!taken.has(o.hex)) { taken.add(o.hex); go(i + 1, hits + o.hits, used + 1); taken.delete(o.hex); }
+      go(i + 1, hits, used); // this one finds no hex left
+    };
+    go(0, 0, 0);
+    return top;
+  };
+  let result = best(threats.length - 1);
+  // If not every attacker found a hex, support is from fewer: work it out again with that many.
+  if (result.used < threats.length && result.used > 0) result = best(result.used - 1);
+  return result.hits;
 }

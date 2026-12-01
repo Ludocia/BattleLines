@@ -344,3 +344,6 @@ svg .planned.phantom { opacity: .45; }
 svg .planned.phantom circle { stroke-dasharray: 3 3; }
 .card-note { display: block; margin-top: 4px; }
 .maptools .coach-toggle[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+/* How safe each move hex is (#153). */
+svg .danger-dot { stroke: #fffdf8; stroke-width: 1.5; }
+svg .danger-dot.safe { fill: #2e7d32; } svg .danger-dot.risky { fill: #d08a00; } svg .danger-dot.deadly { fill: #b3261e; }
