@@ -448,7 +448,9 @@ test('ranged attacks: fire at an enemy in range, in the front arc and in sight',
   assert.deepEqual(shot.tally.filter((l) => l.side === 'attack').slice(0, 2).map((l) => [l.label, l.value]), [['A fire', 4], ['range (3 hexes)', -1]]);
   assert.equal(shot.attack, 4 - 1 + ARC_BONUS[shot.arc]);
   assert.deepEqual(shot.tally.filter((l) => l.side === 'defence').map((l) => [l.label, l.value]), [['B defence against fire', FIRE_DEFENCE]]);
-  assert.equal(shot.hits, hitsFor(shot.attack, shot.defence));
+  assert.equal(shot.hits, hitsFor(shot.attack, shot.defence, true));
+  // Fire must beat the defence (#148): no minimum hit, unlike close combat.
+  assert.deepEqual([hitsFor(3, 4, true), hitsFor(3, 4, false), hitsFor(5, 4, true)], [0, MIN_HITS, 1]);
   // Out of range, behind the shooter, or out of sight: no shot.
   assert.equal(play(s, 0, {}).events.some((e) => e.type === 'attack'), false, 'no order, no shot');
   const noShot = (st: GameState) => !play(st, 0, hit('a', 'b')).events.some((e) => e.type === 'attack');
@@ -568,7 +570,7 @@ test('preview: exactly what ending the turn will do, and the options for each un
   assert.equal(pv.endHex.a, '5,5');
   const opts = attackOptions(s, 'a', pv.endHex.a);
   assert.deepEqual(opts.map((o) => o.target.id), ['weak', 'strong']);
-  assert.ok(opts.every((o) => o.hits === hitsFor(o.attack, o.defence)));
+  assert.ok(opts.every((o) => o.hits === hitsFor(o.attack, o.defence, o.ranged)));
   assert.deepEqual(attackOptions(s, 'a', '1,1'), [], 'nothing in reach');
 });
 

@@ -264,8 +264,12 @@ export const HEIGHT_CAP = 2;
 export const MIN_HITS = 1;
 /** Hits are the margin of attack over defence divided by this, rounded up (#72): fights take more than one attack. */
 export const HIT_DIVISOR = 2;
-/** The hits an attack does: (attack − defence) ÷ HIT_DIVISOR, rounded up, and at least MIN_HITS. */
-export const hitsFor = (attack: number, defence: number) => Math.max(MIN_HITS, Math.ceil((attack - defence) / HIT_DIVISOR));
+/**
+ * The hits an attack does: (attack − defence) ÷ HIT_DIVISOR, rounded up. Close combat does at least MIN_HITS
+ * (#126); fire must beat the defence to do any (#148), so units can't snipe at no risk for a hit a turn.
+ */
+export const hitsFor = (attack: number, defence: number, ranged = false) =>
+  Math.max(ranged ? 0 : MIN_HITS, Math.ceil((attack - defence) / HIT_DIVISOR));
 /** Worn down (#73, #106): attack, close or fire, falls by 1 for every this many points of strength lost. */
 export const WEAR_STEP = 2;
 /** Fire at this many hexes or fewer is at full strength; −1 for each hex beyond. */
@@ -314,8 +318,8 @@ export function combatTally(state: GameState, attacker: Unit, attackerHex: HexKe
   const attack = tally.filter((t) => t.side === 'attack').reduce((n, t) => n + t.value, 0);
   const defence = tally.filter((t) => t.side === 'defence').reduce((n, t) => n + t.value, 0);
   // Attrition (#72): half the margin, rounded up, so fights take more than one attack; and every attack does
-  // at least MIN_HITS (#126), however strong the defence.
-  return { ranged, arc, tally, attack, defence, hits: hitsFor(attack, defence) };
+  // at least MIN_HITS in close combat (#126), however strong the defence; fire must beat it (#148).
+  return { ranged, arc, tally, attack, defence, hits: hitsFor(attack, defence, ranged) };
 }
 
 /** Whether a unit at `hex` facing `facing` can fire at `target`: in range, in its front arc and in sight. */

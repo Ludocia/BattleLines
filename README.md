@@ -31,7 +31,7 @@ screen where the hexes stay big enough to tap.
    ◀ ▶, then:
    - click a highlighted hex to move it there (click another to change your mind, or its own hex to stay);
    - press on its new position and drag left or right to turn it;
-   - click an enemy it can reach (marked in red, or grey if the attack only does the minimum 1 hit) to attack or fire at it, and again to cancel. Attacks are
+   - click an enemy it can reach (marked in red, or grey if the attack doesn't beat the defence: close combat then does only 1 hit, and fire none) to attack or fire at it, and again to cancel. Attacks are
      always optional, and moving or turning the unit cancels its attack, so pick the target last. An enemy it could
      attack only after moving has a dotted mark, and a crosshair marks each hex it could attack from: clicking that
      enemy moves the unit to the best hex for the attack, turned to face it.
@@ -60,7 +60,7 @@ screen where the hexes stay big enough to tap.
 4. **End your turn.** Your units move, then attack or fire at the enemies you picked; badly damaged enemies check
    their morale. In Hold the Field, a unit that ends its move on an objective plants your flag there, and the
    flags score when the battle ends; in King of the Hill and Capture the Flags, every player scores for what they hold
-   at the end of each round (after the last player's turn). Every attack does at least 1 hit. A player can **Concede** on their turn instead: their army leaves the
+   at the end of each round (after the last player's turn). Every close-combat attack does at least 1 hit; fire must beat the defence to do any. A player can **Concede** on their turn instead: their army leaves the
    field, and with one other army left, it wins. **End turn** opens a box, **Review and send your
    turn**, showing exactly what your turn will do and the link for the next player, with buttons to copy, email or share it. It also
    shows an **email card**: one of several battle pictures with a call to action ("Click here for your next

@@ -112,6 +112,13 @@ const TIPS = [
   'Gang up and go round: each extra unit attacking the same enemy adds +1 (up to +2), and hitting its flank adds +1, its rear +2.',
 ];
 
+/**
+ * An attack that doesn't beat the defence, marked grey: close combat does only the minimum hit (#126), and
+ * fire does nothing (#148).
+ */
+const weakWhy = (o: { ranged: boolean; hits: number }) => (o.ranged && !o.hits
+  ? 'but do no damage: fire must beat the defence to hurt'
+  : `but only for the minimum ${o.hits} hit${o.hits === 1 ? '' : 's'}`);
 /** An attack that doesn't beat the defence: it does only the minimum hit (#126), and its mark is grey. */
 const weak = (o: { attack: number; defence: number }) => o.attack - o.defence < MIN_HITS;
 
@@ -367,7 +374,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       blockTerrainBox(hex);
       say(cancel ? `${unit.name} will not attack ${sideOf(here.owner)} ${here.name}.`
         : !weak(option) ? `${unit.name} will attack ${sideOf(here.owner)} ${here.name}: ${plural(option.hits, 'hit')}, ${tallyShort(option)}.${joins(option)}${coachAttack(unit, option)}`
-          : `${unit.name} will attack ${sideOf(here.owner)} ${here.name}, but only for the minimum ${plural(option.hits, 'hit')}: ${tallyShort(option)}.${joins(option)}${coachAttack(unit, option)}`);
+          : `${unit.name} will ${option.ranged ? 'fire at' : 'attack'} ${sideOf(here.owner)} ${here.name}, ${weakWhy(option)}: ${tallyShort(option)}.${joins(option)}${coachAttack(unit, option)}`);
       return render();
     }
     if (unit && canOrder() && here && !here.own) { // an enemy it can reach only by moving (#113)
@@ -530,7 +537,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const how = o.ranged ? 'fire at' : 'attack';
     const where = path.length ? `move ${plural(path.length, 'hex', 'hexes')}${r.facing !== undefined ? ', turn' : ''} and ${how}` : r.facing !== undefined ? `turn and ${how}` : how;
     say(!weak(o) ? `${unit.name} will ${where} ${sideOf(enemy.owner)} ${enemy.name}: ${plural(o.hits, 'hit')}, ${tallyShort(o)}.${path.length ? ` ${danger === null ? 'The best place to attack from' : danger ? `The safest good place to attack from, though ${plural(danger, 'enemy', 'enemies')} could strike it there next turn` : 'The safest good place to attack from: no enemy can strike it there next turn'}; move it elsewhere to change it.` : ''}${coachAttack(unit, o)}`
-      : `${unit.name} will ${where} ${sideOf(enemy.owner)} ${enemy.name}, but only for the minimum ${plural(o.hits, 'hit')} from anywhere it can reach: ${tallyShort(o)}.${coachAttack(unit, o)}`);
+      : `${unit.name} will ${where} ${sideOf(enemy.owner)} ${enemy.name}, ${weakWhy(o)} from anywhere it can reach: ${tallyShort(o)}.${coachAttack(unit, o)}`);
   }
 
   /** A tap or click that gave an order (#97): no terrain box on that hex until the pointer leaves it. */
@@ -1084,13 +1091,13 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   }
 
   /** A combat tally sheet: every modifier on each side, the totals, and the result. */
-  function tallyHtml(t: Pick<AttackEvent, 'tally' | 'attack' | 'defence' | 'hits'>): string {
+  function tallyHtml(t: Pick<AttackEvent, 'tally' | 'attack' | 'defence' | 'hits' | 'ranged'>): string {
     const lines = (side: 'attack' | 'defence') => t.tally.filter((l) => l.side === side)
       .map((l) => `<tr><td>${esc(l.label)}</td><td>${l.value < 0 ? '−' : '+'}${Math.abs(l.value)}</td></tr>`).join('');
     return `<table class="tally">
       <tr class="head"><th colspan="2">Attack</th></tr>${lines('attack')}<tr class="total"><td>Attack</td><td>${t.attack}</td></tr>
       <tr class="head"><th colspan="2">Defence</th></tr>${lines('defence')}<tr class="total"><td>Defence</td><td>${t.defence}</td></tr>
-      <tr class="result"><td>Hits ((${t.attack} − ${t.defence}) ÷ ${HIT_DIVISOR}, rounded up${t.hits === MIN_HITS && t.attack - t.defence < MIN_HITS ? `, at least ${MIN_HITS}` : ''})</td><td>${t.hits}</td></tr>
+      <tr class="result"><td>Hits ((${t.attack} − ${t.defence}) ÷ ${HIT_DIVISOR}, rounded up${t.attack - t.defence < MIN_HITS ? (t.ranged ? ', none: fire must beat the defence' : `, at least ${MIN_HITS} in close combat`) : ''})</td><td>${t.hits}</td></tr>
     </table>`;
   }
 
