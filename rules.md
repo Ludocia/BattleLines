@@ -6,7 +6,7 @@ battlefield, and there are no dice: the page shows exactly what your orders will
 turn. These rules describe the game as it plays on the [live site](https://ludocia.github.io/BattleLines/).
 
 <!-- generated:version -->
-These rules are version **23**, the same as the game's link version: a link from another version won't open.
+These rules are version **24**, the same as the game's link version: a link from another version won't open.
 <!-- /generated -->
 
 The numbers in these rules are placeholders while the game is being playtested, and will change.
@@ -87,7 +87,9 @@ give orders to your units, and end the turn. Ending the turn resolves it in this
 3. **Combat**: each of your units that you ordered to attack attacks its target, if it can reach it
    (sections 6 and 7).
 4. **Morale**: badly damaged units check their morale (section 8).
-5. **Scoring**: in **Annihilation**, you score for the enemy units you brought down. In **Hold the
+5. **Advancing and falling back**: your attackers take ground from the enemies they beat (section 8,
+   "After the attacks").
+6. **Scoring**: you score for the enemy units you brought down (section 9). In **Hold the
    Field**, a unit that ends its move on an objective plants your flag there; each flag scores at the end
    of every round and once more when the battle ends. In **King of the Hill** and **Capture the Flags**,
    holding scores once a round: when the last player's turn of a round ends, every player scores for what
@@ -218,6 +220,20 @@ brown high ground.
 4. All checks are made against the battlefield as it stands after the attacks, so a unit that breaks
    doesn't affect another unit's check in the same turn.
 
+### After the attacks: advancing and falling back
+
+5. **Advancing.** When an enemy unit you attacked this turn is gone (destroyed, or broken and disbanded),
+   the **strongest** of your units that attacked it from **next to it** (most strength left, then the dearest,
+   then the first in the roster) moves into its hex, facing the way it went, if it can enter the hex (no lake,
+   and no climb more than it can make). Units that only fired from further away don't advance.
+6. **Falling back.** An enemy unit that survives but lost **more than three quarters** of its strength (as
+   it stood when the attacks began) in this turn's attacks is **pushed back** one hex, away from the strongest
+   unit that attacked it: to a free hex it can enter, further from that attacker, choosing the one with no
+   other enemy of it next to it where it can. With nowhere to go, it stands. Its hex is then free, and your
+   strongest attacker next to it advances into it, as above.
+7. An advance onto an objective in **Hold the Field** plants your flag there, as ending a move on it does.
+   Advancing draws no free attacks. Enemies are taken in the order you first attacked them.
+
 ## 9. Scenarios, scoring and the end of the battle
 
 1. The **scenario**, chosen at setup, says how points are scored:
@@ -225,11 +241,11 @@ brown high ground.
 <!-- generated:scenarios -->
 | Scenario | How to win |
 | --- | --- |
-| **Hold the Field** | Objectives round the centre of the battle. End a unit's move on an objective to plant your flag there; it stays, even when the unit leaves, until an enemy unit ends its move there. At the end of every round each flag scores 1 for its player, and when the battle ends each scores 1 more. |
+| **Hold the Field** | Objectives round the centre of the battle. End a unit's move on an objective to plant your flag there; it stays, even when the unit leaves, until an enemy unit ends its move there. At the end of every round each flag scores 1 for its player, and when the battle ends each scores 1 more. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one. |
 | **King of the Hill** | One objective at the centre. At the end of each round, whoever holds it scores 1: the first to 5 wins at once. |
 | **Annihilation** | No objectives. Score the point value of every enemy unit you destroy, or that breaks and disbands. |
-| **Capture the Flags** | Each player has a flag in front of their starting zone. At the end of each round, every player scores 2 for each enemy flag they hold. |
-| **Decisive Ground** | Objectives round the centre of the battle, but no running score: when the battle ends, each player scores 1 for each objective they hold. |
+| **Capture the Flags** | Each player has a flag in front of their starting zone. At the end of each round, every player scores 2 for each enemy flag they hold. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one. |
+| **Decisive Ground** | Objectives round the centre of the battle, scored only when the battle ends: each player scores 1 for each objective they hold. Bringing down an enemy unit scores at once: more for a weaker unit beating a stronger one. |
 <!-- /generated -->
 
 2. **Flags (Hold the Field).** A unit that **ends its move** on an objective plants its side's flag
@@ -260,8 +276,13 @@ brown high ground.
    movement to reach their nearest objective, and all of them, counting slow ground, climbs, roads and
    bridges, and a stop at the bank for every river forded. The game draws battlefields until one is fair
    (within 3 movement points), and keeps the fairest if none is.
-6. **Annihilation**: a unit counts when it is destroyed or breaks. Units lost on your turn score for
+6. **Units brought down.** A unit counts when it is destroyed or breaks. Units lost on your turn score for
    you; one of your units destroyed by a free attack as it disengages scores for that enemy.
+   - In **Annihilation** each scores its full point value.
+   - In **Hold the Field**, **Capture the Flags** and **Decisive Ground** each scores the lost unit's point
+     value divided by the value of the unit that did the most to it this turn, rounded, and at least 1: so a
+     cheap unit that brings down a dear one scores more (a 15-point unit bringing down a 40-point one scores 3).
+   - In **King of the Hill** they score nothing: only the hill counts.
 7. A player whose units are all gone is out of the game, and loses their turns.
    **Conceding**: on your turn you may concede instead of giving orders. Your army leaves the field (its
    units are gone, and score nothing for anyone), and your flags and points no longer count. With one other
@@ -274,30 +295,35 @@ brown high ground.
 ## 10. Random events
 
 Most games have **random events** (the setup's choice: a mild deck by default, a full deck, or none). At the
-start of each of your battle turns, before you give orders, you draw an **event card**. Most cards are Calm:
-nothing happens. The others change the battle for a while:
+start of each of your battle turns, before you give orders, you draw an **event card**. Every card does
+something, some a little and some a lot:
 
 <!-- generated:events -->
 | Card | Mild deck | Full deck | Touches | Lasts | What it does |
 | --- | --- | --- | --- | --- | --- |
-| **Calm** | 12 of 16 | 4 of 8 | – | – | Nothing happens. |
-| **Fresh orders** (Fuel arrives in the Second World War) | 1 of 16 | 1 of 8 | your army | this turn | Your units move 1 hex further this turn. |
-| **Rain** | 1 of 16 | 1 of 8 | the battlefield | 2 of your turns | Rivers are in flood: no unit can ford one (bridges still cross). Marsh costs 1 more to enter. Replaces any weather in force. |
-| **Fog** | 1 of 16 | 1 of 8 | the battlefield | 2 of your turns | Every unit's fire range is 2 shorter (a unit left with a range of 1 can't fire). Replaces any weather in force. |
-| **Reinforcements** | 1 of 16 | 1 of 8 | your army | instant | If you are in last place: the cheapest unit of your army joins you, in your starting zone, on the free hex nearest the centre. Otherwise nothing happens. |
+| **Fresh orders** (Fuel arrives in the Second World War) | 2 of 16 | 2 of 16 | your army | this turn | Your units move 1 hex further this turn. |
+| **Weary troops** (Fuel shortage in the Second World War) | 2 of 16 | 1 of 16 | your army | this turn | Your units move 1 hex less this turn (at least 1). |
+| **Steady aim** | 2 of 16 | 2 of 16 | your army | this turn | Your units that fire reach 1 hex further this turn. |
+| **Dig in** | 2 of 16 | 1 of 16 | your army | 2 of your turns | Your units have +1 defence for this turn and until the end of your next one. |
+| **Rousing drums** (Good news from home in the Second World War) | 2 of 16 | 1 of 16 | your army | 2 of your turns | Your units have +1 morale for this turn and until the end of your next one. |
+| **Supply wagons** (Supply trucks in the Second World War) | 2 of 16 | 2 of 16 | your army | instant | Your most damaged unit regains 1 strength (never above its full strength). If none is damaged, nothing happens. |
+| **Rain** | 1 of 16 | 2 of 16 | the battlefield | 2 of your turns | Rivers are in flood: no unit can ford one (bridges still cross). Marsh costs 1 more to enter. Replaces any weather in force. |
+| **Fog** | 1 of 16 | 2 of 16 | the battlefield | 2 of your turns | No unit can fire further than 2 hexes. Replaces any weather in force. |
+| **Reinforcements** | 2 of 16 | 3 of 16 | your army | instant | If you are in last place: the cheapest unit of your army joins you, next to your weakest unit. Otherwise nothing happens. |
 <!-- /generated -->
 
 1. **A card says exactly what it does, and for how long, as soon as it is drawn.** It shows on your screen
    before your orders and in everyone's reports, and the cards in force are listed above the map. Your
    orders' preview takes them into account, so there is still no chance in an attack: the chance is only in
    the draw.
-2. **Scope.** A card touches your own army (Fresh orders, Reinforcements) or the whole battlefield (the
-   weather: Rain and Fog). Only one weather card is in force at a time: a new one replaces it.
+2. **Scope.** A card touches your own army (most cards) or the whole battlefield (the weather: Rain and
+   Fog). Only one weather card is in force at a time: a new one replaces it.
 3. **Duration** counts the drawing player's turns, including the one the card is drawn in: a card that
    lasts 2 turns is in force for the rest of this turn and until the end of your next one. An instant card
-   (Reinforcements) happens at once. A card ends early if its player is out of the battle.
+   (Supply wagons, Reinforcements) happens at once. A card ends early if its player is out of the battle.
 4. **Catch-up.** Reinforcements only help the player in **last place**: nobody still in the battle has fewer
-   points, and someone has more. A tie for the lead or an even score is not last place.
+   points, and someone has more. The new unit arrives next to that player's weakest unit (least strength,
+   then the cheapest), on the free hex with fewest enemies next to it, or in the starting zone if there is none. A tie for the lead or an even score is not last place.
 5. **Nobody can foresee or choose a card.** Each player's browser holds a secret key, made when they deploy.
    A card is drawn from a code worked out from your key for this round and the code the player before you
    revealed. Neither of you can know the other's code in advance, and every code can be checked against the

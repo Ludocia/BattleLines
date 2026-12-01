@@ -597,7 +597,7 @@ function startTurn(game: Game): void {
   const card = drawn.events.find((e) => e.type === 'card');
   if (card && card.type === 'card') {
     const c = EVENT_CARDS[card.card];
-    const extra = drawn.events.filter((e) => e.type === 'reinforce').length ? ' A unit has joined your army in your starting zone.' : card.note ? ` Nothing happens: ${esc(card.note)}.` : '';
+    const extra = drawn.events.filter((e) => e.type === 'reinforce').length ? ' A unit has joined your army, next to your weakest unit.' : card.note ? (card.effect ? ` ${esc(card.note)}.` : ` Nothing happens: ${esc(card.note)}.`) : '';
     openDialog('Your event card', `<div class="card-drawn"><h3>${esc(cardName(card.card, game.state.era))}</h3>
       <p>${esc(c?.text ?? '')}${c && c.turns > 1 ? ` It lasts this turn and ${c.turns - 1 === 1 ? 'your next turn' : `your next ${c.turns - 1} turns`} (about ${c.turns - 1 === 1 ? 'one round' : `${c.turns - 1} rounds`}).` : c && c.turns === 1 ? ' This turn only.' : ''}${extra}</p></div>
       <p class="small">Nobody could see this card coming or change it. Your orders' preview takes it into account.</p>

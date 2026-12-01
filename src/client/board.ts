@@ -10,7 +10,7 @@ import type {
 import type { AttackOption, TurnPreview, Threat } from '../shared/engine.js';
 import type { Army, Deployment, Placement } from '../shared/setup.js';
 import { SCENARIOS, CENTRE, directionName } from '../shared/setup.js';
-import { CARDS, cardName, FOG_RANGE } from '../shared/events.js';
+import { CARDS, cardName, FOG_MAX_RANGE } from '../shared/events.js';
 import { FIRE_DEFENCE_OFFSET, MIN_HITS, HIT_DIVISOR, SUPPORT_MAX } from '../shared/engine.js';
 /** How support adds up (#73), for the threat totals (#168). */
 const SUPPORT_NOTE = `+1 support for each other attacker, up to +${SUPPORT_MAX}`;
@@ -1290,10 +1290,12 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       case 'concede': return `${player(e.player)?.name ?? 'A player'} conceded: their army left the field.`;
       case 'card': { // random events (#176)
         const who = player(e.player)?.name ?? 'Someone';
-        if (e.card === 'calm') return `${who} drew Calm: nothing happens.`;
+        if (e.note && e.effect) return `${who} drew ${cardName(e.card, view.era)}: ${e.note}.`;
         return `${who} drew ${cardName(e.card, view.era)}${e.note ? `, but nothing happens: ${e.note}` : `: ${CARDS[e.card]?.text ?? ''}`}`;
       }
       case 'reinforce': return `${unitDesc(e.unit, e.owner, e.unitType)} arrived as reinforcements.`;
+      case 'advance': return `${unitDesc(e.unit, e.owner, e.unitType)} advanced into the hex its enemy left.`; // #173
+      case 'pushback': return `${unitDesc(e.unit, e.owner, e.unitType)} was pushed back a hex, having lost ${e.lost} of its ${e.of} strength in the attacks.`;
       case 'claim': return `${unitDesc(e.unit, e.owner, e.unitType)} planted ${e.owner === ctx.me ? 'your' : `${player(e.owner)?.name ?? 'its side'}'s`} flag on ${objectiveName(e.hex)}${e.from ? `, replacing ${player(e.from)?.name ?? 'the enemy'}'s` : ''}.`;
       case 'gameover': return `Game over. ${e.reason}`;
       default: return (e as { type: string }).type;
@@ -1844,6 +1846,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         return `<li><details><summary>${esc(unitDesc(e.attacker, e.attackerOwner, e.attackerType))} ${e.free ? 'free attack on' : e.ranged ? 'fires at' : 'attacks'} ${esc(unitDesc(e.target, e.targetOwner, e.targetType))}${arc}${e.free ? ' as it disengages' : ''}: <b>${plural(e.hits, 'hit')}</b><div class="small why">${esc(tallyShort(e))}</div></summary>${tallyHtml(e)}</details></li>`;
       }
       if (e.type === 'claim') return `<li>${esc(describe(e).replace(' planted', ' will plant').replace(', replacing', ', replacing'))}</li>`;
+      if (e.type === 'advance') return `<li>${esc(unitDesc(e.unit, e.owner, e.unitType))} will advance into the hex its enemy leaves.</li>`; // #173
+      if (e.type === 'pushback') return `<li>${esc(unitDesc(e.unit, e.owner, e.unitType))} will be pushed back a hex (losing ${e.lost} of ${e.of} strength).</li>`;
       if (e.type === 'halt') return e.reason && `<li class="warn">${esc(unitDesc(e.unit, e.owner))} will stop early (${esc(e.reason)}).</li>`;
       if (e.type === 'destroyed') return `<li><b>${esc(unitDesc(e.unit, e.owner, e.unitType))} will be destroyed.</b></li>`;
       if (e.type === 'turn') return `<li>${esc(unitDesc(e.unit, e.owner, e.unitType))} will face ${FACING_NAMES[e.facing]} ${FACING_ARROWS[e.facing]}.</li>`; // #184
@@ -1893,6 +1897,11 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     return `<p class="small"><b>Final score, if the players still to move give no orders:</b> ${ctx.players.map((p) => `${esc(p.name)} ${f[p.id] ?? 0}`).join(', ')} (the flags' end-of-battle points included).</p>`;
   }
 
+  /** A few words for each lasting card, for the one-line banner (#181). */
+  const SHORT: Record<string, string> = {
+    rain: 'no fording, marsh slower', fog: `fire range at most ${FOG_MAX_RANGE}`, fresh: "{who}'s units move +1",
+    weary: "{who}'s units move −1", aim: "{who}'s fire reaches +1", digin: "{who}'s units defence +1", drums: "{who}'s units morale +1",
+  };
   /** The event cards in force (#176): each card's name, whose it is, how long it has left, and what it does. */
   function eventsInForce(): string {
     return `<b>In force:</b> ${view.active.map((a) => {
@@ -1905,7 +1914,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         : (a.turns === 1 ? `until the end of ${esc(whose)}'s next turn` : `for ${a.turns} more of ${esc(whose)}'s turns`);
       // One line (#181): the name and time left; the rule itself on hover (title) and in the reports.
       const rule = c?.scope === 'army' ? c.text.replace(/^Your units/, `${whose}'s units`) : c?.text ?? '';
-      return `<span class="event-card ${esc(a.card)}" title="${esc(rule)}"><b>${esc(cardName(a.card, view.era))}</b> (${left})${c?.weather ? `: ${esc(a.card === 'rain' ? 'no fording, marsh slower' : a.card === 'fog' ? `fire range −${FOG_RANGE}` : '')}` : a.card === 'fresh' ? `: ${esc(whose)}'s units move +1` : ''}</span>`;
+      return `<span class="event-card ${esc(a.card)}" title="${esc(rule)}"><b>${esc(cardName(a.card, view.era))}</b> (${left})${SHORT[a.card] ? `: ${esc(SHORT[a.card].replace('{who}', whose))}` : ''}</span>`;
     }).join(' ')}`;
   }
 

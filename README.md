@@ -77,8 +77,10 @@ named on the map, and in games of three or more the bar numbers the players in t
    and plays their turn. Each link starts with whose turn it is, for example `…/#Deploy-Cara/…` or `…/#Round3-Bob/…`.
 6. **Win.** The scenario decides how points are scored: **Hold the Field**, **King of the Hill**,
    **Annihilation**, **Capture the Flags** or **Decisive Ground** (see the [rules](https://ludocia.github.io/BattleLines/rules.html#9-scenarios-scoring-and-the-end-of-the-battle)).
-   The battle ends after the last round, or when only one army is left, and the player with the most
-   points wins. In the game, the scenario's name in the bar above the map explains how to win, and so does the
+   Bringing down an enemy unit scores too: in most scenarios, more for a cheap unit beating a dear one.
+   After the attacks, your strongest attacker next to a beaten enemy advances into its hex, and an enemy that
+   lost more than three quarters of its strength is pushed back a hex. The battle ends after the last round,
+   or when only one army is left, and the player with the most points wins. In the game, the scenario's name in the bar above the map explains how to win, and so does the
    box that opens each turn. On the map, an objective is ringed in the colour of the player who holds it, or
    in red dashes when it's contested (a unit is on it, but an enemy is next to it); in Hold the Field it shows
    whose flag is on it.
@@ -104,9 +106,10 @@ named on the map, and in games of three or more the bar numbers the players in t
   following one doubles a unit's speed whatever the ground. Rivers run along hex edges from higher ground into lakes, always downhill or level:
   troops must stop at a river before crossing, and attacking across it is hard. Where a road crosses a
   river there is a bridge.
-- **Random events**: at the start of each battle turn you draw an event card: usually Calm, sometimes Rain
-  (no fording, slow marsh), Fog (shorter fire), Fresh orders (your units move further) or, if you're in last
-  place, Reinforcements. A card says exactly what it does before you give orders, so attacks stay exact. Cards
+- **Random events**: at the start of each battle turn you draw an event card, and every card does something:
+  Fresh orders or Weary troops (move further or less), Steady aim, Dig in, Rousing drums, Supply wagons (a
+  damaged unit recovers), Rain (no fording, slow marsh), Fog (no fire beyond 2 hexes) or, if you're in last
+  place, Reinforcements beside your weakest unit. A card says exactly what it does before you give orders, so attacks stay exact. Cards
   are drawn with a key your browser holds, so nobody can foresee or choose them; the **📱 Other device** button backs it
   up, to play the game from another device.
 - **Elevation**: every hex has a height. Most units can climb or descend only one level per step

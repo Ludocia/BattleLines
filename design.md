@@ -29,7 +29,12 @@ fog of war was dropped because it complicated play and invited players to dig in
    - Their browser replays the other players' orders from the position it sent last time and checks the
      result matches the link (a warning shows only if it doesn't, #66).
    - They give orders (move paths and end-of-turn facing) and end their turn. Their units move, then attack.
-     Annihilation scores units brought down at once; holding objectives and flags scores once a round, for
+     Units brought down score at once (`resolveScoring`): their point value in Annihilation, and in Hold the
+     Field, Capture the Flags and Decisive Ground their value over the value of the unit that did most to them,
+     rounded, at least 1 (`killPoints`, #174, #175). After the attacks and morale, `resolveAdvances` moves the
+     strongest adjacent attacker into each hex its target left, and pushes back a target that lost more than
+     `PUSHBACK_SHARE` (¾) of its strength, away from its strongest attacker (#173); the preview's `endHex` is
+     taken from before the advances, so attacks are planned from where moves end. holding objectives and flags scores once a round, for
      every player, when the last player's turn of the round ends (#77), in King of the Hill and Capture the
      Flags. Hold the Field (#127, #108) keeps a flag per objective in the state (`claims`, packed as `o` and
      left out while there are none): a unit ending its move on an objective plants its side's flag (#131;
@@ -76,9 +81,11 @@ Everything is after `#`, which browsers never send to the web server, so the hos
 - **Random events (#176)** are the only chance, and it comes before orders, never in an attack. A card is drawn
   at the start of each battle turn (`drawEvent` in `src/shared/events.ts`); the deck (`DECKS`: mild by default,
   full, or none) and the cards (`CARDS`, each with a scope and a duration in the drawing player's turns) are in
-  the rules' generated table. A card's effects go through the rules engine: `stats` applies Fresh orders
-  (+1 move) and Fog (range −2) to datasheets, and `stepCost`/`stepProblem` take the weather (Rain: no ford,
-  marsh +1). Weather is an ordinary card; a new one replaces the old.
+  the rules' generated table. Every card does something (#188: no Calm). A card's effects go through the rules
+  engine: `stats` (via `withEvents`) applies moves (Fresh orders, Weary troops), ranges (Steady aim; Fog caps
+  them at `FOG_MAX_RANGE`), defence (Dig in) and morale (Rousing drums) to datasheets; `stepCost`/`stepProblem`
+  take the weather (Rain: no ford, marsh +1); Supply wagons and Reinforcements (next to the drawing player's
+  weakest unit) act in `drawEvent`. Weather is an ordinary card; a new one replaces the old.
 - **Nobody can foresee or choose a card** (`src/shared/keys.ts`). When a player deploys, their browser makes a
   32-byte secret (kept in `localStorage` as `battlelines:key:<game>|<player>`) and the deployment carries its
   commitment: the secret hashed `CHAIN` (40) times with SHA-256. Their code for round t is the secret hashed

@@ -4,9 +4,9 @@
 // is only in the draw, and the draw can't be foreseen or chosen (see keys.ts).
 import { ERAS, MAP_SIZES, CENTRE, startingZone } from './setup.js';
 import { checkCode, drawNumber, isCommitment } from './keys.js';
-import { distance, facingToward } from './hex.js';
+import { distance, facingToward, neighbors } from './hex.js';
 import { terrainAt, RAIN_MARSH_COST } from './terrain.js';
-import type { ActiveEvent, CardEvent, Datasheet, EventsState, GameEvent, GameState, PlayerId, ReinforceEvent, Weather } from './types.js';
+import type { ActiveEvent, CardEvent, Datasheet, EventsState, GameEvent, GameState, HexKey, PlayerId, ReinforceEvent, Weather } from './types.js';
 
 export interface EventCard {
   id: string;
@@ -22,24 +22,37 @@ export interface EventCard {
   text: string;
 }
 
-/** How much shorter fire range is in fog. */
-export const FOG_RANGE = 2;
+/** The longest fire range in fog (#188): longer-ranged units are cut to this; line infantry still fire. */
+export const FOG_MAX_RANGE = 2;
 
+/**
+ * The cards (#188): no Calm. Every card names something that happens, some small, some large. Effects on units
+ * apply through `withEvents` (moves, ranges, defence, morale); weather through the step costs and ranges.
+ */
 export const CARDS: Record<string, EventCard> = {
-  calm: { id: 'calm', name: 'Calm', scope: 'none', turns: 0, text: 'Nothing happens.' },
   fresh: { id: 'fresh', name: 'Fresh orders', names: { ww2: 'Fuel arrives' }, scope: 'army', turns: 1,
     text: 'Your units move 1 hex further this turn.' },
+  weary: { id: 'weary', name: 'Weary troops', names: { ww2: 'Fuel shortage' }, scope: 'army', turns: 1,
+    text: 'Your units move 1 hex less this turn (at least 1).' },
+  aim: { id: 'aim', name: 'Steady aim', scope: 'army', turns: 1,
+    text: 'Your units that fire reach 1 hex further this turn.' },
+  digin: { id: 'digin', name: 'Dig in', scope: 'army', turns: 2,
+    text: 'Your units have +1 defence for this turn and until the end of your next one.' },
+  drums: { id: 'drums', name: 'Rousing drums', names: { ww2: 'Good news from home' }, scope: 'army', turns: 2,
+    text: 'Your units have +1 morale for this turn and until the end of your next one.' },
+  supply: { id: 'supply', name: 'Supply wagons', names: { ww2: 'Supply trucks' }, scope: 'army', turns: 0,
+    text: 'Your most damaged unit regains 1 strength (never above its full strength). If none is damaged, nothing happens.' },
   rain: { id: 'rain', name: 'Rain', scope: 'battlefield', turns: 2, weather: 'rain',
     text: `Rivers are in flood: no unit can ford one (bridges still cross). Marsh costs ${RAIN_MARSH_COST} more to enter. Replaces any weather in force.` },
   fog: { id: 'fog', name: 'Fog', scope: 'battlefield', turns: 2, weather: 'fog',
-    text: `Every unit's fire range is ${FOG_RANGE} shorter (a unit left with a range of 1 can't fire). Replaces any weather in force.` },
+    text: `No unit can fire further than ${FOG_MAX_RANGE} hexes. Replaces any weather in force.` },
   reinforce: { id: 'reinforce', name: 'Reinforcements', scope: 'army', turns: 0,
-    text: 'If you are in last place: the cheapest unit of your army joins you, in your starting zone, on the free hex nearest the centre. Otherwise nothing happens.' },
+    text: 'If you are in last place: the cheapest unit of your army joins you, next to your weakest unit. Otherwise nothing happens.' },
 };
-/** The decks (#176): how many of each card. The mild deck is the default; most of it is Calm. */
+/** The decks (#176, #188): how many of each card. The mild deck is the default; the full one has more weather and catch-up. */
 export const DECKS: Record<EventsState['deck'], Record<string, number>> = {
-  mild: { calm: 12, fresh: 1, rain: 1, fog: 1, reinforce: 1 },
-  full: { calm: 4, fresh: 1, rain: 1, fog: 1, reinforce: 1 },
+  mild: { fresh: 2, weary: 2, aim: 2, digin: 2, drums: 2, supply: 2, rain: 1, fog: 1, reinforce: 2 },
+  full: { fresh: 2, weary: 1, aim: 2, digin: 1, drums: 1, supply: 2, rain: 2, fog: 2, reinforce: 3 },
 };
 export const DECK_NAMES: Record<'none' | EventsState['deck'], string> = { none: 'No events', mild: 'Mild', full: 'Full' };
 
@@ -56,16 +69,22 @@ export const newEvents = (deck: EventsState['deck'], players: number): EventsSta
 export const weatherOf = (state: { events?: EventsState }): Weather =>
   (state.events?.active.map((a) => CARDS[a.card]?.weather).find(Boolean) ?? null);
 
-/** A unit's datasheet with the cards in force applied (#176): Fresh orders, Fog. */
+/** A unit's datasheet with the cards in force applied (#176, #188): moves, fire ranges, defence and morale. */
 export function withEvents(state: GameState, unit: { owner?: PlayerId }, ds: Datasheet): Datasheet {
   const active = state.events?.active;
   if (!active?.length) return ds;
-  let { move, range } = ds;
+  let { move, range, defence, morale } = ds;
+  const mine = (a: ActiveEvent) => a.owner === unit.owner;
   for (const a of active) {
-    if (a.card === 'fresh' && a.owner === unit.owner) move += 1;
-    if (a.card === 'fog' && range > 1) range = Math.max(1, range - FOG_RANGE);
+    if (a.card === 'fresh' && mine(a)) move += 1;
+    if (a.card === 'weary' && mine(a)) move = Math.max(1, move - 1);
+    if (a.card === 'aim' && mine(a) && range > 1) range += 1;
+    if (a.card === 'digin' && mine(a)) defence += 1;
+    if (a.card === 'drums' && mine(a)) morale += 1;
   }
-  return move === ds.move && range === ds.range ? ds : { ...ds, move, range };
+  // Fog last: it caps whatever range the unit would otherwise have.
+  if (active.some((a) => a.card === 'fog') && range > FOG_MAX_RANGE) range = FOG_MAX_RANGE;
+  return move === ds.move && range === ds.range && defence === ds.defence && morale === ds.morale ? ds : { ...ds, move, range, defence, morale };
 }
 
 /** Whether the player whose turn it is must draw a card before giving orders. */
@@ -105,7 +124,14 @@ export function drawEvent(prev: GameState, code: string): { state: GameState; ev
   if (card === 'reinforce') {
     const arrived = reinforce(state, me);
     if (arrived) events.push(arrived);
-    else drawn.note = inLastPlace(state, me) ? 'no free hex in the starting zone' : 'not in last place';
+    else drawn.note = inLastPlace(state, me) ? 'no free hex for it' : 'not in last place';
+  }
+  if (card === 'supply') {
+    // The unit with the most strength lost (then the lowest id) regains 1 (#188).
+    const hurt = state.units.filter((u) => u.owner === me && u.strength > 0 && u.strength < state.datasheets[u.type].strength)
+      .sort((a, b) => (state.datasheets[b.type].strength - b.strength) - (state.datasheets[a.type].strength - a.strength) || a.id.localeCompare(b.id))[0];
+    if (hurt) { hurt.strength += 1; drawn.note = `${hurt.name} regains 1 strength (${hurt.strength} of ${state.datasheets[hurt.type].strength})`; drawn.effect = true; }
+    else drawn.note = 'no unit is damaged';
   }
   return { state, events };
 }
@@ -118,10 +144,21 @@ function reinforce(state: GameState, player: PlayerId): ReinforceEvent | null {
   const type = Object.entries(army.units).sort(([a, x], [b, y]) => x.points - y.points || a.localeCompare(b))[0]?.[0];
   if (!type) return null;
   const side = state.players.find((p) => p.id === player)!.side;
-  const taken = new Set(state.units.filter((u) => u.strength > 0).map((u) => u.hex));
-  const hex = startingZone(MAP_SIZES[state.size], side, state.players.length)
-    .filter((h) => !taken.has(h) && !terrainAt(state.map, h).impassable)
-    .sort((a, b) => distance(a, CENTRE) - distance(b, CENTRE) || a.localeCompare(b))[0];
+  const live = state.units.filter((u) => u.strength > 0);
+  const taken = new Set(live.map((u) => u.hex));
+  const free = (h: HexKey) => !taken.has(h) && !terrainAt(state.map, h).impassable;
+  // Next to the player's weakest unit (#188): least strength, then cheapest, then lowest id; on the free hex
+  // fewest enemies are next to, then furthest from the nearest enemy, then nearest the centre.
+  const weakest = live.filter((u) => u.owner === player)
+    .sort((a, b) => a.strength - b.strength || state.datasheets[a.type].points - state.datasheets[b.type].points || a.id.localeCompare(b.id))[0];
+  const enemies = live.filter((u) => u.owner !== player);
+  const nextTo = (h: HexKey) => enemies.filter((e) => distance(e.hex, h) === 1).length;
+  const nearest = (h: HexKey) => Math.min(Infinity, ...enemies.map((e) => distance(e.hex, h)));
+  const hex = (weakest ? neighbors(weakest.hex).filter(free) : [])
+    .sort((a, b) => nextTo(a) - nextTo(b) || nearest(b) - nearest(a) || distance(a, CENTRE) - distance(b, CENTRE) || a.localeCompare(b))[0]
+    // With no free hex there, the starting zone, as before.
+    ?? startingZone(MAP_SIZES[state.size], side, state.players.length).filter(free)
+      .sort((a, b) => distance(a, CENTRE) - distance(b, CENTRE) || a.localeCompare(b))[0];
   if (!hex) return null;
   const ds = state.datasheets[type];
   const count = state.units.filter((u) => u.owner === player && u.type === type).length;

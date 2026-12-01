@@ -287,10 +287,14 @@ export interface ConcedeEvent {
   type: 'concede';
   player: PlayerId;
 }
-export type GameEvent = CardEvent | ReinforceEvent | DeployEvent | MoveEvent | HaltEvent | TurnEvent | ClashEvent | AttackEvent | DestroyedEvent | MoraleEvent | ScoreEvent | ClaimEvent | ConcedeEvent | GameOverEvent;
+export type GameEvent = AdvanceEvent | PushbackEvent | CardEvent | ReinforceEvent | DeployEvent | MoveEvent | HaltEvent | TurnEvent | ClashEvent | AttackEvent | DestroyedEvent | MoraleEvent | ScoreEvent | ClaimEvent | ConcedeEvent | GameOverEvent;
 
+/** After combat (#173): the strongest attacker next to a hex its target left moves into it. */
+export interface AdvanceEvent { type: 'advance'; unit: UnitId; owner: PlayerId; unitType: string; from: HexKey; to: HexKey; /** Its facing before it advanced. */ fromFacing: Facing }
+/** After combat (#173): a unit that lost more than PUSHBACK_SHARE of its strength in one turn's attacks falls back a hex. */
+export interface PushbackEvent { type: 'pushback'; unit: UnitId; owner: PlayerId; unitType: string; from: HexKey; to: HexKey; lost: number; of: number }
 /** A random event card drawn at the start of a player's turn (#176). */
-export interface CardEvent { type: 'card'; player: PlayerId; card: string; round: number; note?: string }
+export interface CardEvent { type: 'card'; player: PlayerId; card: string; round: number; note?: string; /** The note says what it did, not why nothing happened. */ effect?: boolean }
 /** A unit that arrives with a Reinforcements card (#176). */
 export interface ReinforceEvent { type: 'reinforce'; unit: UnitId; owner: PlayerId; unitType: string; hex: HexKey }
 

@@ -376,12 +376,69 @@ function resolveCombat(state: GameState, attacker: PlayerId, orders: PlayerOrder
       target: t.id, targetOwner: t.owner, targetType: t.type, targetHex: t.hex, ...result });
     if (result.hits) hits.set(t.id, (hits.get(t.id) || 0) + result.hits);
   }
+  const before = new Map(attacks.map(([, t]) => [t.id, t.strength] as const));
   for (const [id, n] of hits) {
     const u = state.units.find((x) => x.id === id)!;
     u.strength = Math.max(0, u.strength - n);
     if (u.strength === 0) events.push({ type: 'destroyed', unit: u.id, owner: u.owner, unitType: u.type, hex: u.hex });
   }
   resolveMorale(state, [...new Set([...struck, ...hits.keys()])], events);
+  resolveAdvances(state, attacks, before, hits, events);
+}
+
+/** A unit that loses more than this share of its strength (as the attacks began) in one turn's attacks falls back (#173). */
+export const PUSHBACK_SHARE = 0.75;
+
+/**
+ * After the attacks and morale (#173): every target that is gone (destroyed or disbanded) leaves its hex to the
+ * strongest of its attackers standing next to it, which advances into it; a target that survives but lost more
+ * than PUSHBACK_SHARE of its strength falls back a hex, directly away from its strongest attacker where it can
+ * (to a free hex it can enter, not next to another enemy where avoidable), and that attacker advances. A unit
+ * advancing onto an objective in Hold the Field plants its flag. Targets are taken in the order first attacked.
+ */
+function resolveAdvances(state: GameState, attacks: [Unit, Unit][], before: Map<UnitId, number>, hits: Map<UnitId, number>, events: GameEvent[]): void {
+  const done = new Set<UnitId>();
+  const strongest = (list: Unit[]) => [...list].sort((a, b) => b.strength - a.strength || stats(state, b).points - stats(state, a).points || a.id.localeCompare(b.id))[0];
+  const occupied = (hex: HexKey) => alive(state).some((u) => u.hex === hex);
+  const canStep = (u: Unit, from: HexKey, to: HexKey) => !terrainAt(state.map, to).impassable && !occupied(to)
+    && Math.abs(elevationAt(state.map, to) - elevationAt(state.map, from)) <= stats(state, u).climb;
+  for (const [, t0] of attacks) {
+    if (done.has(t0.id)) continue;
+    done.add(t0.id);
+    const t = state.units.find((u) => u.id === t0.id)!;
+    const at = t.hex;
+    const by = attacks.filter(([, x]) => x.id === t.id).map(([a]) => state.units.find((u) => u.id === a.id)!).filter((a) => a.strength > 0);
+    if (!by.length) continue;
+    const near = by.filter((a) => distance(a.hex, at) === 1);
+    if (t.strength > 0) {
+      // Pushed back: more than three quarters of its strength lost in these attacks.
+      const lost = hits.get(t.id) ?? 0;
+      const of = before.get(t.id) ?? t.strength;
+      if (lost <= PUSHBACK_SHARE * of) continue;
+      const from = strongest(by).hex;
+      const enemyNear = (h: HexKey) => alive(state).some((u) => u.owner !== t.owner && u.id !== t.id && distance(u.hex, h) === 1);
+      const away = neighboursOn(state.map, at).filter((h) => distance(h, from) > distance(at, from) && canStep(t, at, h))
+        .sort((a, b) => distance(b, from) - distance(a, from) || Number(enemyNear(a)) - Number(enemyNear(b)) || a.localeCompare(b));
+      if (!away.length) continue; // nowhere to go: it stands
+      t.hex = away[0];
+      events.push({ type: 'pushback', unit: t.id, owner: t.owner, unitType: t.type, from: at, to: t.hex, lost, of });
+    }
+    // The hex is free: the strongest attacker next to it advances (#173).
+    const movers = near.filter((a) => canStep(a, a.hex, at));
+    if (!movers.length) continue;
+    const a = strongest(movers);
+    const from = a.hex;
+    const fromFacing = a.facing;
+    a.hex = at;
+    a.facing = facingToward(from, at);
+    events.push({ type: 'advance', unit: a.id, owner: a.owner, unitType: a.type, from, to: at, fromFacing });
+    // Hold the Field: advancing onto an objective plants the flag, like ending a move there (#131).
+    const i = state.scenario === 'hold' ? state.objectives.indexOf(at) : -1;
+    if (i >= 0 && state.claims[i] !== a.owner) {
+      events.push({ type: 'claim', unit: a.id, owner: a.owner, unitType: a.type, hex: at, from: state.claims[i] });
+      state.claims[i] = a.owner;
+    }
+  }
 }
 
 // ---------------------------------------------------------------- morale (PLACEHOLDER numbers)
@@ -498,8 +555,34 @@ function resolveScoring(state: GameState, scorer: PlayerId, events: GameEvent[])
       if (by && by !== lost.owner) score({ player: by, points: state.datasheets[lost.unitType].points, reason: 'kill', unit: lost.unit, unitOwner: lost.owner, unitType: lost.unitType });
     }
   }
-  // Decisive Ground scores only when the battle ends (see resolvePlayerTurn).
+  // Other scenarios but King of the Hill (#174, #175): a unit destroyed or broken scores for whoever brought it
+  // down, in proportion to the two units' point values, so a weak unit picking off a strong one scores more.
+  if (state.scenario !== 'annihilation' && state.scenario !== 'hill') {
+    for (const e of events) {
+      const lost = e.type === 'destroyed' || (e.type === 'morale' && !e.held) ? e : null;
+      if (!lost || (e.type === 'morale' && events.some((x) => x.type === 'destroyed' && x.unit === lost.unit))) continue;
+      // The unit that did the most to it this turn: its attackers' hits added up, free attacks included.
+      const dealt = new Map<UnitId, { owner: PlayerId; type: string; hits: number }>();
+      for (const x of events) {
+        if (x.type !== 'attack' || x.target !== lost.unit || x.attackerOwner === lost.owner) continue;
+        const d = dealt.get(x.attacker) ?? { owner: x.attackerOwner, type: x.attackerType, hits: 0 };
+        d.hits += x.hits;
+        dealt.set(x.attacker, d);
+      }
+      const killer = [...dealt.entries()].sort((p, q) => q[1].hits - p[1].hits || p[0].localeCompare(q[0]))[0];
+      if (!killer) continue;
+      score({ player: killer[1].owner, points: killPoints(state, lost.unitType, killer[1].type), reason: 'kill', unit: lost.unit, unitOwner: lost.owner, unitType: lost.unitType });
+    }
+  }
 }
+
+/**
+ * Points for bringing down an enemy unit outside Annihilation (#175): the lost unit's point value over the
+ * value of the unit that did most to it, rounded, and at least 1. Even units score 1; a 15-point unit bringing
+ * down a 40-point one scores 3.
+ */
+export const killPoints = (state: GameState, lostType: string, byType: string) =>
+  Math.max(1, Math.round((state.datasheets[lostType]?.points ?? 1) / (state.datasheets[byType]?.points ?? 1)));
 
 export interface TurnResolution {
   state: GameState;
@@ -652,6 +735,8 @@ export function previewTurn(state: GameState, orders: PlayerOrders): TurnPreview
   const mine = after.units.filter((u) => u.owner === active);
   const endHex = Object.fromEntries(mine.map((u) => [u.id, u.hex]));
   const endFacing = Object.fromEntries(mine.map((u) => [u.id, u.facing]));
+  // Where units stand to attack from is where their moves end, before any advance after combat (#173).
+  for (const e of [...events].reverse()) if (e.type === 'advance' && e.unit in endHex) { endHex[e.unit] = e.from; endFacing[e.unit] = e.fromFacing; }
   let finalIfIdle: Record<PlayerId, number> | undefined;
   if (!after.finished && state.turnLimit && state.turn >= state.turnLimit) {
     let s = after;

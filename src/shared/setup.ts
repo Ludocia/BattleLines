@@ -176,15 +176,15 @@ export const FLAG_POINTS = 2;
 
 export const SCENARIOS: Record<string, Scenario> = {
   hold: { id: 'hold', name: 'Hold the Field', objectives: 'choose',
-    description: `Objectives round the centre of the battle. End a unit's move on an objective to plant your flag there; it stays, even when the unit leaves, until an enemy unit ends its move there. At the end of every round each flag scores 1 for its player, and when the battle ends each scores 1 more.` },
+    description: `Objectives round the centre of the battle. End a unit's move on an objective to plant your flag there; it stays, even when the unit leaves, until an enemy unit ends its move there. At the end of every round each flag scores 1 for its player, and when the battle ends each scores 1 more. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one.` },
   hill: { id: 'hill', name: 'King of the Hill', objectives: 'centre',
     description: `One objective at the centre. At the end of each round, whoever holds it scores 1: the first to ${HILL_TARGET} wins at once.` },
   annihilation: { id: 'annihilation', name: 'Annihilation', objectives: 'none',
     description: 'No objectives. Score the point value of every enemy unit you destroy, or that breaks and disbands.' },
   flags: { id: 'flags', name: 'Capture the Flags', objectives: 'flags',
-    description: `Each player has a flag in front of their starting zone. At the end of each round, every player scores ${FLAG_POINTS} for each enemy flag they hold.` },
+    description: `Each player has a flag in front of their starting zone. At the end of each round, every player scores ${FLAG_POINTS} for each enemy flag they hold. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one.` },
   decisive: { id: 'decisive', name: 'Decisive Ground', objectives: 'choose',
-    description: 'Objectives round the centre of the battle, but no running score: when the battle ends, each player scores 1 for each objective they hold.' },
+    description: 'Objectives round the centre of the battle, scored only when the battle ends: each player scores 1 for each objective they hold. Bringing down an enemy unit scores at once: more for a weaker unit beating a stronger one.' },
 };
 export const DEFAULT_SCENARIO = 'hold';
 export const ROUND_OPTIONS = [6, 8, 10, 12, 15];

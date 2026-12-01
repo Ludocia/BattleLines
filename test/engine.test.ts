@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { neighbors, distance, line, label, facingToward, arcOf, FACING_NAMES, inBounds, hexesWithin } from '../src/shared/hex.js';
 import { TERRAIN, RAIN_MARSH_COST, edgeKey, terrainAt, terrainTypeAt, elevationAt, onMap, neighboursOn, featuresIn, stepCost, hasBridge, RIVER_CROSSING_COST, ROAD_STEP_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK } from '../src/shared/terrain.js';
 import { SCENARIOS, HILL_TARGET, objectiveCosts, unfairness, FAIR_TOLERANCE, FORD_STOP_COST, MAP_TRIES, FLAG_POINTS, flagHex, CENTRE, clearObjective, OBJECTIVE_TERRAIN, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ERAS, MAP_SIZES, eraDatasheets } from '../src/shared/setup.js';
-import { resolvePlayerTurn, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, SUPPORT_MAX, HEIGHT_CAP, MIN_HITS, HIT_DIVISOR, hitsFor, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody, moveReach, moveRoutes, threatsTo, threatHits, threatTogether } from '../src/shared/engine.js';
+import { resolvePlayerTurn, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, PUSHBACK_SHARE, killPoints, SUPPORT_MAX, HEIGHT_CAP, MIN_HITS, HIT_DIVISOR, hitsFor, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody, moveReach, moveRoutes, threatsTo, threatHits, threatTogether } from '../src/shared/engine.js';
 import { riversOf } from '../src/shared/world.js';
 import { sha256hex, commitmentOf, codeFor, checkCode } from '../src/shared/keys.js';
-import { drawEvent, DECKS, FOG_RANGE, weatherOf, inLastPlace } from '../src/shared/events.js';
+import { drawEvent, DECKS, FOG_MAX_RANGE, weatherOf, inLastPlace } from '../src/shared/events.js';
 import type { GameEvent, AttackEvent, MoraleEvent, Datasheet, GameState, GridMap, WorldMap, HexKey, PlayerOrders, Unit } from '../src/shared/types.js';
 
 /** Simple unit types for rule tests (the eras' own units are tested separately). */
@@ -1056,17 +1056,17 @@ test('events: a card is drawn before orders, with the player\'s own code, the sa
   assert.throws(() => drawEvent(a.state, codeFor(secrets[0], s.turn)), /No card/, 'one card a turn');
   const after = resolvePlayerTurn(a.state, {}).state;
   assert.equal(after.events!.drawn, false, 'the next player has a card to draw');
-  // Over many draws, the mild deck draws something other than Calm about one time in four.
-  let events = 0; const N = 400;
+  // Over many draws, each card comes up about as often as its share of the mild deck; none is Calm (#188).
+  const seen: Record<string, number> = {}; const N = 800;
   for (let i = 0; i < N; i++) {
     const x = eventsState();
     x.s.events!.last = sha256hex(`previous ${i}`);
     const c = drawEvent(x.s, codeFor(x.secrets[0], x.s.turn)).events[0] as { card: string };
-    if (c.card !== 'calm') events++;
+    seen[c.card] = (seen[c.card] ?? 0) + 1;
   }
-  const share = events / N;
-  const expected = 1 - DECKS.mild.calm / Object.values(DECKS.mild).reduce((n, k) => n + k, 0);
-  assert.ok(Math.abs(share - expected) < 0.08, `${events} events in ${N} draws`);
+  const total = Object.values(DECKS.mild).reduce((n, k) => n + k, 0);
+  assert.deepEqual(Object.keys(seen).sort(), Object.keys(DECKS.mild).sort(), 'every card comes up, and nothing else');
+  for (const [card, n] of Object.entries(DECKS.mild)) assert.ok(Math.abs(seen[card] / N - n / total) < 0.05, `${card}: ${seen[card]} of ${N}`);
 });
 
 test('events: rain floods rivers and slows marsh; fog shortens fire; fresh orders add a hex of movement', () => {
@@ -1088,7 +1088,7 @@ test('events: rain floods rivers and slows marsh; fog shortens fire; fresh order
   const foggy = { ...clear, events: { ...rainy.events, active: [{ card: 'fog', owner: 'p1', turns: 2 }] } };
   assert.equal(attackOptions(clear, 'r', '4,5').length, 1);
   assert.equal(attackOptions(foggy, 'r', '4,5').length, 0, 'three hexes away: out of range in fog');
-  assert.equal(boardView(foggy, 'p0').units.find((u) => u.id === 'r')!.own && (boardView(foggy, 'p0').units.find((u) => u.id === 'r') as { range: number }).range, 4 - FOG_RANGE);
+  assert.equal(boardView(foggy, 'p0').units.find((u) => u.id === 'r')!.own && (boardView(foggy, 'p0').units.find((u) => u.id === 'r') as { range: number }).range, FOG_MAX_RANGE);
   assert.equal(boardView(foggy, 'p0').weather, 'fog');
   // Fresh orders: the drawing player's units move 1 further; the other side's don't.
   const fresh = { ...s, events: { ...rainy.events, active: [{ card: 'fresh', owner: 'p0', turns: 1 }] } };
@@ -1116,8 +1116,8 @@ test('events: cards last their owner\'s turns; a new weather card replaces the o
   const fog = drawWith(st, 'fog'); // p1 draws fog: it replaces the rain
   assert.deepEqual(fog.state.events!.active.map((a) => a.card), ['fog']);
   st = resolvePlayerTurn(fog.state, {}).state;
-  const calm = drawWith(st, 'calm');
-  st = resolvePlayerTurn(calm.state, {}).state; // p0's turn: the fog is p1's, and still in force
+  const drums = drawWith(st, 'drums');
+  st = resolvePlayerTurn(drums.state, {}).state; // p0's turn: the fog is p1's, and still in force
   assert.equal(weatherOf(st), 'fog');
   // Reinforcements: only for the player in last place, the cheapest unit of their army, in their zone.
   const real = createSetupState('ww2', 'small', 150, [{ id: 'p0', side: 0 }, { id: 'p1', side: 1 }], 9, { events: 'full' });
@@ -1128,10 +1128,92 @@ test('events: cards last their owner\'s turns; a new weather card replaces the o
   assert.ok(arrived, 'the last player gets a unit');
   const cheapest = Object.entries(ERAS.ww2.armies.find((a) => a.id === 'us')!.units).sort((a, b) => a[1].points - b[1].points)[0][0];
   assert.equal(arrived.unitType, cheapest);
-  assert.ok(zoneOf(behind, 'p0').includes(arrived.hex));
+  assert.equal(distance(arrived.hex, behind.units[0].hex), 1, 'next to its weakest unit (#188)');
   assert.equal(r.state.units.length, behind.units.length + 1);
   const ahead = drawWith({ ...behind, scores: { p0: 2, p1: 0 } }, 'reinforce');
   assert.equal(ahead.events.some((e) => e.type === 'reinforce'), false, 'not for the leader');
   assert.equal((ahead.events[0] as { note?: string }).note, 'not in last place');
   assert.equal(inLastPlace({ ...behind, scores: { p0: 1, p1: 1 } }, 'p0'), false, 'not when tied');
+});
+
+// ---------------------------------------------------------------- advancing, pushing back, kill points (#173, #174, #175)
+
+test('after combat: the strongest attacker next to it advances into a hex its target left (#173)', () => {
+  const s = openState();
+  // Two units attack a weak infantry at 6,5: the heavy (strength 6) is the strongest next to it.
+  s.units = [unit('h', 'p0', 'heavy', '5,5', { facing: facingToward('5,5', '6,5') }), unit('i', 'p0', 'infantry', '6,4', { facing: facingToward('6,4', '6,5') }),
+    unit('z', 'p1', 'infantry', '6,5', { strength: 1, facing: 3 }), unit('far', 'p1', 'infantry', '15,11')];
+  const r = play(s, 0, { h: { path: [], target: 'z' }, i: { path: [], target: 'z' } });
+  assert.ok(r.events.some((e) => e.type === 'destroyed'));
+  const adv = r.events.find((e) => e.type === 'advance') as { unit: string; from: string; to: string };
+  assert.deepEqual([adv.unit, adv.from, adv.to], ['h', '5,5', '6,5']);
+  assert.equal(r.state.units.find((u) => u.id === 'h')!.hex, '6,5');
+  // The preview's end hexes are where the moves end, before the advance: where the attack is made from.
+  assert.equal(previewTurn({ ...s, current: 0 }, { h: { path: [], target: 'z' }, i: { path: [], target: 'z' } }).endHex.h, '5,5');
+  // On an objective in Hold the Field, the advance plants the flag.
+  const o = s.objectives[0];
+  const near = neighbors(o).filter((h) => inBounds(h, 16, 12))[0];
+  const s2 = { ...s, units: [unit('h', 'p0', 'heavy', near, { facing: facingToward(near, o) }), unit('z', 'p1', 'infantry', o, { strength: 1 }), unit('far', 'p1', 'infantry', '15,11')] };
+  const r2 = play(s2, 0, { h: { path: [], target: 'z' } });
+  assert.equal(r2.state.claims[0], 'p0', 'the advance plants the flag');
+});
+
+test('after combat: a unit losing more than three quarters of its strength is pushed back, and the attacker follows (#173)', () => {
+  const s = openState();
+  // Two attackers on a heavy down to 5 strength, whose morale holds (Rousing drums and a rallying heavy beside it).
+  s.units = [unit('h', 'p0', 'heavy', '5,5', { facing: facingToward('5,5', '6,5') }), unit('g', 'p0', 'heavy', '6,4', { facing: facingToward('6,4', '6,5') }),
+    unit('z', 'p1', 'heavy', '6,5', { facing: 3, strength: 5 }), unit('r', 'p1', 'heavy', '8,5', { facing: 3 }), unit('far', 'p1', 'infantry', '15,11')];
+  s.events = { deck: 'mild', keys: ['', ''], last: '', active: [{ card: 'drums', owner: 'p1', turns: 2 }], drawn: true };
+  const r = play(s, 0, { h: { path: [], target: 'z' }, g: { path: [], target: 'z' } });
+  const lost = r.events.filter((e): e is AttackEvent => e.type === 'attack' && e.target === 'z').reduce((n, e) => n + e.hits, 0);
+  const z = r.state.units.find((u) => u.id === 'z')!;
+  assert.ok(z.strength > 0 && lost > PUSHBACK_SHARE * 5, `it survives a heavy blow: ${lost} of 5 lost`);
+  {
+    const pb = r.events.find((e) => e.type === 'pushback') as { from: string; to: string };
+    assert.equal(pb.from, '6,5');
+    assert.equal(z.hex, pb.to);
+    assert.ok(distance(pb.to, '5,5') > distance('6,5', '5,5') || distance(pb.to, '6,4') > distance('6,5', '6,4'), 'away from the strongest attacker');
+    assert.ok(r.events.some((e) => e.type === 'advance' && e.to === '6,5'), 'an attacker follows');
+  }
+  // A light blow pushes nothing back.
+  const light = play(s, 0, { h: { path: [], target: 'z' } });
+  const one = light.events.filter((e): e is AttackEvent => e.type === 'attack' && e.target === 'z').reduce((n, e) => n + e.hits, 0);
+  if (one <= PUSHBACK_SHARE * 6) assert.equal(light.events.some((e) => e.type === 'pushback'), false);
+});
+
+test('kill points: in proportion to the units\' values, at least 1, and not in King of the Hill (#174, #175)', () => {
+  const s = openState();
+  assert.equal(killPoints(s, 'heavy', 'scout'), Math.max(1, Math.round(40 / 15)), 'a cheap unit bringing down a dear one scores more');
+  assert.equal(killPoints(s, 'scout', 'heavy'), 1, 'at least 1');
+  assert.equal(killPoints(s, 'infantry', 'infantry'), 1);
+  s.units = [unit('a', 'p0', 'scout', '5,5', { facing: facingToward('5,5', '6,5') }), unit('z', 'p1', 'heavy', '6,5', { strength: 1, facing: 3 }), unit('far', 'p1', 'infantry', '15,11')];
+  const r = play(s, 0, { a: { path: [], target: 'z' } });
+  assert.deepEqual(scoreEvents(r.events).filter((e) => e.reason === 'kill').map((e) => [e.player, e.points]), [['p0', killPoints(s, 'heavy', 'scout')]]);
+  const hill = openState(2, 'hill');
+  hill.units = s.units;
+  assert.equal(scoreEvents(play(hill, 0, { a: { path: [], target: 'z' } }).events).some((e) => e.reason === 'kill'), false);
+});
+
+test('event cards (#188): weary troops, dig in, drums, steady aim and supply wagons', () => {
+  const s = openState();
+  s.units = [unit('a', 'p0', 'rifle', '4,5', { strength: 1 }), unit('z', 'p1', 'infantry', '15,11')];
+  const withCard = (card: string, owner = 'p0') => ({ ...s, events: { deck: 'mild' as const, keys: ['', ''], last: '', active: [{ card, owner, turns: 1 }], drawn: true } });
+  const sheet = (st: GameState, id = 'a') => boardView(st, st.units.find((u) => u.id === id)!.owner).units.find((u) => u.id === id) as unknown as Datasheet;
+  assert.equal(sheet(withCard('weary')).move, TEST_UNITS.rifle.move - 1);
+  assert.equal(sheet(withCard('aim')).range, TEST_UNITS.rifle.range + 1);
+  assert.equal(sheet(withCard('digin')).defence, TEST_UNITS.rifle.defence + 1);
+  assert.equal(sheet(withCard('drums')).morale, TEST_UNITS.rifle.morale + 1);
+  assert.equal(sheet(withCard('digin', 'p1')).defence, TEST_UNITS.rifle.defence, 'only the drawing player\'s units');
+  // Supply wagons: the most damaged unit regains 1.
+  const { s: e, secrets } = eventsState();
+  e.units = [unit('a', 'p0', 'rifle', '4,5', { strength: 1 }), unit('b', 'p0', 'heavy', '4,6', { strength: 5 }), unit('z', 'p1', 'infantry', '15,11')];
+  for (let i = 0; i < 400; i++) {
+    const x = structuredClone(e);
+    x.events!.last = sha256hex(`supply ${i}`);
+    const r = drawEvent(x, codeFor(secrets[0], x.turn));
+    if ((r.events[0] as { card: string }).card !== 'supply') continue;
+    assert.equal(r.state.units.find((u) => u.id === 'a')!.strength, 2, 'the rifles had lost the most');
+    return;
+  }
+  assert.fail('no supply card drawn');
 });
