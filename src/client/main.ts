@@ -105,7 +105,7 @@ function shareCard(hash: string, s: Sending): string {
     <div class="email-card">
       <a href="${esc(url)}" target="_blank" rel="noopener"><img class="card-img" src="${esc(cardUrl(first))}" alt="${esc(CARD_ALT[s.kind])}"></a>
       ${cards.length > 1 ? '<button class="link card-next" type="button" data-card-next>Different picture</button>' : ''}
-      <span class="small card-note">The picture is the same for every game: the link opens your battle.</span>
+      <span class="small card-note" hidden>The picture is the same for every game: the link opens your battle.</span>
       <label class="small card-msg">Your message, shown under the picture
         <textarea class="message" rows="2" maxlength="280">${esc(s.message)}</textarea></label>
     </div>
@@ -149,6 +149,10 @@ async function copyRich(html: string, text: string): Promise<boolean> {
 function wireShare(root: HTMLElement, hash: string, s: Sending, onShared?: () => void): void {
   const url = urlFor(hash);
   const card = root.querySelector<HTMLElement>('.share')!;
+  // The note about the picture only once there is a picture to see (#158).
+  const img = root.querySelector<HTMLImageElement>('.card-img');
+  const note = root.querySelector<HTMLElement>('.card-note');
+  if (img && note) { const show = () => { note.hidden = !(img.complete && img.naturalWidth > 0); }; img.addEventListener('load', show); show(); }
   const msgBox = root.querySelector<HTMLTextAreaElement>('textarea.message')!;
   const message = () => msgBox.value.trim();
   const email = root.querySelector<HTMLAnchorElement>('[data-share="email"]')!;
@@ -201,10 +205,11 @@ function sendDialog(title: string, summaryHtml: string, hash: string, sending: S
   let shared = false;
   // Before the link is sent the turn isn't final (#74): say so, and name the way back.
   const card = sending.pending ? { ...sending, text: sending.pending } : sending;
+  // The way back is at the top (#157), next to what the turn will do, not under the share card.
   const dlg = openDialog(title, `${summaryHtml ? `<div class="dlg-summary">${summaryHtml}</div>` : ''}
-    ${sending.pending ? `<p class="small not-sent">Nothing is sent yet: your turn is final once you copy, email or share the link below. ${esc(back)} lets you change it.</p>` : ''}
+    ${sending.pending ? `<p class="small not-sent">Nothing is sent yet: your turn is final once you copy, email or share the link below. <button class="secondary small-btn" data-dialog-close>${esc(back)}</button></p>` : `<div class="row dlg-buttons"><button class="secondary" data-dialog-close>${esc(back)}</button></div>`}
     ${shareCard(hash, card)}
-    <div class="row dlg-buttons"><button data-done hidden>Done</button><button class="secondary" data-dialog-close>${esc(back)}</button></div>`);
+    <div class="row dlg-buttons"><button data-done hidden>Done</button></div>`);
   wireShare(dlg, hash, sending, () => {
     if (!shared) { shared = true; onShared(); }
     dlg.querySelector<HTMLButtonElement>('[data-done]')!.hidden = false;
@@ -419,7 +424,8 @@ function createdScreen(game: Game, hash: string): void {
       <h3>Turn order</h3>
       <ol class="order">${link.players.map((n, i) => `<li><span class="swatch" style="background:${SIDE_COLORS[i]}"></span> ${esc(n)} <span class="small">(${SIDE_NAMES[i]}, ${EDGES[i]} edge)</span></li>`).join('')}</ol>
       <p class="hint">The order was drawn at random. Each player deploys in this order, then takes their turns in it.</p>
-      <div class="row"><button id="deploy-now" data-major>I'm ${esc(first)}: deploy now</button></div></section>
+      <p>${esc(first)} deploys first. If that's you, deploy on this device; otherwise send ${esc(first)} the link below, and don't play their turn for them.</p>
+      <div class="row"><button id="deploy-now" class="secondary">I'm ${esc(first)}: deploy now</button></div></section>
     ${shareCard(hash, firstSending)}`);
   wireShare(app, hash, firstSending);
   document.getElementById('deploy-now')!.onclick = () => deployScreen(game);

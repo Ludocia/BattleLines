@@ -1229,6 +1229,11 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const sel = ownUnit(selected);
     const fromHere = sel && canOrder() && hex !== plannedEnd(sel).hex ? attackReach(sel).from.get(hex) : undefined;
     if (fromHere?.length) lines.unshift(`<b>From here ${esc(sel!.name)} could ${fromHere.every((o) => o.ranged) ? 'fire at' : 'attack'}:</b> ${fromHere.sort((a, b) => b.hits - a.hits).map((o) => `${esc(sideOf(o.target.owner))} ${esc(o.target.name)} (${plural(o.hits, 'hit')})`).join(', ')}.`);
+    // What moving here costs (#158), for the selected unit.
+    if (sel && canOrder() && hex !== plannedEnd(sel).hex) {
+      const { routes, stops } = reachable(sel);
+      if (stops.has(hex)) { const cost = routes.get(hex)!.cost; lines.unshift(`<b>Moving ${esc(sel.name)} here</b> costs ${cost} of its ${sel.move} movement${cost > sel.move ? ' (more than it has: a first step is always allowed)' : ''}.`); }
+    }
     const danger = threatLine(hex, ownUnit(selected));
     if (danger) lines.unshift(danger);
     if (drop >= 2) lines.push(`<b>Cliff</b> on ${around.filter((n) => Math.abs(elevationAt(n) - elevationAt(hex)) >= 2).length === 1 ? 'one side' : 'several sides'}: a step of ${drop} levels up or down, ${drop >= 3 ? 'too steep for any unit' : 'too steep for units that climb only 1 (light troops climb 2)'}.`);
@@ -1564,7 +1569,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <span class="small hint-inline hint-touch">Tap a unit for its details, hold on terrain for its effects${ctx.mode === 'deploy' ? ' · tap Place, then a hex in your starting zone · tap a placed unit to take it off' : ''}</span>`
     : viewOnly ? `<span class="small hint-inline hint-hover">Hover over a unit or terrain for details</span>
       <span class="small hint-inline hint-touch">Tap a unit for its details, hold on terrain for its effects</span>`
-    : `<span class="small hint-inline hint-hover">Hover over a unit or terrain for details · click yours, then a hex to move it (its own hex to stay), drag on it to turn, an enemy to attack</span>
+    : `<span class="small hint-inline hint-hover">Hover over a unit or terrain for details · click yours, then a hex to move it (its own hex to stay), drag on it to turn, an enemy to attack · Escape puts it down</span>
       <span class="small hint-inline hint-touch">Tap a unit for its details, hold on terrain for its effects · tap yours, then a hex to move it (its own hex to stay), drag on it to turn, an enemy to attack</span>`}
     </div>
     <div class="placebar" id="placebar" hidden></div>
