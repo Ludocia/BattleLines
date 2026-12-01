@@ -19,8 +19,8 @@ function terrainTable(): string {
 }
 
 function sizesTable(): string {
-  return table(['Map', 'Hexes', 'Rounds (default)', 'Objectives (default)', 'Starting zone depth'],
-    Object.values(MAP_SIZES).map((s) => [s.name, `${s.cols} × ${s.rows}`, s.turnLimit, s.objectives, `${s.zoneDepth} hexes`]))
+  return table(['Map size', 'Centre to each starting zone', 'Rounds (default)', 'Objectives (default)', 'Starting zone'],
+    Object.values(MAP_SIZES).map((s) => [s.name, `${s.radius} hexes`, s.turnLimit, s.objectives, `every hex within ${s.zoneDepth} of its middle`]))
     + `\n\nPoint limits: ${POINT_LIMITS.join(', ')}. Rounds: ${ROUND_OPTIONS.join(', ')}${Object.values(MAP_SIZES).filter((s) => s.minRounds).map((s) => ` (at least ${s.minRounds} on a ${s.name} map)`).join('')}. Objectives, where the scenario lets you choose: ${OBJECTIVE_OPTIONS.join(', ')}.`;
 }
 

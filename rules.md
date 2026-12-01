@@ -1,12 +1,12 @@
 # Battle Lines: the rules
 
-Battle Lines is a correspondence wargame for two to four players on a hex map. Players take turns one
-after another and pass the game on as a link. Everyone sees the whole battlefield, and there are no
-dice: the page shows exactly what your orders will do before you end your turn. These rules describe
-the game as it plays on the [live site](https://ludocia.github.io/BattleLines/).
+Battle Lines is a correspondence wargame for two to four players on a hex battlefield with no edges.
+Players take turns one after another and pass the game on as a link. Everyone sees the whole
+battlefield, and there are no dice: the page shows exactly what your orders will do before you end your
+turn. These rules describe the game as it plays on the [live site](https://ludocia.github.io/BattleLines/).
 
 <!-- generated:version -->
-These rules are version **21**, the same as the game's link version: a link from another version won't open.
+These rules are version **22**, the same as the game's link version: a link from another version won't open.
 <!-- /generated -->
 
 The numbers in these rules are placeholders while the game is being playtested, and will change.
@@ -42,15 +42,20 @@ New to wargames? These six ideas win most battles. The rest of the rules give th
    names every player.
 2. The game draws a battlefield for the era and size, places the scenario's **objectives**, and puts the players
    in a random **turn order**. The order is the same for deployment and for every round of the battle.
-3. Each player has a **starting zone** along one edge of the map: the first player in the turn order
-   the west edge, the second the east edge, the third the north edge and the fourth the south edge.
+3. **The battlefield has no edges.** Its terrain goes on in every direction, drawn from the game's seed, so
+   units can manoeuvre as far as they like; the objectives and the round limit are what bring the armies
+   together. The battle is fought round a **centre**, where the objectives are.
+4. Each player has a **starting zone**, round a point the same number of hexes from the centre for every
+   player; the map size sets how far. The players are spaced evenly round the centre in turn
+   order, the first in the west and the rest going round clockwise: with two players, west and east; with
+   three, a third of the way round from each other; with four, west, north, east and south.
 
 <!-- generated:sizes -->
-| Map | Hexes | Rounds (default) | Objectives (default) | Starting zone depth |
+| Map size | Centre to each starting zone | Rounds (default) | Objectives (default) | Starting zone |
 | --- | --- | --- | --- | --- |
-| Small | 16 × 12 | 10 | 3 | 2 hexes |
-| Medium | 24 × 18 | 12 | 5 | 3 hexes |
-| Large | 40 × 30 | 12 | 5 | 3 hexes |
+| Small | 9 hexes | 10 | 3 | every hex within 3 of its middle |
+| Medium | 12 hexes | 12 | 5 | every hex within 3 of its middle |
+| Large | 17 hexes | 12 | 5 | every hex within 3 of its middle |
 
 Point limits: 100, 150, 200, 300. Rounds: 6, 8, 10, 12, 15 (at least 8 on a Small map). Objectives, where the scenario lets you choose: 1, 3, 5.
 <!-- /generated -->
@@ -62,7 +67,7 @@ Point limits: 100, 150, 200, 300. Rounds: 6, 8, 10, 12, 15 (at least 8 on a Smal
    zone. Units can't be placed in a lake.
 3. The army may cost up to the point limit, and no more. Any mix of the army's units is allowed, and a
    unit type may be taken more than once. At least one unit must be placed.
-4. Placed units face the centre of the map. They can be turned once the battle begins.
+4. Placed units face the centre of the battle. They can be turned once the battle begins.
 5. Instead of choosing units, a player who has picked their army may press **Deploy army for me**: the
    game draws a random mix of the army's units within the point limit, cheaper units far more often
    than expensive ones, and places them in the starting zone, front hexes first. Each press draws a new
@@ -136,11 +141,12 @@ strike back on your turn; they act on their own turns.
 <!-- /generated -->
 
 Roads and rivers are lines on the map, not terrain: roads run between hex centres and rivers along hex
-edges. A road never turns sharply: it leaves a hex straight on or bent by one hexside, never through a
-hexside next to the one it came in by (roads can meet at any angle at a junction). A river only ever flows
-downhill or across level ground: each stretch lies at the height of its lower bank. A river can run into a
-lake and out again, but never through it. Every hex also has an
-**elevation**, shown by its colour, from green lowland to brown high ground.
+edges. Roads join towns (villages, or ruins in an era without villages) to their nearest neighbours. A road
+never turns sharply: it leaves a hex straight on or bent by one hexside, never through a hexside next to
+the one it came in by (roads can meet at any angle in a town or at a junction). A river rises on slightly
+higher ground and runs into a lake, only ever downhill or across level ground: each stretch lies at the
+height of its lower bank. Every hex also has an **elevation**, shown by its colour, from green lowland to
+brown high ground.
 
 ## 5. Facing
 
@@ -219,11 +225,11 @@ lake and out again, but never through it. Every hex also has an
 <!-- generated:scenarios -->
 | Scenario | How to win |
 | --- | --- |
-| **Hold the Field** | Objectives in the middle of the map. End a unit's move on an objective to plant your flag there; it stays, even when the unit leaves, until an enemy unit ends its move there. At the end of every round each flag scores 1 for its player, and when the battle ends each scores 1 more. |
+| **Hold the Field** | Objectives round the centre of the battle. End a unit's move on an objective to plant your flag there; it stays, even when the unit leaves, until an enemy unit ends its move there. At the end of every round each flag scores 1 for its player, and when the battle ends each scores 1 more. |
 | **King of the Hill** | One objective at the centre. At the end of each round, whoever holds it scores 1: the first to 5 wins at once. |
 | **Annihilation** | No objectives. Score the point value of every enemy unit you destroy, or that breaks and disbands. |
 | **Capture the Flags** | Each player has a flag in front of their starting zone. At the end of each round, every player scores 2 for each enemy flag they hold. |
-| **Decisive Ground** | Objectives in the middle of the map, but no running score: when the battle ends, each player scores 1 for each objective they hold. |
+| **Decisive Ground** | Objectives round the centre of the battle, but no running score: when the battle ends, each player scores 1 for each objective they hold. |
 <!-- /generated -->
 
 2. **Flags (Hold the Field).** A unit that **ends its move** on an objective plants its side's flag
@@ -238,18 +244,19 @@ lake and out again, but never through it. Every hex also has an
    end of each round, after the last player's turn, for every player at once, in turn order. Holding an
    objective at the end of your own turn scores nothing by itself: you must still hold it when the round
    ends. **Decisive Ground** scores what each player holds when the battle ends.
-4. **Hold the Field** and **Decisive Ground** have one, three or five objectives in the middle of the
-   map, chosen at setup. **King of the Hill** has one, at the centre. **Capture the Flags** gives each
+4. **Hold the Field** and **Decisive Ground** have one, three or five objectives round the centre of the
+   battle, chosen at setup. **King of the Hill** has one, at the centre. **Capture the Flags** gives each
    player a flag, drawn in their colour, a little in front of their starting zone; holding your own
    flag scores nothing. **Annihilation** has none.
-5. **Objectives are placed fairly.** Objectives come in pairs, each opposite the other across the middle
-   of the map, so opposing starting zones (west and east, north and south) are the same distance from
-   them. A single middle objective (one or five objectives, or King of the Hill) can't be exactly even, as
-   the middle of the map falls between hexes: it is one step nearer the player who moves later. Flags
-   mirror each other the same way.
+5. **Objectives are placed fairly.** When the objectives can be shared out evenly, one goes at the centre
+   if need be, and the rest are spread through the gaps between the players, each the same number of hexes
+   from the two zones beside it. With two or three players every starting zone is then the same distances
+   from the objectives; with four, the nearer objectives are (a hex grid isn't square, so the furthest can
+   differ). Three objectives among four players, or five among three, can't be shared evenly: they are
+   spread round the centre as well as they can be. Each flag is the same distance in front of its zone.
    Every objective stands on clear ground: open ground, a hill or a village, with no cliff on any of its
    edges, and at least two sides a unit can come in by without fording a river.
-   The battlefield is also fair by **movement**, not just distance: opposing sides need about the same
+   The battlefield is also fair by **movement**, not just distance: every player needs about the same
    movement to reach their nearest objective, and all of them, counting slow ground, climbs, roads and
    bridges, and a stop at the bank for every river forded. The game draws battlefields until one is fair
    (within 3 movement points), and keeps the fairest if none is.

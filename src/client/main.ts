@@ -7,7 +7,7 @@
 //               link for the next player.
 import { mountBoard, SIDE_COLORS, SIDE_NAMES, type BoardContext, type BoardPlayer } from './board.js';
 import { esc, store, openDialog } from './util.js';
-import { ERAS, MAP_SIZES, POINT_LIMITS, MIN_PLAYERS, maxPlayers, zoneOf, SCENARIOS, roundOptions, OBJECTIVE_OPTIONS } from '../shared/setup.js';
+import { ERAS, MAP_SIZES, POINT_LIMITS, MIN_PLAYERS, maxPlayers, zoneOf, SCENARIOS, roundOptions, OBJECTIVE_OPTIONS, zoneAngle, directionName } from '../shared/setup.js';
 import { boardView, previewTurn, attackOptions, resolvePlayerTurn, threatsTo, threatHits, threatTogether } from '../shared/engine.js';
 import {
   createGame, endTurn, concedeTurn, deploy, readGame, encodeGame, verifyReplay, turnsSince, packState, playerId, playerIndex,
@@ -282,7 +282,7 @@ function landingScreen(): void {
 /** The setup form for a new game, at #new. */
 function setupScreen(): void {
   const eraOptions = Object.values(ERAS).map((e) => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('');
-  const sizeOptions = Object.values(MAP_SIZES).map((m) => `<option value="${esc(m.id)}" ${m.id === 'medium' ? 'selected' : ''}>${esc(m.name)} (${m.cols}×${m.rows})</option>`).join('');
+  const sizeOptions = Object.values(MAP_SIZES).map((m) => `<option value="${esc(m.id)}" ${m.id === 'medium' ? 'selected' : ''}>${esc(m.name)} (armies start ${2 * (m.radius - m.zoneDepth)} hexes apart)</option>`).join('');
   const scenarioOptions = Object.values(SCENARIOS).map((sc) => `<option value="${esc(sc.id)}">${esc(sc.name)}</option>`).join('');
   const pointOptions = POINT_LIMITS.map((n) => `<option value="${n}" ${n === 150 ? 'selected' : ''}>${n} points</option>`).join('');
   page(`
@@ -303,8 +303,9 @@ function setupScreen(): void {
         <label>Point limit (per player) <select name="points">${pointOptions}</select></label>
         <label>Number of players <select name="count"></select></label>
         <div id="names"></div>
-        <p class="hint">The game puts the players in a random order. The first player deploys along the west edge, the second
-          the east, the third the north and the fourth the south. On turn 0, each player in turn picks a different army
+        <p class="hint">The battlefield has no edges: the players start spaced evenly round the objectives, the first
+          in the west (two players: west and east; three: a third of the way round from each other; four: west, north, east
+          and south), and the game puts them in a random order. On turn 0, each player in turn picks a different army
           from the era and places units in their starting zone, up to the point limit. Then the battle begins.</p>
         <p class="error" hidden></p>
         <button type="submit" data-major>Create game</button>
@@ -409,7 +410,8 @@ function setupScreen(): void {
 }
 
 /** Where each player in the turn order deploys (#102), as rules.md section 1 says. */
-const EDGES = ['west', 'east', 'north', 'south'];
+/** Where each player starts (#145): their direction from the centre of the battle. */
+const startsFrom = (side: number, players: number) => directionName(zoneAngle(side, players));
 
 /** A new game: show the random turn order and the link for the first player. */
 function createdScreen(game: Game, hash: string): void {
@@ -422,7 +424,7 @@ function createdScreen(game: Game, hash: string): void {
       <p>${esc(era.name)} · ${esc(MAP_SIZES[state.size].name)} map · ${state.pointLimit} points per player · ${state.turnLimit} rounds.</p>
       <p><b>${esc(SCENARIOS[state.scenario].name)}</b>: ${esc(SCENARIOS[state.scenario].description)}</p>
       <h3>Turn order</h3>
-      <ol class="order">${link.players.map((n, i) => `<li><span class="swatch" style="background:${SIDE_COLORS[i]}"></span> ${esc(n)} <span class="small">(${SIDE_NAMES[i]}, ${EDGES[i]} edge)</span></li>`).join('')}</ol>
+      <ol class="order">${link.players.map((n, i) => `<li><span class="swatch" style="background:${SIDE_COLORS[i]}"></span> ${esc(n)} <span class="small">(${SIDE_NAMES[i]}, starts in the ${startsFrom(i, link.players.length)})</span></li>`).join('')}</ol>
       <p class="hint">The order was drawn at random. Each player deploys in this order, then takes their turns in it.</p>
       <p>${esc(first)} deploys first. If that's you, deploy on this device; otherwise send ${esc(first)} the link below, and don't play their turn for them.</p>
       <div class="row"><button id="deploy-now" class="secondary">I'm ${esc(first)}: deploy now</button></div></section>

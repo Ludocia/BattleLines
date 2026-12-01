@@ -6,8 +6,7 @@ import {
 import { ERAS, zoneOf } from '../src/shared/setup.js';
 import { randomBattleName, randomPlayerName } from '../src/shared/names.js';
 import { encodeFragment, fromB64u, toB64u, LinkError } from '../src/shared/link.js';
-import { neighbors } from '../src/shared/hex.js';
-import { terrainAt, elevationAt } from '../src/shared/terrain.js';
+import { terrainAt, elevationAt, neighboursOn } from '../src/shared/terrain.js';
 import type { GameState, PlayerOrders } from '../src/shared/types.js';
 
 const NAMES = ['Alice', 'Bob', 'Cara', 'Dev'];
@@ -49,7 +48,7 @@ function someOrders(state: GameState): PlayerOrders {
   const taken = new Set(state.units.filter((u) => u.strength > 0).map((u) => u.hex));
   const orders: PlayerOrders = {};
   for (const u of state.units.filter((x) => x.owner === me && x.strength > 0)) {
-    const step = neighbors(u.hex, state.map.cols, state.map.rows)
+    const step = neighboursOn(state.map, u.hex)
       .find((h) => !taken.has(h) && !terrainAt(state.map, h).impassable && terrainAt(state.map, h).cost <= state.datasheets[u.type].move
         && Math.abs(elevationAt(state.map, h) - elevationAt(state.map, u.hex)) <= state.datasheets[u.type].climb);
     if (step) { orders[u.id] = { path: [step] }; taken.add(step); }
@@ -131,7 +130,7 @@ test('each player can check the others\' turns by replay, deployment included; a
     g = await viaLink(ended);
   }
   const tampered = structuredClone(g.link);
-  tampered.s.u[0][4] = 1; // knock a unit's strength down
+  tampered.s.u[0][5] = 1; // knock a unit's strength down
   assert.equal(verifyReplay(tampered, remembered[g.state.current]), 'mismatch');
 });
 

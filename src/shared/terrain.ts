@@ -1,6 +1,8 @@
 // Placeholder terrain table. Real values come from the rules document later.
 // Shared with the browser.
-import type { GameMap, HexKey, Terrain, TerrainType } from './types.js';
+import type { GameMap, GridMap, HexKey, Terrain, TerrainType } from './types.js';
+import { inBounds, neighbors } from './hex.js';
+import { worldTerrain, worldElevation, worldRiver, worldRoad, worldFeatures } from './world.js';
 
 export const TERRAIN: Record<TerrainType, Terrain> = {
   open:         { name: 'Open',          cost: 1, blocksSight: false, defense: 0,  color: '#d4dfa6' },
@@ -39,8 +41,8 @@ const setOf = (list: string[] | undefined): Set<string> => {
   if (!s) { s = new Set(list); lookups.set(list, s); }
   return s;
 };
-export const hasRoad = (map: GameMap, a: HexKey, b: HexKey) => setOf(map.roads).has(edgeKey(a, b));
-export const hasRiver = (map: GameMap, a: HexKey, b: HexKey) => setOf(map.rivers).has(edgeKey(a, b));
+export const hasRoad = (map: GameMap, a: HexKey, b: HexKey) => (map.kind === 'world' ? worldRoad(map, a, b) : setOf(map.roads).has(edgeKey(a, b)));
+export const hasRiver = (map: GameMap, a: HexKey, b: HexKey) => (map.kind === 'world' ? worldRiver(map, a, b) : setOf(map.rivers).has(edgeKey(a, b)));
 export const hasBridge = (map: GameMap, a: HexKey, b: HexKey) => hasRiver(map, a, b) && hasRoad(map, a, b);
 
 /** Whether a step crosses a river other than by a bridge (it must then be the first step of a move). */
@@ -67,11 +69,33 @@ export function stepProblem(map: GameMap, from: HexKey, to: HexKey, index: numbe
 }
 
 export function elevationAt(map: GameMap, hex: HexKey): number {
+  if (map.kind === 'world') return worldElevation(map, hex);
   const [col, row] = hex.split(',').map(Number);
   return map.elevation[row * map.cols + col] ?? 0;
 }
 
-export function terrainAt(map: GameMap, hex: HexKey): Terrain {
+/** The type of terrain in a hex; off a grid map's edge, a lake (impassable). */
+export function terrainTypeAt(map: GameMap, hex: HexKey): TerrainType {
+  if (map.kind === 'world') return worldTerrain(map, hex);
+  if (!onMap(map, hex)) return 'water';
   const [col, row] = hex.split(',').map(Number);
-  return TERRAIN[map.terrain[row * map.cols + col]];
+  return map.terrain[row * map.cols + col];
+}
+
+export function terrainAt(map: GameMap, hex: HexKey): Terrain {
+  return TERRAIN[terrainTypeAt(map, hex)];
+}
+
+/** Whether a hex is on the map: every hex is, on a boundless map (#145); a grid map has edges. */
+export const onMap = (map: GameMap, hex: HexKey) => map.kind === 'world' || inBounds(hex, (map as GridMap).cols, (map as GridMap).rows);
+
+/** A hex's neighbours on the map. */
+export const neighboursOn = (map: GameMap, hex: HexKey) => (map.kind === 'world' ? neighbors(hex) : neighbors(hex, (map as GridMap).cols, (map as GridMap).rows));
+
+/** The road and river edges among some hexes, for drawing them. */
+export function featuresIn(map: GameMap, hexes: Iterable<HexKey>): { roads: string[]; rivers: string[] } {
+  if (map.kind === 'world') return worldFeatures(map, hexes);
+  const inside = new Set(hexes);
+  const keep = (k: string) => k.split('|').every((h) => inside.has(h));
+  return { roads: map.roads.filter(keep), rivers: map.rivers.filter(keep) };
 }

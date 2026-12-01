@@ -349,3 +349,5 @@ svg .danger-dot { stroke: #fffdf8; stroke-width: 1.5; }
 svg .danger-dot.safe { fill: #2e7d32; } svg .danger-dot.risky { fill: #d08a00; } svg .danger-dot.deadly { fill: #b3261e; }
 /* Phones (#156): the game bar keeps one height from turn to turn, so the buttons under it don't move. */
 @media (max-width: 600px) { .gamebar { min-height: 66px; align-content: flex-start; } }
+/* The focus picker (#145): what Fit map frames. */
+.maptools .focus-pick { font-size: 13px; padding: 4px 6px; max-width: 12em; }

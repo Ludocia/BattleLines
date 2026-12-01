@@ -19,8 +19,10 @@ fog of war was dropped because it complicated play and invited players to dig in
    player a different one, so an era allows as many players as it has armies, up to 4), then
    chooses units from that army and places them in their starting zone, within the point limit (the total
    may equal the limit). Earlier players' units are visible. When the last player has deployed, round 1
-   begins with the first player. Starting zones are strips along the edges, by turn order: west, east,
-   north, south. Units face the centre of the map when placed, and can be turned from round 1.
+   begins with the first player. Starting zones (#145) are spaced evenly round the centre of the battle,
+   `0,0`, by turn order from the west going clockwise (`zoneAngle`): each is every hex within `zoneDepth`
+   of the hex `radius` steps out in its direction (`hexAt` counts steps, not pixels, so every direction is
+   as far). Units face the centre when placed, and can be turned from round 1.
 3. **Each turn:**
    - The player opens the link. They see the battlefield and a report of every turn since they last moved,
      and press "Play <name>'s turn".
@@ -33,9 +35,13 @@ fog of war was dropped because it complicated play and invited players to dig in
      left out while there are none): a unit ending its move on an objective plants its side's flag (#131;
      passing through doesn't); the flags score at the end of every round (#149) and once more when the
      battle ends.
-   - The battlefield (#107, #141) is redrawn from related seeds until every objective is clear and the
-     opposing sides' movement to the objectives is even (`objectiveCosts`, `unfairness`: river fords count
-     as a stop). The draw chosen travels in the link as `mt`, so opening a game rebuilds only that map.
+   - The battlefield (#107, #141) is redrawn from related seeds until every objective is clear and every
+     side's movement to the objectives is even (`objectiveCosts`, `unfairness`, comparing all sides, #146:
+     river fords count as a stop). The search stops after `MAP_TRIES` draws or `MAP_SEARCH_MS`, keeping the
+     fairest. The draw chosen travels in the link as `mt`, so opening a game rebuilds only that map.
+   - Objectives (#77, #145) go at the centre when their number doesn't divide among the players, and the
+     rest on a ring between the players, each in a gap as near as can be the same number of steps from the
+     two zones beside it (`objectiveHexes`). Flags stand in front of each zone, toward the centre.
    - The page produces the link for the next player, with buttons to copy, email or share it.
 4. **Rounds:** a round ends when every player has moved. The game ends after the last round, or when only
    one army is left.
@@ -58,7 +64,7 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   the changing state (phase; each player's army; each unit's type, owner, position, facing and strength;
   scores; round and whose turn it is), and the last round of player-turns (orders and
   what happened), used for reports and replay checks.
-- **Not in the link:** the map, datasheets and unit names. They are rebuilt from the era, map size and seed.
+- **Not in the link:** the map, datasheets and unit names. They are rebuilt from the era, map size, seed, number of players and the map draw (`mt`).
 - **Size:** after three rounds, about 650 characters for 2 players on the small map, and about 1,700 for 4
   players with 44 units on the large map.
 
@@ -75,7 +81,17 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   the turn is ended.
 
 ## The Hex Map
-- Pointy-top hexes in offset rows. The page shows no hex coordinates (#42); internally hexes are "col,row" keys.
+- Pointy-top hexes in offset rows. The page shows no hex coordinates (#42); internally hexes are "col,row" keys,
+  which may be negative.
+- **The battlefield has no edges (#145).** A game's map is a `WorldMap`: the seed, the era's terrain clusters
+  and the setup's overrides (zone and objective hexes made passable, objectives on clear ground). Any hex's
+  terrain, height, roads and rivers are worked out from those alone (`src/shared/world.ts`), cell by cell
+  (8×7 hexes), each cell's features from a generator seeded by the game's seed and the cell, so hexes can be
+  asked for in any order and always come out the same; results are cached per map. The rules engine and the
+  page use the accessors in `terrain.ts` (`terrainAt`, `elevationAt`, `hasRoad`, `hasRiver`, `onMap`,
+  `neighboursOn`, `featuresIn`), which also read a finite `GridMap`, kept for the tests. The page draws the
+  hexes round everything of interest (units, zones, objectives) with a margin, growing the drawn area as
+  units spread out.
 - Terrain affects movement, line of sight and cover; the values are in [rules.md](rules.md) (generated from
   `TERRAIN` in `src/shared/terrain.ts`). Where map generation puts each kind of terrain:
 
@@ -91,28 +107,26 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   | Lake | small clusters |
 
 - **Roads, rivers and bridges are lines**, not terrain (their effects on movement and combat are in rules.md):
-  - **Roads** join hex centres: a west–east and a north–south road, with branches to villages, ruins and
-    other points (#57). A road never moves away from where it's going, so it can't loop back on itself, and
-    it keeps straight on unless a turn gets it there sooner, so turns are few. It never turns sharply: it
-    never leaves a hex through a face next to the one it came in by, and a hex where exactly two segments
-    meet is never a 60° bend (three or more make a junction, at any angle). A branch doesn't run into
-    another road on its way. A road that can't reach its destination fairly directly is left out.
-  - **Rivers** run along hex edges (#59). The lie of the land is worked out first, then one river crosses the
-    map from north to south, rising at whichever end is higher. It holds a course within 30° of straight
-    across, zigzagging only as hex edges force it to, and now and then bends by 15°; it never doubles back.
-    A stretch of river lies at the height of its lower bank, and going downstream that never rises: the
-    river takes a level or lower stretch whenever it can, and where a hill would make it rise it cuts its
-    bed (the lower bank comes down to the river's level). Sometimes a tributary joins it from the east or
-    west, traced upstream from the junction and only ever climbing or level: rarely on a small map, at
-    most once on any map. Lakes are placed after the river; any stretch with a lake on either side is then
-    dropped, so a river runs into a lake and out again but never through it or along its shore (#60).
+  - **Roads** join hex centres, from each town (a village, or ruins in an era without villages) to its
+    nearest town and, when it isn't much further, its second nearest, within 14 hexes (#145). A road never
+    moves away from where it's going, so it can't loop back on itself, and it keeps straight on unless a
+    turn gets it there sooner, so turns are few. It never turns sharply (#57): it never leaves a hex through
+    a face next to the one it came in by (roads meet at any angle in a town or at a junction). It keeps out
+    of lakes, and a road that can't reach its town fairly directly is left out.
+  - **Rivers** run along hex edges (#59, #145). The lie of the land comes first: ground rises gently round
+    scattered peaks, and a hill is a level above its ground. About one cell in three has a spring, the highest
+    of a few of its hexes if that is a level or more up; its river starts along a side of the spring's hex and
+    is traced, best first, toward the nearest lake within 14 hexes, wandering a little. A stretch of river
+    lies at the height of its lower bank, and going downstream that never rises. A river ends where it
+    meets the lake, never running along the shore (#60); one that can't reach a lake isn't drawn.
   - **Bridges** are where a road crosses a river.
-  - The map stores both as pairs of adjacent hexes (`roads`, `rivers`); a pair in both lists is a bridge.
+  - A `GridMap` stores both as pairs of adjacent hexes (`roads`, `rivers`); a pair in both lists is a bridge.
 
 - Every unit faces one of the six hexsides.
 - Objectives stand on clear ground (#107): the map is redrawn from related seeds, in a fixed order, until no
-  objective has a cliff on its edges and each has two sides a unit can come in by without fording; then an
-  objective's hex is made open ground unless it is open, a hill or a village. A link rebuilds the same map.
+  objective has a cliff on its edges and each has two sides a unit can come in by without fording; an
+  objective's hex is made open ground (an override) unless it is open, a hill or a village, and dense forest
+  beside it thins to light. A link rebuilds the same map.
 - Every hex has an elevation (0 and up), generated with the map from its seed, so it isn't carried in links.
   Hills sit one level above the ground around them. A hex's colour shows its height on a graded scale, from
   green low ground through yellow and tan to brown high ground (lakes stay blue), and an icon in the hex
@@ -120,7 +134,9 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   more are drawn as cliffs. Icons are hidden when zoomed far out; a unit's info box gives its exact height.
 - The map scrolls and zooms. It opens fitted to the screen, unless hexes would get too small to tap (80% on
   touch screens, 65% with a mouse), centred on the forces of the player whose turn it is, or their starting
-  zone while deploying (#75). Screens that continue one another (pressing Play, ending a turn) keep the zoom and
+  zone while deploying (#75). A **focus** picker in the map tools (#145) frames any player's units (their zone
+  while they deploy), the objectives or the whole battle; the choice is remembered for the game, Fit map
+  frames it, and the view glides there over about 0.6 s (at once with reduced motion). Screens that continue one another (pressing Play, ending a turn) keep the zoom and
   the part of the map in view, so the map doesn't move under the player's finger. On narrow screens the info box
   spans the map at the top or bottom, away from the hex it describes, and while units are being placed a message
   over the map says which. Hovering over a unit (a long press, or tapping an enemy, on a touch screen, #43) shows an info box with its

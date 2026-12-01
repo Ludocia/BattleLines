@@ -98,6 +98,48 @@ export function toPixel(k: HexKey, size: number): { x: number; y: number } {
   };
 }
 
+/** The hex whose centre is nearest a pixel position (the inverse of toPixel). */
+export function fromPixel(x: number, y: number, size: number): HexKey {
+  const q = ((Math.sqrt(3) / 3) * x - y / 3) / size;
+  const r = ((2 / 3) * y) / size;
+  const h = fromAxial(cubeRound(q, -q - r, r));
+  return key(h.col, h.row);
+}
+
+/**
+ * The hex exactly `dist` steps from a centre hex, in the direction nearest the given one (screen degrees,
+ * y down; 0 is east). Counting in steps, not pixels, keeps every direction the same number of moves
+ * away (#145): a hex grid isn't round, so a pixel circle would put north and south further off.
+ */
+export function hexAt(centre: HexKey, degrees: number, dist: number): HexKey {
+  if (dist <= 0) return centre;
+  const c = toPixel(centre, 1);
+  const want = (degrees * Math.PI) / 180;
+  let best = centre, bestGap = Infinity;
+  for (const h of hexesWithin(centre, dist)) {
+    if (distance(centre, h) !== dist) continue;
+    const p = toPixel(h, 1);
+    const a = Math.atan2(p.y - c.y, p.x - c.x);
+    const gap = Math.abs(Math.atan2(Math.sin(a - want), Math.cos(a - want)));
+    // Ties (a direction between two hexes) go to the hex first in reading order, so it is always the same.
+    if (gap < bestGap - 1e-9 || (Math.abs(gap - bestGap) <= 1e-9 && h < best)) { best = h; bestGap = gap; }
+  }
+  return best;
+}
+
+/** All hexes within a distance of a centre. */
+export function hexesWithin(centre: HexKey, radius: number): HexKey[] {
+  const c = toAxial(parse(centre));
+  const out: HexKey[] = [];
+  for (let dq = -radius; dq <= radius; dq++) {
+    for (let dr = Math.max(-radius, -dq - radius); dr <= Math.min(radius, -dq + radius); dr++) {
+      const o = fromAxial({ q: c.q + dq, r: c.r + dr });
+      out.push(key(o.col, o.row));
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- facing
 // A facing is the index (0-5) of the hexside a unit faces, in the same order as
 // neighbors(): E, NE, NW, W, SW, SE. Angles are screen degrees (y points down).

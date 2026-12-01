@@ -14,7 +14,8 @@ The main button for each step (Create game, Deploy, Finish deployment, End turn)
 at the top of the page, so you never need to scroll to find it. The map has the whole screen: the game,
 round, scenario and scores are in a slim bar above it, and the **Report** button shows what has happened.
 The map opens on the forces of the player whose turn it is (their starting zone while deploying), fitted to the
-screen where the hexes stay big enough to tap.
+screen where the hexes stay big enough to tap. The **focus** picker beside the zoom buttons frames any
+player's units, the objectives or the whole battle, and the view glides there so you keep your bearings.
 
 1. **Set up.** Open the site, which starts with a short page about the game and the games your browser
    remembers, and press **Start a new game**. Choose the era, the map size, the point limit, the scenario, the
@@ -45,9 +46,8 @@ screen where the hexes stay big enough to tap.
    it starts, so clicking one of your units always selects it, and the hex a unit is leaving can be clicked to
    move another unit in. **Undo** takes back the last change and says
    what it was (several re-plans of one unit's move count as one change), **Clear all** clears every order, and
-   Escape puts the selected unit down. On a phone, **Fit map** keeps the hexes big enough to tap, fitting the map's
-   height and scrolling sideways; pressed again it shows the whole battlefield, and the first tap then zooms
-   back in. Each move order says whether the unit keeps its attack and what could strike it there next turn;
+   Escape puts the selected unit down. On a phone, **Fit map** frames the chosen focus while keeping the hexes big enough
+   to tap; pressed again it shows all of it, and the first tap then zooms back in. Each move order says whether the unit keeps its attack and what could strike it there next turn;
    selecting a unit that can't attack anyone says why, and so does a river that cuts its move short. The hexes
    a selected unit can move to carry a dot: green where no enemy can strike next turn, amber where some can,
    red where together they could destroy it; a hex's info box says what the move costs and what could strike
@@ -88,12 +88,14 @@ screen where the hexes stay big enough to tap.
 - **Eras**: each with its own terrain and its own armies, and units unique to each army. For now:
   the Napoleonic Wars (French, British, Austrian and Prussian armies) and the Second World War (US,
   German, British and Soviet divisions).
-- **Hex battlefields** in three sizes (16×12, 24×18 and 40×30) that scroll and zoom, with light and
-  dense forest, hills, marshes, ruins (and villages in the Napoleonic era) and lakes, each affecting
-  movement, sight and cover. Marshes and woods are slow going, and climbing costs extra. On the map an
+- **A hex battlefield with no edges**, drawn from the game's seed as far as anyone goes, that scrolls
+  and zooms. Players start evenly spaced round the centre of the battle (west and east for two, a third
+  of the way round for three, west, north, east and south for four), at a distance set by the size
+  (Small, Medium or Large), with the objectives between them. It has light and dense forest, hills,
+  marshes, ruins (and villages in the Napoleonic era) and lakes, each affecting movement, sight and cover. Marshes and woods are slow going, and climbing costs extra. On the map an
   icon shows each hex's terrain, and its colour shows its height, from green lowland to brown high ground.
-- **Roads, rivers and bridges** are lines, not hexes. Roads run mostly straight and branch between hex centres, with no sharp turns:
-  following one doubles a unit's speed whatever the ground. A river crosses the map along hex edges, always downhill or level, sometimes with a tributary:
+- **Roads, rivers and bridges** are lines, not hexes. Roads run between towns, mostly straight from hex centre to hex centre, with no sharp turns:
+  following one doubles a unit's speed whatever the ground. Rivers run along hex edges from higher ground into lakes, always downhill or level:
   troops must stop at a river before crossing, and attacking across it is hard. Where a road crosses a
   river there is a bridge.
 - **Elevation**: every hex has a height. Most units can climb or descend only one level per step
@@ -157,7 +159,8 @@ pull requests are tested by `.github/workflows/tests.yml`. See [AD-03](Procedure
 
 - `src/shared/`: everything that defines the game, used by the browser and the tests.
   - `engine.ts`: the rules engine (pure functions). Resolves a player's turn.
-  - `setup.ts`: eras, armies and unit datasheets (placeholders), map sizes, point limits, starting zones, map generation, and turn 0 (deployment).
+  - `setup.ts`: eras, armies and unit datasheets (placeholders), map sizes, point limits, starting zones and objectives round the centre, the fair-battlefield search, and turn 0 (deployment).
+  - `world.ts`: the boundless battlefield (#145): terrain, heights, rivers and roads worked out for any hex from the seed.
   - `hex.ts`: hex maths and facing. `terrain.ts`: terrain table. `names.ts`: random battle and commander names for each era.
   - `link.ts`: the link encoding (compression, base64url).
   - `game.ts`: set up a game, deploy, end a turn, read a link, check the other players' turns by replay.

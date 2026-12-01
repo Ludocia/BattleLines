@@ -20,8 +20,8 @@ export interface PackedState {
   c: number;
   /** Each player's army id ('' until they deploy). */
   a: string[];
-  /** Per unit, in the order they were deployed: [type, owner index, hex index, facing, strength]. */
-  u: [string, number, number, number, number][];
+  /** Per unit, in the order they were deployed: [type, owner index, column, row, facing, strength]. */
+  u: [string, number, number, number, number, number][];
   s: number[];
   f: 0 | 1;
   w: GameResult | null;
@@ -56,8 +56,8 @@ export interface GameLink {
   h: TurnRecord[];
 }
 
-const hexIndex = (state: GameState, hex: HexKey) => { const [c, r] = hex.split(',').map(Number); return r * state.map.cols + c; };
-const hexKey = (state: GameState, i: number) => `${i % state.map.cols},${Math.floor(i / state.map.cols)}`;
+// A hex travels as its column and row (#145: a boundless map has no index, and coordinates may be negative).
+const hexPair = (hex: HexKey): [number, number] => { const [c, r] = hex.split(',').map(Number); return [c, r]; };
 
 export function packState(state: GameState): PackedState {
   return {
@@ -65,7 +65,7 @@ export function packState(state: GameState): PackedState {
     t: state.turn,
     c: state.current,
     a: state.players.map((p) => state.armies[p.id] ?? ''),
-    u: state.units.map((u) => [u.type, playerIndex(u.owner), hexIndex(state, u.hex), u.facing, u.strength]),
+    u: state.units.map((u) => [u.type, playerIndex(u.owner), ...hexPair(u.hex), u.facing, u.strength]),
     s: state.players.map((p) => state.scores[p.id]),
     f: state.finished ? 1 : 0,
     w: state.result,
@@ -94,12 +94,13 @@ export function unpackState(g: Setup, packed: PackedState): GameState {
     state.scores[p.id] = packed.s[i];
   });
   const counts: Record<string, number> = {};
-  state.units = packed.u.map(([type, owner, hex, facing, strength], i) => {
+  state.units = packed.u.map(([type, owner, col, row, facing, strength], i) => {
     const ds = state.datasheets[type];
     if (!ds) throw new LinkError('The link names a unit this era doesn\'t have.');
+    if (!Number.isInteger(col) || !Number.isInteger(row)) throw new LinkError('The link puts a unit somewhere that isn\'t a hex.');
     const k = `${owner}:${type}`;
     counts[k] = (counts[k] || 0) + 1;
-    return { id: `u${i + 1}`, owner: playerId(owner), type, name: `${ds.name} ${counts[k]}`, hex: hexKey(state, hex), facing: facing as Facing, strength };
+    return { id: `u${i + 1}`, owner: playerId(owner), type, name: `${ds.name} ${counts[k]}`, hex: `${col},${row}`, facing: facing as Facing, strength };
   });
   state.finished = packed.f === 1;
   state.result = packed.w;

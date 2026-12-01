@@ -3,8 +3,8 @@
 // what their orders will do before they end their turn.
 //   resolvePlayerTurn(state, orders) -> { state, events }
 // The movement/combat/scoring numbers below are PLACEHOLDERS until the rules are written.
-import { neighbors, distance, line, inBounds, isFacing, facingToward, arcOf } from './hex.js';
-import { terrainAt, elevationAt, stepCost, stepProblem, hasRiver, hasBridge, fordsRiver, RIVER_ATTACK, BRIDGE_ATTACK } from './terrain.js';
+import { neighbors, distance, line, isFacing, facingToward, arcOf } from './hex.js';
+import { terrainAt, elevationAt, onMap, neighboursOn, stepCost, stepProblem, hasRiver, hasBridge, fordsRiver, RIVER_ATTACK, BRIDGE_ATTACK } from './terrain.js';
 import { HILL_TARGET, FLAG_POINTS } from './setup.js';
 import type {
   AttackEvent, Datasheet, Facing, GameEvent, GameState, MoraleEvent, ScoreEvent, TallyLine, HexKey, PlayerId, PlayerOrders, PlayerView, Unit, UnitId, VisibleUnit,
@@ -52,7 +52,7 @@ export function validateOrders(state: GameState, playerId: PlayerId, orders: unk
     let prev = unit.hex;
     let ok = true;
     for (const [i, h] of path.entries()) {
-      if (!inBounds(h, state.map.cols, state.map.rows) || !neighbors(prev).includes(h)) {
+      if (!onMap(state.map, h) || !neighbors(prev).includes(h)) {
         errors.push(`${unit.name}: path is not continuous`);
         ok = false;
         break;
@@ -669,13 +669,12 @@ export function moveReach(state: GameState, unit: Unit): HexKey[] {
 
 /** moveReach, with the route the unit would take to each hex (the cheapest; for tests and the page). */
 export function moveRoutes(state: GameState, unit: Unit): Map<HexKey, HexKey[]> {
-  const { cols, rows } = state.map;
   const ds = stats(state, unit);
   const units = alive(state);
   const blocked = new Set(units.filter((u) => u.owner !== unit.owner).map((u) => u.hex));
   const friends = new Set(units.filter((u) => u.owner === unit.owner && u.id !== unit.id).map((u) => u.hex));
   const engaged = new Set(units.filter((u) => u.owner !== unit.owner)
-    .flatMap((e) => neighbors(e.hex, cols, rows).filter((h) => arcOf(e.hex, e.facing, h) === 'front')));
+    .flatMap((e) => neighboursOn(state.map, e.hex).filter((h) => arcOf(e.hex, e.facing, h) === 'front')));
   const best = new Map<HexKey, number>([[unit.hex, 0]]);
   const prev = new Map<HexKey, HexKey>();
   const queue = [unit.hex];
@@ -683,7 +682,7 @@ export function moveRoutes(state: GameState, unit: Unit): Map<HexKey, HexKey[]> 
     queue.sort((a, b) => best.get(a)! - best.get(b)!);
     const h = queue.shift()!;
     if (engaged.has(h) && h !== unit.hex) continue; // a unit that enters an enemy's front hexes stops there
-    for (const n of neighbors(h, cols, rows)) {
+    for (const n of neighboursOn(state.map, h)) {
       if (terrainAt(state.map, n).impassable || blocked.has(n)) continue;
       if (Math.abs(elevationAt(state.map, n) - elevationAt(state.map, h)) > ds.climb) continue;
       const first = h === unit.hex;
@@ -713,7 +712,6 @@ export interface Threat { unit: UnitId; owner: PlayerId; name: string; close: bo
  * to it faces it. `state` is the position to plan from, usually after the viewer's own orders.
  */
 export function threatsTo(state: GameState, viewer: PlayerId): Record<HexKey, Threat[]> {
-  const { cols, rows } = state.map;
   const out: Record<HexKey, Threat[]> = {};
   for (const e of alive(state).filter((u) => u.owner !== viewer).sort((a, b) => a.id.localeCompare(b.id))) {
     const ds = stats(state, e);
@@ -725,12 +723,13 @@ export function threatsTo(state: GameState, viewer: PlayerId): Record<HexKey, Th
       if (!t.from.includes(from)) t.from.push(from);
     };
     for (const r of moveReach(state, e)) {
-      for (const n of neighbors(r, cols, rows)) add(n, r, 'close');
+      for (const n of neighboursOn(state.map, r)) add(n, r, 'close');
       if (ds.range > 1 && !pinnedBy(state, { ...e, hex: r }, r).length) {
         const [rc, rr] = r.split(',').map(Number);
-        for (let row = Math.max(0, rr - ds.range); row <= Math.min(rows - 1, rr + ds.range); row++) {
-          for (let col = Math.max(0, rc - ds.range - 1); col <= Math.min(cols - 1, rc + ds.range + 1); col++) {
+        for (let row = rr - ds.range; row <= rr + ds.range; row++) {
+          for (let col = rc - ds.range - 1; col <= rc + ds.range + 1; col++) {
             const h = `${col},${row}`;
+            if (!onMap(state.map, h)) continue;
             const d = distance(r, h);
             if (d > 1 && d <= ds.range && canSee(state, r, h, ds.range)) add(h, r, 'fire');
           }

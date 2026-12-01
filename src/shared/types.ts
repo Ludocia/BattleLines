@@ -41,7 +41,24 @@ export interface Datasheet {
   range: number;
 }
 
-export interface GameMap {
+/**
+ * A battlefield. Games use a boundless WorldMap (#145), drawn from the seed at any hex; a GridMap is a
+ * finite map with its terrain written out, used by the tests and kept for fixed maps.
+ */
+export type GameMap = GridMap | WorldMap;
+
+/** The boundless battlefield (#145): no edges; every hex's terrain is worked out from these. */
+export interface WorldMap {
+  kind: 'world';
+  seed: number;
+  /** The era's terrain clusters: [type, clusters per 16×12 hexes, hexes per cluster]. */
+  clusters: [TerrainType, number, number][];
+  /** Terrain set by the setup: starting zones and objectives kept passable, objectives on clear ground (#107). */
+  overrides: Record<HexKey, TerrainType>;
+}
+
+export interface GridMap {
+  kind?: 'grid';
   cols: number;
   rows: number;
   /** Row-major: terrain[row * cols + col]. */

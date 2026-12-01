@@ -2,14 +2,14 @@
 // Hovering over a unit (tapping, on a touch screen) shows an info box with its details and what will
 // happen to it this turn (#34). Clicking one of your units selects it: a small orders strip gives its
 // move, facing and attack controls, and the map marks where it can go and whom it can attack.
-import { parse, neighbors, distance, arcOf, inBounds, toPixel, facingToward, FACING_ANGLES, FACING_ARROWS, FACING_NAMES } from '../shared/hex.js';
-import { TERRAIN, stepCost, fordsRiver, edgeKey, ROAD_STEP_COST, RIVER_CROSSING_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK } from '../shared/terrain.js';
+import { parse, neighbors, distance, arcOf, toPixel, facingToward, FACING_ANGLES, FACING_ARROWS, FACING_NAMES } from '../shared/hex.js';
+import { TERRAIN, stepCost, fordsRiver, edgeKey, ROAD_STEP_COST, RIVER_CROSSING_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK, hasRoad, hasRiver, terrainAt as mapTerrain, terrainTypeAt, elevationAt as mapElevation, onMap, neighboursOn, featuresIn } from '../shared/terrain.js';
 import type {
   AttackEvent, MoraleEvent, Facing, GameEvent, HexKey, PlayerId, PlayerOrders, PlayerView, Terrain, UnitId, VisibleUnit,
 } from '../shared/types.js';
 import type { AttackOption, TurnPreview, Threat } from '../shared/engine.js';
 import type { Army, Deployment, Placement } from '../shared/setup.js';
-import { SCENARIOS } from '../shared/setup.js';
+import { SCENARIOS, CENTRE, directionName } from '../shared/setup.js';
 import { FIRE_DEFENCE_OFFSET, MIN_HITS, HIT_DIVISOR } from '../shared/engine.js';
 import type { Datasheet } from '../shared/types.js';
 import { esc, openDialog } from './util.js';
@@ -122,6 +122,14 @@ const weakWhy = (o: { ranged: boolean; hits: number }) => (o.ranged && !o.hits
 /** An attack that doesn't beat the defence: it does only the minimum hit (#126), and its mark is grey. */
 const weak = (o: { attack: number; defence: number }) => o.attack - o.defence < MIN_HITS;
 
+/** The part of a boundless map drawn (#145), in offset columns and rows, kept per game so it only grows. */
+interface Area { c0: number; r0: number; c1: number; r1: number }
+const drawnAreas = new Map<string, Area>();
+/** The focus last chosen in each game (#145), kept from screen to screen. */
+const lastFocus = new Map<string, string>();
+/** Hexes drawn beyond the outermost unit, objective or starting zone. */
+const AREA_MARGIN = 8;
+
 /** The best attack a unit could make on an enemy this turn, and from where (#113). */
 type Reach = { option: AttackOption; hex: HexKey; facing: Facing | undefined; steps: number };
 
@@ -140,11 +148,15 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   let busy = false;
   let zoom = 1;
   const view = ctx.view;
+  /** What Fit map frames (#145): a player's id, 'objectives' or 'all'; at first the player whose turn it is. */
+  let focusOn: string = lastFocus.get(ctx.gameName) ?? ctx.me ?? ctx.current ?? 'all';
 
   // ---------------------------------------------------------------- helpers
 
-  const terrainAt = (hex: HexKey): Terrain => { const { col, row } = parse(hex); return TERRAIN[view.map.terrain[row * view.map.cols + col]]; };
-  const elevationAt = (hex: HexKey): number => { const { col, row } = parse(hex); return view.map.elevation[row * view.map.cols + col] ?? 0; };
+  const terrainAt = (hex: HexKey): Terrain => mapTerrain(view.map, hex);
+  const hasRoadOn = (a: HexKey, b: HexKey) => hasRoad(view.map, a, b);
+  const hasRiverOn = (a: HexKey, b: HexKey) => hasRiver(view.map, a, b);
+  const elevationAt = (hex: HexKey): number => mapElevation(view.map, hex);
   const player = (id: PlayerId) => ctx.players.find((p) => p.id === id);
   const colorOf = (ownerId: PlayerId) => SIDE_COLORS[player(ownerId)?.side ?? 0];
   const sideOf = (ownerId: PlayerId) => SIDE_NAMES[player(ownerId)?.side ?? 0];
@@ -156,7 +168,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   let placing: string | null = null; // unit type to place with the next click in the zone
   const zone = new Set(ctx.deploy?.zone ?? []);
   const spent = () => placements.reduce((n, pl) => n + (view.datasheets[pl.type]?.points ?? 0), 0);
-  const middle = `${Math.floor(view.map.cols / 2)},${Math.floor(view.map.rows / 2)}`;
+  const middle = view.map.kind === 'world' ? CENTRE : `${Math.floor(view.map.cols / 2)},${Math.floor(view.map.rows / 2)}`;
   /** Units being placed, shown like the player's own units. */
   function pendingUnits(): OwnUnit[] {
     const counts: Record<string, number> = {};
@@ -239,14 +251,57 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   /** The unit shown on a hex (#117), if any. */
   const unitAt = (hex: HexKey): VisibleUnit | undefined => units().find((u) => shownHex(u) === hex);
 
+  // ---- the drawn area (#145): a boundless map is drawn where the battle is, and the area only grows.
+  /** Every hex the battle involves: units (and where they will end), objectives, the starting zone, the reports' moves. */
+  function interest(): HexKey[] {
+    const hexes = [...units().flatMap((u) => [u.hex, shownHex(u)]), ...view.objectives, ...zone, ...(ctx.focus ?? []),
+      ...reportEvents().flatMap((e) => (e.type === 'move' ? e.path : []))];
+    return hexes.length ? hexes : [middle];
+  }
+  function areaFor(): Area {
+    if (view.map.kind !== 'world') return { c0: 0, r0: 0, c1: view.map.cols - 1, r1: view.map.rows - 1 };
+    const known = drawnAreas.get(ctx.gameName);
+    let c0 = known?.c0 ?? Infinity, r0 = known?.r0 ?? Infinity, c1 = known?.c1 ?? -Infinity, r1 = known?.r1 ?? -Infinity;
+    for (const h of interest()) {
+      const { col, row } = parse(h);
+      c0 = Math.min(c0, col - AREA_MARGIN); c1 = Math.max(c1, col + AREA_MARGIN);
+      r0 = Math.min(r0, row - AREA_MARGIN); r1 = Math.max(r1, row + AREA_MARGIN);
+    }
+    const a = { c0, r0, c1, r1 };
+    drawnAreas.set(ctx.gameName, a);
+    return a;
+  }
+  let area = areaFor();
+  /** A boundless map also fills the view at the current zoom, so zooming out never shows a blank margin. */
+  function fillView(a: Area, wrap: HTMLElement, z = zoom): Area {
+    if (view.map.kind !== 'world' || !wrap.clientWidth) return a;
+    const cols = Math.ceil((wrap.clientWidth / z - MARGIN * 2) / (Math.sqrt(3) * SIZE)) + 1;
+    const rows = Math.ceil((wrap.clientHeight / z - MARGIN * 2 - SIZE * 2) / (1.5 * SIZE)) + 2;
+    const out = { ...a };
+    const growC = cols - (a.c1 - a.c0 + 1);
+    if (growC > 0) { out.c0 -= Math.ceil(growC / 2); out.c1 += Math.floor(growC / 2); }
+    const growR = rows - (a.r1 - a.r0 + 1);
+    if (growR > 0) { out.r0 -= Math.ceil(growR / 2); out.r1 += Math.floor(growR / 2); }
+    drawnAreas.set(ctx.gameName, out);
+    return out;
+  }
+  const areaHexes = () => { const out: HexKey[] = []; for (let r = area.r0; r <= area.r1; r++) for (let c = area.c0; c <= area.c1; c++) out.push(`${c},${r}`); return out; };
+  const inArea = (hex: HexKey) => { const { col, row } = parse(hex); return col >= area.c0 && col <= area.c1 && row >= area.r0 && row <= area.r1; };
+  let features: { key: string; value: { roads: string[]; rivers: string[] } } | null = null;
+  function areaFeatures() {
+    const k = `${area.c0},${area.r0},${area.c1},${area.r1}`;
+    if (features?.key !== k) features = { key: k, value: featuresIn(view.map, areaHexes()) };
+    return features.value;
+  }
+
   function baseSize() {
-    const { cols, rows } = view.map;
     return {
-      w: Math.sqrt(3) * SIZE * (cols + 0.5) + MARGIN * 2,
-      h: 1.5 * SIZE * (rows - 1) + 2 * SIZE + MARGIN * 2,
+      w: Math.sqrt(3) * SIZE * (area.c1 - area.c0 + 1.5) + MARGIN * 2,
+      h: 1.5 * SIZE * (area.r1 - area.r0) + 2 * SIZE + MARGIN * 2,
     };
   }
-  const px = (hex: HexKey) => { const p = toPixel(hex, SIZE); return { x: p.x + MARGIN + SIZE, y: p.y + MARGIN + SIZE }; };
+  /** A hex's centre on the drawn map: offset from the drawn area's first row and column. */
+  const px = (hex: HexKey) => { const p = toPixel(hex, SIZE); return { x: p.x - Math.sqrt(3) * SIZE * area.c0 + MARGIN + SIZE, y: p.y - 1.5 * SIZE * area.r0 + MARGIN + SIZE }; };
   const polyline = (hexes: HexKey[]) => hexes.map((h) => { const p = px(h); return `${p.x.toFixed(1)},${p.y.toFixed(1)}`; }).join(' ');
 
   function hexPoints(cx: number, cy: number, r = SIZE): string {
@@ -268,7 +323,6 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     // From where the unit started the turn, with its whole move (#39): clicking a hex re-plans the move.
     const start = unit.hex;
     const budget = unit.move;
-    const { cols, rows } = view.map;
     // Enemies block the way. Friendly units can be passed through, but a move can't end on one
     // that is staying put, or where another friendly unit plans to end its move (#23). A friendly
     // unit that is moving away frees its current hex, so a column can still follow its leader.
@@ -279,14 +333,14 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     }
     // Engaging (#33): a unit that enters an enemy's front hexes stops there, so a route can't go on
     // from one (except from where the unit starts, which it may leave, drawing free attacks).
-    const engaged = new Set(others().flatMap((e) => neighbors(e.hex, cols, rows).filter((h) => arcOf(e.hex, e.facing, h) === 'front')));
+    const engaged = new Set(others().flatMap((e) => neighboursOn(view.map, e.hex).filter((h) => arcOf(e.hex, e.facing, h) === 'front')));
     const best = new Map<HexKey, { cost: number; prev: HexKey }>([[start, { cost: 0, prev: start }]]);
     const queue = [start];
     while (queue.length) {
       queue.sort((a, b) => best.get(a)!.cost - best.get(b)!.cost);
       const h = queue.shift()!;
       if (engaged.has(h) && h !== start) continue;
-      for (const n of neighbors(h, cols, rows)) {
+      for (const n of neighboursOn(view.map, h)) {
         const t = terrainAt(n);
         if (t.impassable || blocked.has(n)) continue;
         if (Math.abs(elevationAt(n) - elevationAt(h)) > unit.climb) continue; // too steep for this unit
@@ -429,7 +483,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   function riverNote(u: OwnUnit): string {
     if (!canOrder() || riverSaid) return '';
     const { routes } = reachable(u);
-    const cut = [u.hex, ...routes.keys()].some((h) => neighbors(h).some((n) => inBounds(n, view.map.cols, view.map.rows) && !routes.has(n) && n !== u.hex && fordsRiver(view.map, h, n)));
+    const cut = [u.hex, ...routes.keys()].some((h) => neighbors(h).some((n) => onMap(view.map, n) && !routes.has(n) && n !== u.hex && fordsRiver(view.map, h, n)));
     if (!cut) return '';
     riverSaid = true;
     return `A river cuts ${u.name}'s move short: ${RIVER_HOW}`;
@@ -561,7 +615,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     // Across a river (#154): name it, and say how to cross.
     // A river crossing from a hex it can reach, toward the hex clicked (roughly on the way).
     const onTheWay = (h: HexKey, n: HexKey) => distance(u.hex, n) + distance(n, hex) <= distance(u.hex, hex) + 1;
-    if ([u.hex, ...routes.keys()].some((h) => neighbors(h).some((n) => inBounds(n, view.map.cols, view.map.rows) && !routes.has(n) && fordsRiver(view.map, h, n) && onTheWay(h, n)))) return RIVER_NOTE;
+    if ([u.hex, ...routes.keys()].some((h) => neighbors(h).some((n) => onMap(view.map, n) && !routes.has(n) && fordsRiver(view.map, h, n) && onTheWay(h, n)))) return RIVER_NOTE;
     return 'the way is blocked: steep ground, or an enemy it must stop next to.';
   }
 
@@ -675,35 +729,104 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   }
 
   /** The zooms Fit map can give: the whole map, and on a phone the tappable fit to the map's height (#120). */
+  // ---- the focus (#145): Fit map frames one player's units, the objectives, or the whole battle.
+  /** The hexes the focus takes in: a player's units (where they will end), the objectives, or everything. */
+  function focusHexes(f = focusOn): HexKey[] {
+    if (f === 'objectives') return view.objectives.length ? view.objectives : [middle];
+    if (f === 'all') return interest();
+    const theirs = units().filter((u) => u.owner === f).map((u) => shownHex(u));
+    if (theirs.length) return theirs;
+    return f === ctx.me && zone.size ? [...zone] : [middle];
+  }
+  /** The box round some hexes on the drawn map, with a hex to spare on each side. */
+  function boxOf(hexes: HexKey[]) {
+    const pts = hexes.map((h) => px(h));
+    const pad = SIZE * 2;
+    const x0 = Math.min(...pts.map((p) => p.x)) - pad, x1 = Math.max(...pts.map((p) => p.x)) + pad;
+    const y0 = Math.min(...pts.map((p) => p.y)) - pad, y1 = Math.max(...pts.map((p) => p.y)) + pad;
+    return { x0, y0, x1, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
+  }
+  /** The zooms Fit map can give: framing the focus, and on a phone the nearest zoom big enough to tap (#120). */
   function fitZooms(): { both: number; tappable: number | null } {
     const wrap = document.getElementById('mapwrap');
     if (!wrap) return { both: zoom, tappable: null };
+    const b = boxOf(focusHexes());
+    const both = Math.min(wrap.clientWidth / (b.x1 - b.x0), wrap.clientHeight / (b.y1 - b.y0), 2);
+    return { both, tappable: smallScreen() && both < MIN_OPEN_ZOOM.touch ? MIN_OPEN_ZOOM.touch : null };
+  }
+  /**
+   * Glide to a zoom and a centre (#145): the view eases across rather than jumping, so the player keeps
+   * their bearings. While it moves only the drawing's size changes; it is drawn again at the end.
+   */
+  let gliding = 0;
+  function glideTo(z1: number, cx: number, cy: number): void {
+    const wrap = document.getElementById('mapwrap');
+    if (!wrap?.querySelector('svg')) return;
+    // A point given on the drawing moves when the drawn area grows to the west or north: follow it.
+    let origin = area;
+    const follow = () => { cx += Math.sqrt(3) * SIZE * (origin.c0 - area.c0); cy += 1.5 * SIZE * (origin.r0 - area.r0); origin = area; };
+    // Zooming out, draw the wider area first, so the edges never show blank on the way.
+    if (z1 < zoom && view.map.kind === 'world') { drawnAreas.set(ctx.gameName, fillView(areaFor(), wrap, z1)); renderMap(); follow(); }
+    const svg = wrap.querySelector('svg')!;
+    const z0 = zoom;
+    const x0 = (wrap.scrollLeft + wrap.clientWidth / 2) / zoom;
+    const y0 = (wrap.scrollTop + wrap.clientHeight / 2) / zoom;
     const { w, h } = baseSize();
-    const both = Math.min(wrap.clientWidth / w, wrap.clientHeight / h, 2);
-    const tappable = Math.min(2, Math.max(MIN_OPEN_ZOOM.touch, wrap.clientHeight / h));
-    return { both, tappable: smallScreen() && both < MIN_OPEN_ZOOM.touch ? tappable : null };
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const start = performance.now();
+    const run = ++gliding;
+    const DURATION = reduce ? 0 : 600;
+    const step = (now: number) => {
+      if (run !== gliding) return; // a newer glide took over
+      const t = DURATION ? Math.min(1, (now - start) / DURATION) : 1;
+      const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2; // ease in and out
+      const z = z0 + (z1 - z0) * e;
+      const x = x0 + (cx - x0) * e;
+      const y = y0 + (cy - y0) * e;
+      if (t < 1) {
+        svg.setAttribute('width', (w * z).toFixed(0));
+        svg.setAttribute('height', (h * z).toFixed(0));
+        wrap.scrollLeft = x * z - wrap.clientWidth / 2;
+        wrap.scrollTop = y * z - wrap.clientHeight / 2;
+        requestAnimationFrame(step);
+        return;
+      }
+      zoom = z1;
+      renderMap();
+      follow();
+      wrap.scrollLeft = cx * zoom - wrap.clientWidth / 2;
+      wrap.scrollTop = cy * zoom - wrap.clientHeight / 2;
+      rememberView();
+    };
+    requestAnimationFrame(step);
   }
   /** What Fit map will do next (#156): on a phone it alternates, so it says which. */
   function fitLabel(): string {
     const { tappable } = fitZooms();
     if (tappable === null) return 'Fit map';
-    return Math.abs(zoom - tappable) < 0.01 ? 'Whole map' : 'Fit to tap';
+    return Math.abs(zoom - tappable) < 0.01 ? 'Show all' : 'Fit to tap';
   }
   function zoomToFit(): void {
     const { both, tappable } = fitZooms();
-    // On a phone (#120) the whole map is too small to tap: fit its height instead, and scroll sideways.
-    // Pressed again from there (#137), it shows the whole map; a tap then zooms back in (#120).
+    const b = boxOf(focusHexes());
+    // On a phone (#120), framing everything may make the hexes too small to tap: it frames at a tappable
+    // size first, and pressed again (#137) shows it all; a tap then zooms back in (#120).
     if (tappable !== null) {
       if (Math.abs(zoom - tappable) < 0.01) {
-        setZoom(both);
-        say('The whole battlefield. Tap the map to zoom back in where you tap, or press Fit to tap.');
+        glideTo(both, b.cx, b.cy);
+        say('All of it. Tap the map to zoom back in where you tap, or press Fit to tap.');
       } else {
-        setZoom(tappable);
-        say('Fitted to the map\'s height, so the hexes are big enough to tap: scroll sideways for the rest, or press Whole map to see it all.');
+        glideTo(tappable, b.cx, b.cy);
+        say('Big enough to tap: scroll for the rest, or press Show all to see it all.');
       }
       return;
     }
-    setZoom(both);
+    glideTo(both, b.cx, b.cy);
+  }
+  function focusOptions(): string {
+    const opts = [...ctx.players.map((p) => [p.id, p.id === ctx.me ? `Your units` : `${p.name}'s units`] as const),
+      ...(view.objectives.length ? [['objectives', 'Objectives'] as const] : []), ['all', 'Whole battle'] as const];
+    return opts.map(([v, label]) => `<option value="${esc(v)}"${v === focusOn ? ' selected' : ''}>${esc(label)}</option>`).join('');
   }
   /** A touch screen, or a narrow one: hexes must stay big enough to tap (#120). */
   const smallScreen = () => touch || (document.getElementById('mapwrap')?.clientWidth ?? 1000) < 600;
@@ -746,32 +869,37 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
 
   function renderMap(): void {
     const wrap = document.getElementById('mapwrap')!;
-    const { cols, rows } = view.map;
+    // The drawn area grows to take in anything that has moved out toward its edge; the view is shifted to match,
+    // so nothing on screen jumps.
+    const before = area;
+    area = fillView(areaFor(), wrap);
+    const dx = Math.sqrt(3) * SIZE * (before.c0 - area.c0);
+    const dy = 1.5 * SIZE * (before.r0 - area.r0);
     const { w, h } = baseSize();
     const out: string[] = [];
     out.push(`<svg viewBox="0 0 ${w.toFixed(0)} ${h.toFixed(0)}" width="${(w * zoom).toFixed(0)}" height="${(h * zoom).toFixed(0)}" xmlns="http://www.w3.org/2000/svg">`);
     out.push(`<defs><marker id="arrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>`);
     // Terrain icons at every zoom (#64); zoomed out, a little larger in the hex so they stay readable.
     const iconScale = zoom >= 0.65 ? 0.6 : 0.75;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
+    for (let r = area.r0; r <= area.r1; r++) {
+      for (let c = area.c0; c <= area.c1; c++) {
         const hex = `${c},${r}`;
         const p = px(hex);
         // #53: the colour shows the elevation (lakes stay blue); an icon shows the terrain.
         const e = elevationAt(hex);
-        const type = view.map.terrain[r * cols + c];
+        const type = terrainTypeAt(view.map, hex);
         out.push(`<polygon class="hex" data-hex="${hex}" points="${hexPoints(p.x, p.y)}" fill="${type === 'water' ? TERRAIN.water.color : elevationColor(e)}"/>`);
         out.push(terrainIcon(type, p.x, p.y + SIZE * 0.1, iconScale));
       }
     }
     // Cliffs: edges where the ground drops 2 or more levels (too steep for most units).
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
+    for (let r = area.r0; r <= area.r1; r++) {
+      for (let c = area.c0; c <= area.c1; c++) {
         const hex = `${c},${r}`;
         const p = px(hex);
         neighbors(hex).forEach((n, dir) => {
           if (dir !== 0 && dir !== 4 && dir !== 5) return; // each shared edge once: E, SW, SE
-          if (!inBounds(n, cols, rows) || Math.abs(elevationAt(n) - elevationAt(hex)) < 2) return;
+          if (!onMap(view.map, n) || !inArea(n) || Math.abs(elevationAt(n) - elevationAt(hex)) < 2) return;
           const a = FACING_ANGLES[dir];
           const end = (deg: number) => `${(p.x + SIZE * Math.cos((deg * Math.PI) / 180)).toFixed(1)},${(p.y + SIZE * Math.sin((deg * Math.PI) / 180)).toFixed(1)}`;
           out.push(`<polyline class="cliff" points="${end(a - 30)} ${end(a + 30)}"/>`);
@@ -787,9 +915,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const end = (deg: number) => `${(p.x + SIZE * Math.cos((deg * Math.PI) / 180)).toFixed(1)},${(p.y + SIZE * Math.sin((deg * Math.PI) / 180)).toFixed(1)}`;
       return `${end(ang - 30)} ${end(ang + 30)}`;
     };
-    const rivers = new Set(view.map.rivers);
-    for (const k of view.map.rivers) out.push(`<polyline class="river" points="${edgeEnds(k)}"/>`);
-    for (const k of view.map.roads) {
+    const feats = areaFeatures();
+    const rivers = new Set(feats.rivers);
+    for (const k of feats.rivers) out.push(`<polyline class="river" points="${edgeEnds(k)}"/>`);
+    for (const k of feats.roads) {
       const [a, b] = k.split('|');
       if (rivers.has(k)) {
         const pa = px(a);
@@ -798,7 +927,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         out.push(`<polyline class="bridge" points="${at(0.3)} ${at(0.7)}"/>`);
       }
     }
-    for (const k of view.map.roads) out.push(`<polyline class="road" points="${polyline(k.split('|'))}"/>`);
+    for (const k of feats.roads) out.push(`<polyline class="road" points="${polyline(k.split('|'))}"/>`);
     view.objectives.forEach((hex, i) => {
       const p = px(hex);
       const owner = view.objectiveOwners[i];
@@ -878,7 +1007,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (th) {
       // Threats (#104): shaded by how many enemy units could strike there next turn.
       for (const [hex, list] of Object.entries(th.byHex)) {
-        if (!inBounds(hex, cols, rows)) continue;
+        if (!inArea(hex)) continue;
         const p = px(hex);
         // Three distinct levels (#116): shaded, then a dashed and a solid red border inside the hex.
         const lvl = Math.min(list.length, 3);
@@ -907,6 +1036,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     }
     out.push('</svg>');
     wrap.innerHTML = out.join('');
+    if (dx || dy) { wrap.scrollLeft += dx * zoom; wrap.scrollTop += dy * zoom; }
     const fitBtn = app.querySelector<HTMLButtonElement>('[data-zoom="fit"]');
     if (fitBtn) fitBtn.textContent = fitLabel(); // #156
     document.getElementById('zoomlevel')!.textContent = `${Math.round(zoom * 100)}%`;
@@ -930,13 +1060,11 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
    * "the north-east objective"; numbered if two would share a name.
    */
   function objectiveName(hex: HexKey): string {
+    // By its direction from the centre of the battle (#145); the one at the centre is the middle objective.
     const names = view.objectives.map((h) => {
-      const { col, row } = parse(h);
-      const x = col / Math.max(1, view.map.cols - 1);
-      const y = row / Math.max(1, view.map.rows - 1);
-      const ns = y < 0.34 ? 'north' : y > 0.66 ? 'south' : '';
-      const ew = x < 0.4 ? 'west' : x > 0.6 ? 'east' : '';
-      return ns && ew ? `${ns}-${ew}` : ns || ew || 'middle';
+      if (distance(h, middle) <= 1) return 'middle';
+      const a = toPixel(h, 1); const c = toPixel(middle, 1);
+      return directionName((Math.atan2(a.y - c.y, a.x - c.x) * 180) / Math.PI);
     });
     const i = view.objectives.indexOf(hex);
     if (i < 0) return 'an objective';
@@ -1210,14 +1338,12 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
    * do in battle, and its elevation; plain open ground gets a box too, for its elevation (#96).
    */
   function terrainHtml(hex: HexKey): string {
-    const type = view.map.terrain[(() => { const { col, row } = parse(hex); return row * view.map.cols + col; })()];
+    const type = terrainTypeAt(view.map, hex);
     const t = TERRAIN[type];
-    const around = neighbors(hex).filter((n) => inBounds(n, view.map.cols, view.map.rows));
-    const roads = new Set(view.map.roads);
-    const rivers = new Set(view.map.rivers);
-    const road = around.some((n) => roads.has(edgeKey(hex, n)));
-    const bridges = around.filter((n) => rivers.has(edgeKey(hex, n)) && roads.has(edgeKey(hex, n))).length;
-    const fords = around.filter((n) => rivers.has(edgeKey(hex, n)) && !roads.has(edgeKey(hex, n))).length;
+    const around = neighboursOn(view.map, hex);
+    const road = around.some((n) => hasRoadOn(hex, n));
+    const bridges = around.filter((n) => hasRiverOn(hex, n) && hasRoadOn(hex, n)).length;
+    const fords = around.filter((n) => hasRiverOn(hex, n) && !hasRoadOn(hex, n)).length;
     const drop = Math.max(0, ...around.map((n) => Math.abs(elevationAt(n) - elevationAt(hex))));
     const lines: string[] = [];
     const half = ROAD_STEP_COST === 0.5 ? '½' : String(ROAD_STEP_COST);
@@ -1572,6 +1698,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <span id="zoomlevel" class="small"></span>
       <button class="secondary small-btn" data-zoom="in" aria-label="Zoom in">+</button>
       <button class="secondary small-btn" data-zoom="fit">Fit map</button>
+      <select class="focus-pick small-btn" data-focus aria-label="What Fit map frames" title="What Fit map frames: a player's units, the objectives or the whole battle">${focusOptions()}</select>
       ${ctx.threats && !view.finished ? `<button class="secondary small-btn threat-toggle" data-threats aria-pressed="${threatsOn}" title="Shade the hexes enemy units could strike on their next turn">⚠ Threats</button>` : ''}
       ${ctx.mode === 'orders' ? /* #74 */ '<span class="undo"><button class="secondary small-btn" data-undo title="Undo the last change to your orders">↶ Undo</button><button class="secondary small-btn" data-clear title="Clear all your orders this turn">Clear all</button></span>' : ''}${ctx.mode === 'orders' ? `<button class="secondary small-btn coach-toggle" data-coach aria-pressed="${coachOn}" title="Tips for a first battle, at the moment they matter">Coach</button>` : ''}${ctx.onConcede ? '<button class="secondary small-btn concede" data-concede title="Give up the battle">Concede</button>' : ''}
       ${!setup && !viewOnly ? /* no use during deployment (#62), once the battle is over (#82) or the turn is sent (#83) */ `<span class="cycle"><button class="secondary small-btn" data-cycle="-1" aria-label="Previous unit" title="Previous unit">◀</button><span class="small">your units</span><button class="secondary small-btn" data-cycle="1" aria-label="Next unit" title="Next unit">▶</button></span>` : ''}
@@ -1762,6 +1889,13 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (hex) onHexClick(hex);
   });
 
+  // The focus picker (#145): frame another player's units, the objectives or the whole battle, gliding there.
+  app.querySelector<HTMLSelectElement>('[data-focus]')?.addEventListener('change', (ev) => {
+    focusOn = (ev.target as HTMLSelectElement).value;
+    lastFocus.set(ctx.gameName, focusOn);
+    say('');
+    zoomToFit();
+  });
   app.querySelector('.maptools')!.addEventListener('click', (ev) => {
     const z = (ev.target as Element).closest<HTMLElement>('[data-zoom]')?.dataset.zoom;
     if ((ev.target as Element).closest('[data-reports]')) return openReports();
@@ -1918,10 +2052,12 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       rememberView();
       return;
     }
-    const { w, h } = baseSize();
-    const fit = Math.min(wrap.clientWidth / w, wrap.clientHeight / h);
+    // Framing the focus (#145): at first the forces of the player whose turn it is, or their starting zone.
+    const b = boxOf(focusOn === ctx.current || focusOn === ctx.me ? focus : focusHexes());
+    const fit = Math.min(wrap.clientWidth / (b.x1 - b.x0), wrap.clientHeight / (b.y1 - b.y0));
     setZoom(Math.min(MAX_OPEN_ZOOM, Math.max(touch || frame.clientWidth < 600 ? MIN_OPEN_ZOOM.touch : MIN_OPEN_ZOOM.mouse, fit)));
-    centre();
+    wrap.scrollLeft = b.cx * zoom - wrap.clientWidth / 2;
+    wrap.scrollTop = b.cy * zoom - wrap.clientHeight / 2;
     rememberView();
   }
 }

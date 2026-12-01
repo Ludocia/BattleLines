@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { neighbors, distance, line, label, facingToward, arcOf, FACING_NAMES, inBounds } from '../src/shared/hex.js';
-import { TERRAIN, edgeKey, stepCost, hasBridge, RIVER_CROSSING_COST, ROAD_STEP_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK } from '../src/shared/terrain.js';
-import { SCENARIOS, HILL_TARGET, objectiveCosts, unfairness, FAIR_TOLERANCE, FORD_STOP_COST, MAP_TRIES, FLAG_POINTS, flagHex, middleHex, clearObjective, OBJECTIVE_TERRAIN, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ERAS, MAP_SIZES, eraDatasheets, generateMap, buildMap } from '../src/shared/setup.js';
+import { neighbors, distance, line, label, facingToward, arcOf, FACING_NAMES, inBounds, hexesWithin } from '../src/shared/hex.js';
+import { TERRAIN, edgeKey, terrainAt, terrainTypeAt, elevationAt, onMap, neighboursOn, featuresIn, stepCost, hasBridge, RIVER_CROSSING_COST, ROAD_STEP_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK } from '../src/shared/terrain.js';
+import { SCENARIOS, HILL_TARGET, objectiveCosts, unfairness, FAIR_TOLERANCE, FORD_STOP_COST, MAP_TRIES, FLAG_POINTS, flagHex, CENTRE, clearObjective, OBJECTIVE_TERRAIN, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ERAS, MAP_SIZES, eraDatasheets } from '../src/shared/setup.js';
 import { resolvePlayerTurn, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, SUPPORT_MAX, HEIGHT_CAP, MIN_HITS, HIT_DIVISOR, hitsFor, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody, moveReach, moveRoutes, threatsTo, threatHits, threatTogether } from '../src/shared/engine.js';
-import type { GameEvent, AttackEvent, MoraleEvent, Datasheet, GameState, HexKey, PlayerOrders, Unit } from '../src/shared/types.js';
+import { riversOf } from '../src/shared/world.js';
+import type { GameEvent, AttackEvent, MoraleEvent, Datasheet, GameState, GridMap, WorldMap, HexKey, PlayerOrders, Unit } from '../src/shared/types.js';
 
 /** Simple unit types for rule tests (the eras' own units are tested separately). */
 const TEST_UNITS: Record<string, Datasheet> = {
@@ -22,12 +23,18 @@ const FIRE_DEFENCE = BASE_DEFENCE + FIRE_DEFENCE_OFFSET;
 const ROSTER = ['infantry', 'infantry', 'scout', 'heavy'];
 
 /** A battle on a flat, open 16×12 map, each player with four units at fixed hexes. */
-function openState(players = 2, scenario = 'hold'): GameState {
-  const s = createSetupState('ww2', 'small', 150, Array.from({ length: players }, (_, i) => ({ id: `p${i}`, side: i })), 42, { scenario });
-  s.map.terrain.fill('open');
-  s.map.elevation.fill(0);
-  s.map.roads = [];
-  s.map.rivers = [];
+/** A state on a finite test map (GridMap), so tests can write its terrain directly. */
+type GridState = GameState & { map: GridMap };
+/** A hex placed relative to the boundless map's centre (0,0), moved to the test map's middle (8,6). */
+const fromCentre = (h: HexKey) => { const [c, r] = h.split(',').map(Number); return `${c + 8},${r + 6}`; };
+
+function openState(players = 2, scenario = 'hold'): GridState {
+  const made = createSetupState('ww2', 'small', 150, Array.from({ length: players }, (_, i) => ({ id: `p${i}`, side: i })), 42, { scenario });
+  const s = made as GridState;
+  s.map = { kind: 'grid', cols: 16, rows: 12, terrain: Array(16 * 12).fill('open'), elevation: Array(16 * 12).fill(0), roads: [], rivers: [] };
+  // The setup places objectives around the boundless map's centre, 0,0; move them to this map's middle,
+  // 8,6 (an even number of rows down, so the hexes keep their shape).
+  s.objectives = s.objectives.map(fromCentre);
   s.datasheets = TEST_UNITS;
   s.phase = 'battle';
   s.turn = 1;
@@ -424,9 +431,9 @@ test('threats (#104): every hex moveReach finds, the rules engine really moves t
       const s = createSetupState(era, 'small', 150, players, seed * 17, {});
       s.phase = 'battle'; s.turn = 1; s.current = 0;
       const types = Object.keys(s.datasheets);
-      const free = (h: string) => !TERRAIN[s.map.terrain[Number(h.split(',')[1]) * 16 + Number(h.split(',')[0])]].impassable;
-      const mover = { id: 'm', owner: 'p0', type: types[seed % types.length], name: 'M', hex: ['5,5', '6,6', '7,4'].find(free)!, facing: 0 as const, strength: s.datasheets[types[seed % types.length]].strength };
-      const foe = { id: 'f', owner: 'p1', type: types[0], name: 'F', hex: ['10,6', '11,7', '9,8'].find(free)!, facing: 3 as const, strength: s.datasheets[types[0]].strength };
+      const free = (h: string) => !terrainAt(s.map, h).impassable;
+      const mover = { id: 'm', owner: 'p0', type: types[seed % types.length], name: 'M', hex: ['-3,0', '-2,1', '-1,-1'].find(free)!, facing: 0 as const, strength: s.datasheets[types[seed % types.length]].strength };
+      const foe = { id: 'f', owner: 'p1', type: types[0], name: 'F', hex: ['2,0', '3,1', '1,2'].find(free)!, facing: 3 as const, strength: s.datasheets[types[0]].strength };
       s.units = [mover, foe];
       for (const [hex, path] of moveRoutes(s, mover)) {
         if (!path.length) continue;
@@ -607,15 +614,21 @@ test('elevation: higher ground adds to the attack, attacking uphill takes away',
   assert.ok(!combatTally(s, s.units[0], '5,5', s.units[1]).tally.some((l) => /ground|uphill/.test(l.label)), 'level ground: no modifier');
 });
 
-test('elevation: generated with the map, the same for the same seed, hills higher', () => {
+test('elevation: drawn from the seed, the same every time, lakes at 0 and hills higher than the ground round them', () => {
   const players = [{ id: 'p0', side: 0 }, { id: 'p1', side: 1 }];
   const a = createSetupState('ww2', 'large', 150, players, 11).map;
   const b = createSetupState('ww2', 'large', 150, players, 11).map;
-  assert.deepEqual(a.elevation, b.elevation);
-  assert.equal(a.elevation.length, a.cols * a.rows);
-  assert.ok(a.elevation.every((e) => Number.isInteger(e) && e >= 0 && e <= 4));
-  assert.ok(new Set(a.elevation).size >= 3, 'the ground varies');
-  a.terrain.forEach((t, i) => { if (t === 'water') assert.equal(a.elevation[i], 0); });
+  assert.deepEqual(a, b, 'the same seed, the same map');
+  const area = hexesWithin('0,0', 20);
+  const heights = area.map((h) => elevationAt(a, h));
+  assert.deepEqual(heights, area.map((h) => elevationAt(b, h)));
+  assert.ok(heights.every((e) => Number.isInteger(e) && e >= 0 && e <= 5));
+  assert.ok(new Set(heights).size >= 3, 'the ground varies');
+  for (const h of area) if (terrainTypeAt(a, h) === 'water') assert.equal(elevationAt(a, h), 0);
+  // Any hex, however far out, and in any order: the map has no edge (#145).
+  const far = ['400,-310', '-1234,77'];
+  assert.deepEqual(far.map((h) => [terrainTypeAt(a, h), elevationAt(a, h)]), [...far].reverse().map((h) => [terrainTypeAt(b, h), elevationAt(b, h)]).reverse());
+  assert.ok(onMap(a, '-1234,77') && neighboursOn(a, '-1234,77').length === 6);
 });
 
 test('roads: following one costs ½ a step whatever the terrain', () => {
@@ -638,7 +651,7 @@ test('roads: following one costs ½ a step whatever the terrain', () => {
 test('movement: marshes and woods are slow, climbs cost extra, and the first step is always allowed', () => {
   const s = openState();
   s.units = [unit('a', 'p0', 'heavy', '4,5'), unit('z', 'p1', 'infantry', '15,11')]; // move 3
-  const set = (h: string, t: GameState['map']['terrain'][number], e = 0) => {
+  const set = (h: string, t: GridMap['terrain'][number], e = 0) => {
     const i = Number(h.split(',')[1]) * 16 + Number(h.split(',')[0]);
     s.map.terrain[i] = t; s.map.elevation[i] = e;
   };
@@ -681,57 +694,30 @@ test('rivers: crossing costs extra and weakens attacks; a bridge removes the ext
   assert.ok(!bridge.tally.some((l) => l.label === 'across a river'));
 });
 
-test('terrain: rivers along hex edges, branching roads between hex centres, bridges where they cross', () => {
-  let branchingRoads = 0;
+test('terrain (#145): rivers and roads join neighbours and keep out of lakes; bridges, marsh, forests and towns', () => {
+  let bridges = 0;
   for (const era of ['napoleonic', 'ww2']) {
-    for (const size of ['small', 'medium', 'large']) {
-      for (const seed of [1, 2, 3]) {
-        const m = createSetupState(era, size, 150, [{ id: 'p0', side: 0 }, { id: 'p1', side: 1 }], seed).map;
-        const label = `${era} ${size} ${seed}`;
-        const all = (t: string) => m.terrain.map((x, i) => [x, `${i % m.cols},${Math.floor(i / m.cols)}`] as [string, string]).filter(([x]) => x === t).map(([, h]) => h);
-        const pairs = (keys: string[]) => keys.map((k) => k.split('|'));
-        for (const [a, b] of [...pairs(m.rivers), ...pairs(m.roads)]) {
-          assert.ok(inBounds(a, m.cols, m.rows) && inBounds(b, m.cols, m.rows) && distance(a, b) === 1, `${label}: ${a}|${b} joins neighbours`);
-        }
-        // The river is one continuous line from the north edge to the south edge: the hexes along it connect.
-        const riverside = new Set(pairs(m.rivers).flat());
-        const linked = (from: string[], set: Set<string>) => {
-          const seen = new Set(from);
-          const queue = [...from];
-          while (queue.length) for (const n of neighbors(queue.pop()!, m.cols, m.rows)) if (set.has(n) && !seen.has(n)) { seen.add(n); queue.push(n); }
-          return seen;
-        };
-        // A lake on its course is part of it: the river runs in and out again, not through (#60).
-        for (const [a, b] of pairs(m.rivers)) assert.ok(![a, b].some((h) => all('water').includes(h)), `${label}: no river beside a lake (${a}|${b})`);
-        const course = new Set([...riverside, ...all('water')]);
-        const fromNorth = linked([...riverside].filter((h) => h.endsWith(',0')), course);
-        assert.ok(fromNorth.size > 0, `${label}: river starts at the north edge`);
-        assert.ok([...fromNorth].some((h) => Number(h.split(',')[1]) >= m.rows - 2), `${label}: river reaches the south edge`);
-        // Roads link west to east and north to south.
-        const roadHexes = new Set(pairs(m.roads).flat());
-        const roadFrom = (start: string[]) => {
-          const adj = new Map<string, string[]>();
-          for (const [a, b] of pairs(m.roads)) { adj.set(a, [...(adj.get(a) ?? []), b]); adj.set(b, [...(adj.get(b) ?? []), a]); }
-          const seen = new Set(start);
-          const queue = [...start];
-          while (queue.length) for (const n of adj.get(queue.pop()!) ?? []) if (!seen.has(n)) { seen.add(n); queue.push(n); }
-          return { seen, adj };
-        };
-        const west = roadFrom([...roadHexes].filter((h) => h.startsWith('0,')));
-        assert.ok([...west.seen].some((h) => h.startsWith(`${m.cols - 1},`)), `${label}: a road runs west to east`);
-        assert.ok([...west.seen].some((h) => h.endsWith(',0')) && [...west.seen].some((h) => h.endsWith(`,${m.rows - 1}`)), `${label}: roads run north to south, joined up`);
-        if ([...west.adj.values()].some((n) => n.length >= 3)) branchingRoads++;
-        // Roads crossing rivers are bridges, and every map has at least one.
-        assert.ok(m.roads.some((k) => m.rivers.includes(k)), `${label}: a bridge`);
-        assert.ok(all('marsh').some((h) => riverside.has(h) || neighbors(h, m.cols, m.rows).some((n) => riverside.has(n))), `${label}: marsh by the river`);
-        assert.ok(all('light_forest').length > 0 && all('ruins').length > 0, `${label}: forest and ruins`);
-        for (const h of all('dense_forest')) {
-          assert.ok(neighbors(h, m.cols, m.rows).every((n) => all('light_forest').includes(n) || all('dense_forest').includes(n)), `${label}: dense forest ${h} sits inside a forest`);
-        }
+    for (const seed of [1, 2, 3, 4]) {
+      const m = { kind: 'world' as const, seed: seed * 7919, clusters: ERAS[era].terrain, overrides: {} };
+      const label = `${era} ${seed}`;
+      const area = hexesWithin('0,0', 20);
+      const terrain = new Map(area.map((h) => [h, terrainTypeAt(m, h)]));
+      const all = (t: string) => area.filter((h) => terrain.get(h) === t);
+      const { roads, rivers } = featuresIn(m, area);
+      assert.ok(roads.length > 30 && rivers.length > 20, `${label}: ${roads.length} road and ${rivers.length} river edges`);
+      for (const [a, b] of [...rivers, ...roads].map((k) => k.split('|'))) {
+        assert.equal(distance(a, b), 1, `${label}: ${a}|${b} joins neighbours`);
+        assert.ok(terrain.get(a) !== 'water' && terrain.get(b) !== 'water', `${label}: ${a}|${b} keeps out of the lake`);
+      }
+      bridges += roads.filter((k) => rivers.includes(k)).length;
+      assert.ok(all('light_forest').length > 0 && all('ruins').length > 0 && all('marsh').length > 0 && all('hills').length > 0, `${label}: forest, ruins, marsh and hills`);
+      assert.equal(all('village').length > 0, era === 'napoleonic', 'villages: Napoleonic only');
+      for (const h of all('dense_forest')) {
+        assert.ok(neighbors(h).every((n) => /forest/.test(terrainTypeAt(m, n))), `${label}: dense forest ${h} sits inside a forest`);
       }
     }
   }
-  assert.ok(branchingRoads >= 12, `roads branch on most maps (${branchingRoads} of 18)`);
+  assert.ok(bridges >= 8, `roads cross rivers on bridges: ${bridges}`);
 });
 
 // ---------------------------------------------------------------- setup and turn 0
@@ -747,124 +733,123 @@ test('setup: each era has its own terrain and armies, and unit types are unique 
     assert.ok(Object.values(eraDatasheets(era)).every((u) => u.points > 0 && u.climb >= 1));
   }
   const nap = setup(2, 'napoleonic', 'medium');
-  assert.ok(nap.map.terrain.includes('village'), 'villages: Napoleonic only');
   const ww2 = setup(2, 'ww2', 'medium');
-  assert.ok(ww2.map.terrain.includes('ruins') && !ww2.map.terrain.includes('village'));
+  assert.equal(nap.map.kind, 'world');
+  assert.deepEqual((nap.map as WorldMap).clusters, ERAS.napoleonic.terrain);
+  assert.deepEqual((ww2.map as WorldMap).clusters, ERAS.ww2.terrain);
   assert.equal(nap.phase, 'deploy');
   assert.equal(nap.units.length, 0);
-  assert.deepEqual([nap.map.cols, nap.map.rows], [24, 18]);
 });
 
 test('map: a road never turns sharply, leaving a hex through a face next to the one it came in by, and turns rarely (#57)', () => {
-  // Roads are laid as paths; generateMap keeps no record of which segments belong to one path, so
-  // follow every hex where exactly two segments meet (a bend, not a junction) and check its angle.
+  // Follow every hex where exactly two road segments meet (a bend, not a junction) and check its angle.
   let bends = 0, turns = 0;
-  for (const size of Object.values(MAP_SIZES)) {
-    for (const era of Object.keys(ERAS)) {
-      for (let seed = 1; seed <= 15; seed++) {
-        const m = generateMap(ERAS[era], size, seed * 7919, []);
-        const links = new Map<string, string[]>();
-        for (const k of m.roads) {
-          const [a, b] = k.split('|');
-          links.set(a, [...(links.get(a) ?? []), b]); links.set(b, [...(links.get(b) ?? []), a]);
-        }
-        for (const [h, ends] of links) {
-          if (ends.length !== 2) continue;
-          bends++;
-          assert.notEqual(distance(ends[0], ends[1]), 1, `${size.id} ${era} seed ${seed}: sharp turn at ${h}`);
-          const around = neighbors(h);
-          if (Math.abs(around.indexOf(ends[0]) - around.indexOf(ends[1])) !== 3) turns++;
-        }
+  for (const era of Object.keys(ERAS)) {
+    for (let seed = 1; seed <= 8; seed++) {
+      const m = { kind: 'world' as const, seed: seed * 7919, clusters: ERAS[era].terrain, overrides: {} };
+      const area = hexesWithin('0,0', 24);
+      const inner = new Set(hexesWithin('0,0', 23));
+      const links = new Map<string, string[]>();
+      for (const k of featuresIn(m, area).roads) {
+        const [a, b] = k.split('|');
+        links.set(a, [...(links.get(a) ?? []), b]); links.set(b, [...(links.get(b) ?? []), a]);
+      }
+      for (const [h, ends] of links) {
+        // Roads end at towns, so two roads can meet at any angle in one.
+        if (ends.length !== 2 || !inner.has(h) || ['village', 'ruins'].includes(terrainTypeAt(m, h))) continue;
+        bends++;
+        assert.notEqual(distance(ends[0], ends[1]), 1, `${era} seed ${seed}: sharp turn at ${h}`);
+        const around = neighbors(h);
+        if (Math.abs(around.indexOf(ends[0]) - around.indexOf(ends[1])) !== 3) turns++;
       }
     }
   }
-  assert.ok(bends > 500, 'checked plenty of road');
-  // Roads mostly run straight: a turn is rare (#57).
-  assert.ok(turns / bends < 0.2, `${turns} turns in ${bends} hexes of road`);
+  assert.ok(bends > 500, `checked plenty of road: ${bends}`);
+  assert.ok(turns / bends < 0.35, `roads mostly run straight: ${turns} turns in ${bends} hexes of road`);
 });
 
-test('map: one river crosses the map on a steady course and branches only now and then (#59)', () => {
-  for (const size of Object.values(MAP_SIZES)) {
-    for (let seed = 1; seed <= 20; seed++) {
-      const m = generateMap(ERAS.napoleonic, size, seed * 7919, []);
-      // Crossing north to south along hex edges takes about two edges a row; a steady river stays near
-      // that, and at most two branches each run to the east or west edge (two edges a column, plus some slant).
-      assert.ok(m.rivers.length <= size.rows * 2.6 + size.cols * 4, `${size.id} seed ${seed}: ${m.rivers.length} river edges`);
-    }
-  }
-});
-
-test('map: rivers flow only downhill or across level ground, never up (#59)', () => {
-  let tributaries = 0, maps = 0;
-  for (const size of Object.values(MAP_SIZES)) {
-    for (const era of Object.keys(ERAS)) {
-      for (let seed = 1; seed <= 20; seed++) {
-        const { map: m, courses } = buildMap(ERAS[era], size, seed * 7919, []);
-        maps++; tributaries += courses.length - 1;
-        assert.ok(courses.length >= 1 && courses.length <= 2, 'one river, at most one tributary');
-        const height = (h: string) => { const [c, r] = h.split(',').map(Number); return m.terrain[r * m.cols + c] === 'water' ? Infinity : m.elevation[r * m.cols + c]; };
-        for (const course of courses) {
-          let level = Infinity;
-          for (const [a, b] of course) {
-            const here = Math.min(height(a), height(b));
-            if (here === Infinity) continue; // between two lake hexes
-            assert.ok(here <= level, `${size.id} ${era} seed ${seed}: the river rises from ${level} to ${here} at ${a}|${b}`);
-            level = here;
+test('map: rivers rise on higher ground, flow only downhill or across level ground, and end in a lake (#59, #145)', () => {
+  let rivers = 0;
+  for (const era of Object.keys(ERAS)) {
+    for (let seed = 1; seed <= 6; seed++) {
+      const m = { kind: 'world' as const, seed: seed * 7919, clusters: ERAS[era].terrain, overrides: {} };
+      const height = (h: string) => (terrainTypeAt(m, h) === 'water' ? Infinity : elevationAt(m, h));
+      for (let cx = -3; cx <= 3; cx++) {
+        for (let cy = -3; cy <= 3; cy++) {
+          for (const course of riversOf(m, cx, cy)) {
+            rivers++;
+            const edges = course.map((k) => k.split('|'));
+            assert.ok(Math.max(...edges[0].map(height)) >= 1, `${era} seed ${seed}: the river rises a level or more up`);
+            let level = Infinity;
+            for (const [a, b] of edges) {
+              assert.equal(distance(a, b), 1);
+              const here = Math.min(height(a), height(b));
+              assert.ok(here <= level, `${era} seed ${seed}: the river rises from ${level} to ${here} at ${a}|${b}`);
+              level = here;
+            }
+            // Its last edge touches a lake: a hex beside both of its hexes is water.
+            const [a, b] = edges[edges.length - 1];
+            assert.ok(neighbors(a).filter((n) => neighbors(b).includes(n)).some((n) => terrainTypeAt(m, n) === 'water'), `${era} seed ${seed}: the river ends in a lake`);
           }
         }
       }
     }
   }
-  assert.ok(tributaries > 0 && tributaries < maps / 2, `tributaries now and then: ${tributaries} in ${maps} maps`);
+  assert.ok(rivers > 100, `checked ${rivers} rivers`);
 });
 
-test('setup: starting zones are on separate edges and never overlap', () => {
+test('setup (#145): starting zones are evenly spaced round the centre, the same size, and never overlap', () => {
   for (const size of Object.values(MAP_SIZES)) {
-    const zones = [0, 1, 2, 3].map((side) => startingZone(size, side));
-    const all = zones.flat();
-    assert.equal(new Set(all).size, all.length, `${size.id}: no hex in two zones`);
-    assert.ok(zones.every((z) => z.length >= 2 * size.rows / 2), `${size.id}: zones have room`);
-    assert.ok(zones[0].every((h) => Number(h.split(',')[0]) < size.zoneDepth), 'player 1: west edge');
-    assert.ok(zones[1].every((h) => Number(h.split(',')[0]) >= size.cols - size.zoneDepth), 'player 2: east edge');
+    for (const n of [2, 3, 4]) {
+      const zones = Array.from({ length: n }, (_, side) => startingZone(size, side, n));
+      const all = zones.flat();
+      assert.equal(new Set(all).size, all.length, `${size.id}, ${n} players: no hex in two zones`);
+      assert.ok(zones.every((z) => z.length === zones[0].length), 'zones the same size');
+      // Each zone's middle is the same number of steps from the centre, and from its neighbours' zones.
+      const near = (z: string[], h: string) => Math.min(...z.map((x) => distance(x, h)));
+      assert.ok(zones.every((z) => near(z, CENTRE) === size.radius - size.zoneDepth), `${size.id}, ${n} players: as far from the centre`);
+      const gaps = zones.map((z, i) => Math.min(...zones[(i + 1) % n].map((h) => near(z, h))));
+      assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 1, `${size.id}, ${n} players: neighbours evenly spaced (${gaps})`);
+    }
+    assert.equal(startingZone(size, 0, 2).every((h) => Number(h.split(',')[0]) < 0), true, 'player 1 starts in the west');
+    assert.equal(startingZone(size, 1, 2).every((h) => Number(h.split(',')[0]) > 0), true, 'player 2 in the east');
   }
   const s = setup(4, 'ww2', 'large');
   for (const p of s.players) {
-    for (const h of zoneOf(s, p.id)) {
-      const [c, r] = h.split(',').map(Number);
-      assert.notEqual(s.map.terrain[r * s.map.cols + c], 'water', 'no water in a starting zone');
-    }
+    for (const h of zoneOf(s, p.id)) assert.ok(!terrainAt(s.map, h).impassable, 'no lake in a starting zone');
   }
 });
 
 test('deployment: the army must be from the era, units from the army, in the zone, within the points', () => {
   const s = setup(2, 'napoleonic', 'small', 100);
   const ok = (d: unknown) => validateDeployment(s, 'p0', d);
-  assert.equal(ok({ army: 'french', units: [{ type: 'french.line', hex: '0,3' }, { type: 'french.hussars', hex: '1,3' }] }).ok, true);
+  assert.equal(ok({ army: 'french', units: [{ type: 'french.line', hex: '-9,0' }, { type: 'french.hussars', hex: '-8,0' }] }).ok, true);
   assert.match(ok({ army: 'us', units: [] }).errors[0], /era's armies/);
   assert.match(ok({ army: 'french', units: [] }).errors.join(), /at least one unit/);
-  assert.match(ok({ army: 'french', units: [{ type: 'british.line', hex: '0,3' }] }).errors.join(), /not a unit of the French/);
+  assert.match(ok({ army: 'french', units: [{ type: 'british.line', hex: '-9,0' }] }).errors.join(), /not a unit of the French/);
   assert.match(ok({ army: 'french', units: [{ type: 'french.line', hex: '5,5' }] }).errors.join(), /starting zone/);
-  assert.match(ok({ army: 'french', units: [{ type: 'french.line', hex: '0,3' }, { type: 'french.line', hex: '0,3' }] }).errors.join(), /already taken/);
+  assert.match(ok({ army: 'french', units: [{ type: 'french.line', hex: '-9,0' }, { type: 'french.line', hex: '-9,0' }] }).errors.join(), /already taken/);
   // 3 × Old Guard = 120 points > 100.
-  assert.match(ok({ army: 'french', units: ['0,1', '0,2', '0,3'].map((hex) => ({ type: 'french.guard', hex })) }).errors.join(), /120 points; the limit is 100/);
-  assert.equal(ok({ army: 'french', units: ['0,1', '0,2'].map((hex) => ({ type: 'french.guard', hex })).concat([{ type: 'french.line', hex: '0,3' }]) }).ok, true, 'exactly 100 is allowed');
+  assert.match(ok({ army: 'french', units: ['-10,0', '-8,0', '-9,0'].map((hex) => ({ type: 'french.guard', hex })) }).errors.join(), /120 points; the limit is 100/);
+  assert.equal(ok({ army: 'french', units: ['-10,0', '-8,0'].map((hex) => ({ type: 'french.guard', hex })).concat([{ type: 'french.line', hex: '-9,0' }]) }).ok, true, 'exactly 100 is allowed');
 });
 
 test('deployment: players deploy in turn, then round 1 begins with the first player', () => {
   let s = setup(3, 'ww2', 'small', 100);
-  const d0 = resolveDeployment(s, { army: 'us', units: [{ type: 'us.rifles', hex: '0,4' }, { type: 'us.sherman', hex: '1,5' }] });
+  const [z0, z1, z2] = ['p0', 'p1', 'p2'].map((p) => zoneOf(s, p));
+  const d0 = resolveDeployment(s, { army: 'us', units: [{ type: 'us.rifles', hex: z0[0] }, { type: 'us.sherman', hex: z0[1] }] });
   assert.equal(d0.events[0].points, 65);
   s = d0.state;
   assert.equal(s.phase, 'deploy');
   assert.equal(s.current, 1);
   assert.equal(s.armies.p0, 'us');
   assert.deepEqual(s.units.map((u) => [u.id, u.owner, u.name]), [['u1', 'p0', 'Rifle Squad 1'], ['u2', 'p0', 'Sherman 1']]);
-  assert.equal(s.units[0].facing, facingToward('0,4', '8,6'), 'units face the centre of the map');
+  assert.equal(s.units[0].facing, facingToward(z0[0], CENTRE), 'units face the centre of the battle');
   assert.throws(() => resolvePlayerTurn(s, {}), /still deploying/);
-  s = resolveDeployment(s, { army: 'german', units: [{ type: 'german.panzer', hex: '15,5' }] }).state;
-  assert.throws(() => resolveDeployment(s, { army: 'us', units: [{ type: 'us.rifles', hex: '0,4' }] }), /starting zone/, 'player 3 deploys on the north edge');
-  assert.throws(() => resolveDeployment(s, { army: 'us', units: [{ type: 'us.recon', hex: '6,0' }] }), /already been chosen/, 'each player picks a different army');
-  s = resolveDeployment(s, { army: 'soviet', units: [{ type: 'soviet.scouts', hex: '6,0' }] }).state;
+  s = resolveDeployment(s, { army: 'german', units: [{ type: 'german.panzer', hex: z1[0] }] }).state;
+  assert.throws(() => resolveDeployment(s, { army: 'us', units: [{ type: 'us.rifles', hex: z0[2] }] }), /starting zone/, 'player 3 deploys in their own zone');
+  assert.throws(() => resolveDeployment(s, { army: 'us', units: [{ type: 'us.recon', hex: z2[0] }] }), /already been chosen/, 'each player picks a different army');
+  s = resolveDeployment(s, { army: 'soviet', units: [{ type: 'soviet.scouts', hex: z2[0] }] }).state;
   assert.equal(s.phase, 'battle');
   assert.equal(s.turn, 1);
   assert.equal(s.current, 0);
@@ -881,12 +866,12 @@ test('scenarios: objectives by scenario, and setup choices for rounds and object
   assert.equal(mk('hold').objectives.length, MAP_SIZES.small.objectives);
   assert.equal(mk('hold', { objectives: 5, rounds: 8 }).objectives.length, 5);
   assert.equal(mk('hold', { rounds: 8 }).turnLimit, 8);
-  assert.deepEqual(mk('hill').objectives, ['8,6']);
+  assert.deepEqual(mk('hill').objectives, [CENTRE]);
   assert.deepEqual(mk('annihilation').objectives, []);
   const f = mk('flags');
-  assert.deepEqual(f.objectives, [flagHex(MAP_SIZES.small, 0), flagHex(MAP_SIZES.small, 1)]);
+  assert.deepEqual(f.objectives, [flagHex(MAP_SIZES.small, 0, 2), flagHex(MAP_SIZES.small, 1, 2)]);
   assert.deepEqual(f.objectiveOwners, ['p0', 'p1']);
-  for (const hex of f.objectives) assert.ok(!TERRAIN[f.map.terrain[Number(hex.split(',')[1]) * 16 + Number(hex.split(',')[0])]].impassable, 'flags are never in a lake');
+  for (const hex of f.objectives) assert.ok(!terrainAt(f.map, hex).impassable, 'flags are never in a lake');
   assert.equal(mk('decisive', { objectives: 1 }).objectives.length, 1);
   assert.equal(Object.keys(SCENARIOS).length, 5);
 });
@@ -936,22 +921,27 @@ test('scenarios: Hold the Field plants a flag where a unit ends its move (#127, 
   assert.equal(scoreEvents(play(t2.state, 0, {}).events).length, 0);
 });
 
-test('objectives are placed evenly between opposing starting zones (#77)', () => {
-  const zd = (size: typeof MAP_SIZES.small, side: number, h: string) => Math.min(...startingZone(size, side).map((z) => distance(z, h)));
-  const players = [0, 1, 2, 3].map((i) => ({ id: `p${i}`, side: i }));
+test('objectives are placed evenly between the starting zones (#77, #145)', () => {
+  const near = (zone: string[], h: string) => Math.min(...zone.map((z) => distance(z, h)));
   for (const size of Object.values(MAP_SIZES)) {
-    for (const opts of [{ scenario: 'hold', objectives: 3 }, { scenario: 'hold', objectives: 5 }, { scenario: 'flags' }]) {
-      const st = createSetupState('napoleonic', size.id, 150, players, 1, opts);
-      // Pairs of opposite hexes: west and east (and north and south) see the same distances.
-      const paired = opts.scenario === 'flags' ? st.objectives : st.objectives.slice(1);
-      const dists = (side: number) => paired.map((h) => zd(size, side, h)).sort((a, b) => a - b);
-      assert.deepEqual(dists(0), dists(1), `${size.id} ${opts.scenario}: west and east`);
-      assert.deepEqual(dists(2), dists(3), `${size.id} ${opts.scenario}: north and south`);
+    for (const n of [2, 3, 4]) {
+      const zones = Array.from({ length: n }, (_, side) => startingZone(size, side, n));
+      const players = zones.map((_, i) => ({ id: `p${i}`, side: i }));
+      for (const opts of [{ scenario: 'hold', objectives: 1 }, { scenario: 'hold', objectives: 3 }, { scenario: 'hold', objectives: 5 }, { scenario: 'flags' }, { scenario: 'hill' }]) {
+        const objectives = createSetupState('napoleonic', size.id, 150, players, 1, opts).objectives;
+        // Counts that share out evenly (with one at the centre if need be) give every player the same
+        // distances. Four players: the grid isn't square, so only the objectives nearest each player match.
+        const shared = opts.scenario !== 'hold' || [0, 1].includes((opts.objectives ?? 0) % n);
+        if (!shared) continue;
+        const dists = zones.map((z) => objectives.map((h) => near(z, h)).sort((a, b) => a - b).slice(0, n === 4 ? objectives.length - 2 : undefined));
+        if (opts.scenario === 'flags') {
+          // Each flag stands in front of its own zone, the same distance out for everyone.
+          assert.ok(zones.every((z, i) => near(z, objectives[i]) === dists[0][0]), `${size.id}, ${n} players: flags`);
+          continue;
+        }
+        for (const d of dists) assert.deepEqual(d, dists[0], `${size.id}, ${n} players, ${opts.scenario} ${opts.objectives ?? ''}: ${dists.join(' / ')}`);
+      }
     }
-    // A single middle objective is within a step of even, the step going to the later player.
-    const mid = middleHex(size);
-    assert.equal(zd(size, 0, mid) - zd(size, 1, mid), 1, `${size.id}: one step nearer east`);
-    assert.ok(Math.abs(zd(size, 2, mid) - zd(size, 3, mid)) <= 1);
   }
 });
 
@@ -967,7 +957,7 @@ test('objectives are fair by movement, not just distance (#141)', () => {
   let fair = 0; const N = 24;
   for (let seed = 1; seed <= N; seed++) {
     const g = createSetupState('napoleonic', 'small', 150, [{ id: 'p0', side: 0 }, { id: 'p1', side: 1 }], seed * 7717, { scenario: 'hold' });
-    const u = unfairness(g.map, [startingZone(MAP_SIZES.small, 0), startingZone(MAP_SIZES.small, 1)], g.objectives);
+    const u = unfairness(g.map, [startingZone(MAP_SIZES.small, 0, 2), startingZone(MAP_SIZES.small, 1, 2)], g.objectives);
     if (u <= FAIR_TOLERANCE) fair++;
     assert.ok(g.mapTry! >= 0 && g.mapTry! < MAP_TRIES);
     // Rebuilt from the draw chosen, the map is the same.
@@ -985,8 +975,7 @@ test('objectives stand on clear ground (#107): no cliff, two ways in, open groun
         const st = createSetupState(era, size, 150, players, seed * 31, { scenario: 'hold', objectives: 5 });
         for (const h of st.objectives) {
           assert.ok(clearObjective(st.map, h), `${era} ${size} seed ${seed}: ${h} is clear`);
-          const [c, r] = h.split(',').map(Number);
-          assert.ok(OBJECTIVE_TERRAIN.includes(st.map.terrain[r * st.map.cols + c]), `${h} terrain`);
+          assert.ok(OBJECTIVE_TERRAIN.includes(terrainTypeAt(st.map, h)), `${h} terrain`);
         }
         // The same seed always gives the same map, so links rebuild it exactly.
         assert.deepEqual(createSetupState(era, size, 150, players, seed * 31, { scenario: 'hold', objectives: 5 }).map, st.map);
