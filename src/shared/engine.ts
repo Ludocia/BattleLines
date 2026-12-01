@@ -620,6 +620,7 @@ export function boardView(state: GameState, viewer: PlayerId | null): PlayerView
     finished: state.finished,
     result: state.result,
     era: state.era,
+    events: !!state.events,
     active: state.events?.active ?? [],
     weather: weatherOf(state),
     eliminated: state.phase === 'deploy' ? [] : state.players.filter((p) => !alive(state).some((u) => u.owner === p.id)).map((p) => p.id),

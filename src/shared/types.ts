@@ -321,8 +321,9 @@ export interface PlayerView {
   finished: boolean;
   result: GameResult | null;
   eliminated: PlayerId[];
-  /** Random events (#176): the cards in force, and the weather they make; the era, for the cards' names. */
+  /** Random events (#176): whether the game has them, the cards in force, and the weather they make; the era, for the cards' names. */
   era: string;
+  events: boolean;
   active: ActiveEvent[];
   weather: Weather;
 }

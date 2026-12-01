@@ -302,7 +302,7 @@ nothing happens. The others change the battle for a while:
    A card is drawn from a code worked out from your key for this round and the code the player before you
    revealed. Neither of you can know the other's code in advance, and every code can be checked against the
    key's public commitment, so every player's browser re-checks every draw. Because the key lives in your
-   browser, you play a game from that browser; the **🔑 Key** button gives a backup to paste into another
+   browser, you play a game from that browser; the **📱 Other device** button gives a backup to paste into another
    one.
 
 ## 11. Armies and units

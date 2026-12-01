@@ -55,10 +55,12 @@ named on the map, and in games of three or more the bar numbers the players in t
    red where together they could destroy it; a hex's info box says what the move costs and what could strike
    there, Threats overlay on or off. In the reports, each attack and morale check opens its tally.
    As you plan, the page shows exactly what your orders will do: every attack, with its tally sheet.
-   **⚠ Threats** shades every hex an enemy could attack or fire into on its next turn, with a dashed red border
-   where two enemies reach and a solid one where three or more do, worked out from where your orders will leave
-   things. Hover over a shaded hex, or one of your units, to see which enemies, the most hits each could do, and
-   what they could do together.
+   **⚠ Threats** outlines every hex an enemy could attack or fire into on its next turn (dotted where one enemy
+   reaches, dashed for two, solid for three or more, so the terrain stays readable), worked out from where your
+   orders will leave things. Hover over an outlined hex, or one of your units, to see which enemies, the most hits
+   each could do, and what they could do together. Neither can foresee the event card the enemy may draw.
+   With a unit selected, hovering an enemy shows what that unit's attack on it would do; a move that leaves an
+   enemy's front warns of the free attack it draws as you order it.
 4. **End your turn.** Your units move, then attack or fire at the enemies you picked; badly damaged enemies check
    their morale. In Hold the Field, a unit that ends its move on an objective plants your flag there, and each
    flag scores at the end of every round and once more when the battle ends; in King of the Hill and Capture the Flags, every player scores for what they hold
@@ -105,7 +107,7 @@ named on the map, and in games of three or more the bar numbers the players in t
 - **Random events**: at the start of each battle turn you draw an event card: usually Calm, sometimes Rain
   (no fording, slow marsh), Fog (shorter fire), Fresh orders (your units move further) or, if you're in last
   place, Reinforcements. A card says exactly what it does before you give orders, so attacks stay exact. Cards
-  are drawn with a key your browser holds, so nobody can foresee or choose them; the **🔑 Key** button backs it
+  are drawn with a key your browser holds, so nobody can foresee or choose them; the **📱 Other device** button backs it
   up, to play the game from another device.
 - **Elevation**: every hex has a height. Most units can climb or descend only one level per step
   (light troops can manage two), so steep drops act as cliffs. Attacking from higher ground is stronger;

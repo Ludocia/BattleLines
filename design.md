@@ -87,7 +87,7 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   so the drawing player can't foresee it (they don't know the code revealed before them until the link
   arrives) and the player before can't either (they don't know the next player's code). Each turn record
   carries its code, so replays (`verifyReplay`) re-check every draw. The SHA-256 is written out in TypeScript,
-  as the engine is synchronous. A backup (`BLKEY1.<game>.<player>.<secret>`, shown by the 🔑 Key button) moves a
+  as the engine is synchronous. A backup (`BLKEY1.<game>.<player>.<secret>`, shown by the 📱 Other device button) moves a
   key to another browser; without it, the page asks for it when the player opens their turn.
 - While a player plans, the page runs their orders through the rules engine and shows exactly what ending
   the turn would do: each attack and each morale check as a tally sheet listing every modifier, the units
@@ -202,6 +202,18 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   together could destroy the unit (`destroyWhen`, #168, #169); morale lines show their modifiers (#168). In the
   final round `previewTurn` also gives `finalIfIdle`, the final score if the players still to move give no
   orders (#172).
+- After playtest 7: a tap zooms in on any small screen below the tappable zoom, not only a touch one (#178).
+  Reasons name the real cause: Fog (`fogged`), a river limiting a unit with or without orders, and movement cost
+  before "blocked" (`unreachableWhy`, #180). Nothing moves under the next click: the deploy table's Place
+  buttons carry the placed count, the phone place hint keeps two lines, and an event game always has its one-line
+  events banner (#181). A tapped hex partly off the edge is panned into view, and messages stay 8 s on a phone
+  (#182). A move that leaves an enemy's front warns of the free attacks as it is ordered (`disengageNote`, from
+  the preview), and picking up an engaged unit says so (#183). With a unit selected, an enemy's box shows that
+  unit's attack on it; threat lines note they can't foresee the enemy's event card; a drag-turn confirms the
+  facing, and the End turn box lists facing changes (#184). While deploying, the other zones are drawn faintly, a
+  unit placed across a river from its zone's middle is warned about (`acrossRiver`), and from 140% each hex shows
+  its height (#185). Event wording is plainer, and the backup button reads "Other device" (#186). The Threats
+  overlay outlines hexes instead of filling them (#187).
 - Threats are worked out on demand (`threatData`, cached per set of orders), so the hex box (#151), the move
   messages (#136) and the danger dots on move hexes (#153) have them whether or not the overlay is on. The
   combined figure (#152) gives each attacker a hex of its own, by a small search for the best assignment.
