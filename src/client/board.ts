@@ -101,6 +101,10 @@ const FOCUS_ZOOM = 1.25;         // minimum zoom when jumping to a unit
 const MIN_OPEN_ZOOM = { touch: 0.8, mouse: 0.65 };
 const MAX_OPEN_ZOOM = 1.5;
 
+/** How rivers stop a move (#154), said when a river cuts a selected unit's reach or a click is across one. */
+const RIVER_HOW = `a unit must stop at the bank, and fords it as the first step of its next move (+${RIVER_CROSSING_COST} movement); or it crosses by a bridge without stopping.`;
+const RIVER_NOTE = `a river is in the way: ${RIVER_HOW}`;
+
 /** Tips for a first battle (#128), one in each of the first rounds; the rules' "How to fight" has them all. */
 const TIPS = [
   'Select a unit to see what it can attack: red marks beat the defence, grey ones only do the minimum 1 hit, and a crosshair marks each hex it could attack from. Nothing is final until you end your turn.',
@@ -316,7 +320,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       }
       // (#39) Click a highlighted hex to move there by the cheapest route; its starting hex to stay put;
       // its planned position does nothing (press and drag there to turn it).
-      if (hex === unit.hex && pathOf(unit.id).length) { setPath(unit.id, []); say(`${unit.name} will stay where it is.`); return render(); } // #99: its phantom
+      if (hex === unit.hex && pathOf(unit.id).length) { setPath(unit.id, []); say(`${unit.name} will stay where it is.${dangerNote(unit)}`); return render(); } // #99: its phantom; #154: is staying safe?
       // A hex another of your units is leaving (#117): say so when the selected unit moves in.
       const leaving = myUnits().find((u) => u.hex === hex && u.id !== unit.id && pathOf(u.id).length);
       if (hex === plannedEnd(unit).hex) return render();
@@ -406,10 +410,22 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
    * When a unit can't attack anyone this turn, even after moving (#135): say so, and why. Empty otherwise.
    */
   function noTargetNote(u: OwnUnit): string {
-    if (!canOrder() || targetOptions(u).length || attackReach(u).best.size) return '';
-    return u.range > 1
+    const river = riverNote(u);
+    if (!canOrder() || targetOptions(u).length || attackReach(u).best.size) return river;
+    return (u.range > 1
       ? `${u.name} can't attack any enemy this turn: none is in reach, in range and in sight from anywhere it can move to.`
-      : `${u.name} can't attack any enemy this turn: it fights only in close combat, so it must end its move next to one, and none is in reach.`;
+      : `${u.name} can't attack any enemy this turn: it fights only in close combat, so it must end its move next to one, and none is in reach.`) + (river ? ` ${river}` : '');
+  }
+
+  /** When a river cuts short a selected unit's reach (#154): say how rivers work, once a turn. */
+  let riverSaid = false;
+  function riverNote(u: OwnUnit): string {
+    if (!canOrder() || riverSaid) return '';
+    const { routes } = reachable(u);
+    const cut = [u.hex, ...routes.keys()].some((h) => neighbors(h).some((n) => inBounds(n, view.map.cols, view.map.rows) && !routes.has(n) && n !== u.hex && fordsRiver(view.map, h, n)));
+    if (!cut) return '';
+    riverSaid = true;
+    return `A river cuts ${u.name}'s move short: ${RIVER_HOW}`;
   }
 
   /**
@@ -535,7 +551,11 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (terrainAt(hex).impassable) return 'no unit can enter a lake.';
     if (routes.has(hex)) return 'another of your units is there, or will end its move there.';
     if (distance(u.hex, hex) > u.move) return `too far (it moves ${u.move}).`;
-    return 'the way is blocked: steep ground, a river it must stop at, or an enemy it must stop next to.';
+    // Across a river (#154): name it, and say how to cross.
+    // A river crossing from a hex it can reach, toward the hex clicked (roughly on the way).
+    const onTheWay = (h: HexKey, n: HexKey) => distance(u.hex, n) + distance(n, hex) <= distance(u.hex, hex) + 1;
+    if ([u.hex, ...routes.keys()].some((h) => neighbors(h).some((n) => inBounds(n, view.map.cols, view.map.rows) && !routes.has(n) && fordsRiver(view.map, h, n) && onTheWay(h, n)))) return RIVER_NOTE;
+    return 'the way is blocked: steep ground, or an enemy it must stop next to.';
   }
 
   /** A short message over the map (#74): what a click did, or why it did nothing. Sticky messages stay until replaced. */
@@ -1290,8 +1310,16 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const tip = intro && !view.finished && ctx.round >= 1 && ctx.round <= TIPS.length
       ? `<p class="tip small"><b>Tip:</b> ${TIPS[ctx.round - 1]} <a href="rules.html#how-to-fight" target="_blank" rel="noopener">How to fight</a></p>` : '';
     const body = `${intro ? `${finalRound() ? `<p class="final-round"><b>Final round!</b> The battle ends when round ${ctx.turnLimit} does.</p>` : ''}<div class="howto">${howToWinHtml()}</div><p>${esc(intro.text)}</p>${tip}` : ''}
-      ${reports.length ? reports.map((r) => { const lines = r.events.map(describe).filter(Boolean);
-        return `<h3>${esc(r.title)}</h3>${lines.length ? `<ol class="log">${lines.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>` : '<p class="small">No orders: no unit moved, turned or attacked.</p>'}`; }).join('')
+      ${reports.length ? reports.map((r) => {
+        // Attacks and morale checks open their tally (#155), as in the End turn box.
+        const items = r.events.map((e) => {
+          const text = describe(e);
+          if (!text) return '';
+          if (e.type === 'morale') return `<li><details><summary>${esc(text)}</summary>${moraleHtml(e)}</details></li>`;
+          if (e.type === 'attack') return `<li><details><summary>${esc(text)}</summary>${tallyHtml(e)}</details></li>`;
+          return `<li>${esc(text)}</li>`;
+        }).filter(Boolean);
+        return `<h3>${esc(r.title)}</h3>${items.length ? `<ol class="log">${items.join('')}</ol>` : '<p class="small">No orders: no unit moved, turned or attacked.</p>'}`; }).join('')
         : '<p class="small">No turns have been played yet.</p>'}
       ${reports.length ? `<label class="small"><input type="checkbox" data-replay ${showReplay ? 'checked' : ''}> show on the map</label>` : ''}
       <div class="row dlg-buttons">${intro ? `<button data-dialog-play>${esc(intro.play)}</button>` : ''}<button class="secondary" data-dialog-close>Close</button></div>`;
