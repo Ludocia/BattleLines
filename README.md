@@ -48,7 +48,10 @@ screen where the hexes stay big enough to tap.
    Escape puts the selected unit down. On a phone, **Fit map** keeps the hexes big enough to tap, fitting the map's
    height and scrolling sideways; pressed again it shows the whole battlefield, and the first tap then zooms
    back in. Each move order says whether the unit keeps its attack and what could strike it there next turn;
-   selecting a unit that can't attack anyone says why.
+   selecting a unit that can't attack anyone says why, and so does a river that cuts its move short. The hexes
+   a selected unit can move to carry a dot: green where no enemy can strike next turn, amber where some can,
+   red where together they could destroy it; a hex's info box says what the move costs and what could strike
+   there, Threats overlay on or off. In the reports, each attack and morale check opens its tally.
    As you plan, the page shows exactly what your orders will do: every attack, with its tally sheet.
    **⚠ Threats** shades every hex an enemy could attack or fire into on its next turn, with a dashed red border
    where two enemies reach and a solid one where three or more do, worked out from where your orders will leave

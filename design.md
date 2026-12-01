@@ -156,6 +156,9 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   enemies could strike next turn (#133, from the same `threatsTo` as the overlay); a move or turn keeps the
   attack order if the target is still in reach and says so (#134); a unit that can't attack anyone says why
   (#135); and every move order reports the threats where the unit will stand, with `threatTogether` (#136).
+- Threats are worked out on demand (`threatData`, cached per set of orders), so the hex box (#151), the move
+  messages (#136) and the danger dots on move hexes (#153) have them whether or not the overlay is on. The
+  combined figure (#152) gives each attacker a hex of its own, by a small search for the best assignment.
 - The first-game coach (#144) lives in the board: after a move or attack order it checks four common
   mistakes (left next to an enemy without attacking, ganged up on by threats that together destroy it, a
   front attack with a flank or rear hex in reach, a lone attack a friend could support) and adds one tip,
