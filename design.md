@@ -271,6 +271,13 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   across armies (+1 fire is +5 points). `UnitOrder.hold` keeps an attacker out of the advance (`resolveAdvances`).
   Threat warnings give a range, the strongest enemy alone to all together (`hitRange`), and mark a unit red only
   when one enemy alone could destroy it.
+- Starting zones (#236): the map search also counts each zone's boxed-in hexes (`boxedIn`: no way out of the zone
+  without a ford or a cliff) and its ford-bound hexes (`fordBound`: the way to the nearest objective must ford,
+  worked out backwards from the objectives) against a draw. Existing links rebuild the same draw (`mt`), so games
+  in progress keep their maps. Deployment marks those hexes ≋.
+- #237: the Threats button cycles all, each enemy player, off (`threatsFrom`); the Key lists every army's units;
+  the threats data carries the viewer's isolated units (`isolated`, from `moraleTally` on the position after the
+  orders), ringed on the map; a player moving again at once sees their own last turn in the intro.
 - Two turns in a row (#228): a player who held back ends the round and moves first in the next; their review
   offers **Play your next turn now** instead of a link to send to themselves, and no threats are listed, as
   nobody moves in between.

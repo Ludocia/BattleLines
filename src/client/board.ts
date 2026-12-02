@@ -9,7 +9,7 @@ import type {
 } from '../shared/types.js';
 import type { AttackOption, TurnPreview, Threat } from '../shared/engine.js';
 import type { Army, Deployment, Placement } from '../shared/setup.js';
-import { SCENARIOS, CENTRE, directionName, HOLD_FLAG_POINTS } from '../shared/setup.js';
+import { SCENARIOS, CENTRE, directionName, HOLD_FLAG_POINTS, boxedIn, fordBound } from '../shared/setup.js';
 import { CARDS, cardName, FOG_MAX_RANGE } from '../shared/events.js';
 import { FIRE_DEFENCE_OFFSET, MIN_HITS, HIT_DIVISOR, SUPPORT_MAX } from '../shared/engine.js';
 /** How support adds up (#73), for the threat totals (#168). */
@@ -85,6 +85,8 @@ export interface BoardContext {
     breakAt?: (unitId: UnitId, hex: HexKey) => { hits: number; morale: number; tally: string[] } | null;
     /** Enemies who move twice before the viewer's next turn (a Hold back, playtest 12): the threats count one move. */
     twice?: PlayerId[];
+    /** The viewer's units isolated from their main body where the orders leave them (#237), each with why. */
+    isolated?: Record<UnitId, string>;
   };
   /** A notice above the board (HTML). */
   notice?: { kind: 'ok' | 'warn'; html: string };
@@ -126,6 +128,8 @@ let screenMapTop: number | null = null;
 
 /** Whether the threat display is on (#104): it stays on from screen to screen until turned off. */
 let threatsOn = false;
+/** Whose threats the overlay shows (#237): every enemy (null), or one player's, to judge a truce. */
+let threatsFrom: string | null = null;
 /** Whether the whole army's reach is shown (#220), kept from screen to screen in a turn. */
 let reachAllOn = false;
 
@@ -178,7 +182,7 @@ type Reach = { option: AttackOption; hex: HexKey; facing: Facing | undefined; st
 
 export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   document.querySelectorAll('dialog.bl-dialog').forEach((d) => d.remove()); // a new screen closes any dialog (#44)
-  if (!ctx.keepView) { threatsOn = false; reachAllOn = false; } // #171: a new turn starts with the Threats shading off
+  if (!ctx.keepView) { threatsOn = false; threatsFrom = null; reachAllOn = false; } // #171: a new turn starts with the Threats shading off
   let orders: Record<UnitId, Plan> = structuredClone((ctx.initialOrders ?? {}) as Record<UnitId, Plan>);
   let selected: UnitId | null = null;
   /** The unit whose info box stays open after a click or tap (#34). */
@@ -482,7 +486,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         autoPlaced = false;
         dirty = true;
         // #185: a river through the zone; say when a unit goes on the far side of it from the zone's middle.
-        if (acrossRiver(hex)) deployNote = `${view.datasheets[placing]?.name} is across a river from the middle of your starting zone: it must stop at the bank to cross it on its first move.`;
+        if (boxed().has(hex)) deployNote = `${view.datasheets[placing]?.name} is boxed in: a river or a cliff stands between that hex and the objectives, so its first move ends at the bank.`;
+        else if (acrossRiver(hex)) deployNote = `${view.datasheets[placing]?.name} is across a river from the middle of your starting zone: it must stop at the bank to cross it on its first move.`;
         if (spent() + (view.datasheets[placing]?.points ?? 0) > (ctx.deploy?.pointLimit ?? 0)) placing = null; // can't afford another
         blockTerrainBox(hex); // #232: no terrain box left over the zone after placing; it comes back on the next hex
         pinned = null;
@@ -607,6 +612,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   }
 
   let deployNote = '';
+  /** The starting zone's boxed-in hexes (#236), worked out once. */
+  let boxedCache: Set<HexKey> | null = null;
+  const boxed = () => (boxedCache ??= new Set([...boxedIn(view.map, [...zone]), ...fordBound(view.map, [...zone], view.objectives)]));
   /** Whether a zone hex is cut off from the zone's middle by a river (#185): no way to it inside the zone without fording. */
   function acrossRiver(hex: HexKey): boolean {
     const hexes = [...zone];
@@ -1395,6 +1403,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       // In the player's own colour, dashed, so it can't be taken for a river (#166).
       const zc = ctx.me ? colorOf(ctx.me) : '#555';
       for (const hex of zone) { const p = px(hex); out.push(`<polygon class="zone${placing ? ' active' : ''}" style="fill:${zc};stroke:${zc}" points="${hexPoints(p.x, p.y, SIZE * 0.9)}"/>`); }
+      // #236: zone hexes a river or a cliff boxes in, marked so a player can keep fast units out of them.
+      for (const hex of boxed()) { const p = px(hex); out.push(`<text class="boxed-mark" x="${p.x}" y="${(p.y - SIZE * 0.45).toFixed(1)}"><title>Boxed in: a river or a cliff stands between this hex and the objectives (the first move ends at the bank)</title>≋</text>`); }
     }
     // Units of the same type on a side are numbered on the counter (#194), as in their names ("Rifles 2").
     const sameType = (u: VisibleUnit) => units().filter((x) => x.owner === u.owner && x.type === u.type).length > 1;
@@ -1407,6 +1417,13 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         + `<circle cx="${p.x + SIZE * 0.5}" cy="${p.y - SIZE * 0.45}" r="7" fill="#fffdf8" stroke="${colorOf(u.owner)}"/>`
         + `<text class="str" x="${p.x + SIZE * 0.5}" y="${p.y - SIZE * 0.45}">${u.strength}</text>`
         + (num ? `<text class="num" x="${p.x - SIZE * 0.5}" y="${p.y + SIZE * 0.5}">${esc(num)}</text>` : '') + '</g>');
+    }
+    // #237: own units isolated from their main body (morale suffers), ringed in amber where their orders leave them.
+    const iso = ctx.mode === 'orders' ? threatData()?.isolated : undefined;
+    if (iso) for (const u of myUnits()) {
+      if (!iso[u.id]) continue;
+      const p = px(shownHex(u));
+      out.push(`<circle class="isolated-ring" cx="${p.x}" cy="${p.y}" r="${(SIZE * 0.78).toFixed(1)}"><title>${esc(u.name)} is ${esc(iso[u.id])}</title></circle>`);
     }
     // Objective rings on top of the units (#194), so a unit standing on an objective is plain to see.
     view.objectives.forEach((hex) => {
@@ -1644,7 +1661,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
    */
   function threatLine(hex: HexKey, mine?: OwnUnit): string {
     // For one of your units the threats always show (#151); for a bare hex, only with the overlay on.
-    const th = mine && canOrder() ? threatData() : threatsOn ? threatData() : null;
+    const th = mine && canOrder() ? onlyFrom(threatData()) : threatsOn ? onlyFrom(threatData()) : null;
     const list = th?.byHex[hex];
     if (!th || !list?.length) return '';
     const facing = mine ? (plannedEnd(mine).hex === hex ? plannedEnd(mine).facing : mine.facing) : 0;
@@ -2290,6 +2307,31 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     rain: 'no fording, marsh slower', fog: `fire range at most ${FOG_MAX_RANGE}`, fresh: "{who}'s units move +1",
     weary: "{who}'s units move −1", aim: "{who}'s fire reaches +1", digin: "{who}'s units defence +1", drums: "{who}'s units morale +1",
   };
+  /**
+   * Every army in the battle, unit by unit (#237): Sam learned the Rifles' range only by hovering one. Each player's
+   * army is read from the unit types they field.
+   */
+  function armyTables(): string {
+    const rows = ctx.players.map((p) => {
+      const prefix = units().find((u) => u.owner === p.id)?.type.split('.')[0];
+      if (!prefix) return '';
+      const types = Object.entries(view.datasheets).filter(([id]) => id.startsWith(`${prefix}.`)).sort((a, b) => a[1].points - b[1].points);
+      return `<h3 class="small"><span class="swatch" style="background:${SIDE_COLORS[p.side]}"></span> ${esc(p.name)}${p.army ? `: ${esc(p.army)}` : ''}</h3>
+        <div class="tablewrap"><table class="unittable"><thead><tr><th>Unit</th><th>Points</th><th>Move</th><th>Strength</th><th>Defence</th><th>Fire</th><th>Range</th><th>Morale</th></tr></thead><tbody>${types.map(([, d]) =>
+          `<tr><td>${esc(d.name)}</td><td>${d.points}</td><td>${d.move}</td><td>${d.strength}</td><td>${d.defence}</td><td>${d.fire || '–'}</td><td>${d.range || '–'}</td><td>${d.morale}${d.rally ? ' ★' : ''}</td></tr>`).join('')}</tbody></table></div>`;
+    }).join('');
+    return rows ? `<h3>The armies in this battle</h3>${rows}` : '';
+  }
+
+  /** The Threats button's label (#237): off, all, or one player's name. */
+  function threatLabel(): string { return !threatsOn ? 'off' : threatsFrom ? (player(threatsFrom)?.name ?? 'one') : 'all'; }
+  /** The threats from the player chosen on the Threats button only (#237), or all of them. */
+  function onlyFrom(t: ReturnType<NonNullable<BoardContext['threats']>> | null): ReturnType<NonNullable<BoardContext['threats']>> | null {
+    if (!t || !threatsOn || !threatsFrom) return t;
+    const byHex = Object.fromEntries(Object.entries(t.byHex).map(([h, l]) => [h, l.filter((x) => x.owner === threatsFrom)] as const).filter(([, l]) => l.length));
+    return { ...t, byHex };
+  }
+
   /** The event cards in force (#176): each card's name, whose it is, how long it has left, and what it does. */
   /**
    * The cards in force, for the line over the map. The line keeps one height (#230), so when it would overflow (a
@@ -2399,7 +2441,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <button class="secondary small-btn" data-zoom="in" aria-label="Zoom in">+</button>
       <button class="secondary small-btn" data-zoom="fit">Fit map</button>
       <label class="focus-label small">Show: <select class="focus-pick small-btn" data-focus aria-label="What Fit map frames" title="What Fit map frames: a player's units, the objectives or the whole battle">${focusOptions()}</select></label>
-      ${ctx.mode === 'orders' ? `<button class="secondary small-btn" data-reach-all aria-pressed="${reachAllOn}" title="Outline every hex your units could move to this turn">Reach: ${reachAllOn ? 'on' : 'off'}</button>` : ''}${ctx.threats && !view.finished ? `<button class="secondary small-btn threat-toggle" data-threats aria-pressed="${threatsOn}" title="Shade the hexes enemy units could strike before your next turn">⚠ Threats: ${threatsOn ? 'on' : 'off'}</button>` : ''}
+      ${ctx.mode === 'orders' ? `<button class="secondary small-btn" data-reach-all aria-pressed="${reachAllOn}" title="Outline every hex your units could move to this turn">Reach: ${reachAllOn ? 'on' : 'off'}</button>` : ''}${ctx.threats && !view.finished ? `<button class="secondary small-btn threat-toggle" data-threats aria-pressed="${threatsOn}" title="Shade the hexes enemy units could strike before your next turn">⚠ Threats: ${threatLabel()}</button>` : ''}
       ${ctx.mode === 'orders' ? /* #195 */ `<span class="turn-btns"><button class="secondary small-btn" data-turn="left" title="Turn the selected unit one hexside anticlockwise" ${ownUnit(selected) ? '' : 'disabled'}>⟲</button><button class="secondary small-btn" data-turn="right" title="Turn the selected unit one hexside clockwise" ${ownUnit(selected) ? '' : 'disabled'}>⟳</button><button class="secondary small-btn" data-face-enemy title="Turn the selected unit to face the nearest enemy" ${ownUnit(selected) ? '' : 'disabled'}>⇥ Face</button><button class="secondary small-btn" data-hold title="After its attack: advance into the hex the enemy leaves, or hold this one" hidden>Then: advance</button></span>` : ''}${ctx.mode === 'orders' ? /* #74 */ '<span class="undo"><button class="secondary small-btn" data-undo title="Undo the last change to your orders">↶ Undo</button><button class="secondary small-btn" data-redo title="Redo: put back what Undo took back" hidden>↷</button></span>' : ''}<button class="secondary small-btn more-toggle" data-more aria-expanded="false" title="More controls">⋯</button><span class="extra">${ctx.mode === 'orders' ? '<button class="secondary small-btn" data-clear title="Clear all your orders this turn">Clear all</button>' : ''}<button class="secondary small-btn" data-legend title="What the marks on the map mean">Key</button>${ctx.mode === 'orders' ? `<button class="secondary small-btn coach-toggle" data-coach aria-pressed="${coachOn}" title="Tips for a first battle, at the moment they matter">Coach: ${coachOn ? 'on' : 'off'}</button>` : ''}${ctx.onConcede ? '<button class="secondary small-btn concede" data-concede title="Give up the battle">Concede</button>' : ''}${ctx.keyBackup ? '<button class="secondary small-btn" data-key title="To play this game on another phone or computer: a backup of what this browser keeps for your event cards">📱 Other device</button>' : ''}</span>
       ${!setup && !viewOnly ? /* no use during deployment (#62), once the battle is over (#82) or the turn is sent (#83) */ `<span class="cycle"><button class="secondary small-btn" data-cycle="-1" aria-label="Previous unit" title="Previous unit">◀</button><span class="small">your units</span><button class="secondary small-btn" data-cycle="1" aria-label="Next unit" title="Next unit">▶</button></span>` : ''}
       ${setup /* deployment has its own hint (#63) */ ? `<span class="small hint-inline hint-hover">Hover over a unit or terrain for details${ctx.mode === 'deploy' ? ' · press Place, then click a hex in your starting zone · click a placed unit to take it off' : ''}</span>
@@ -2418,7 +2460,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     <div class="legend">${(Object.keys(TERRAIN) as (keyof typeof TERRAIN)[]).map((id) => `<span>${legendIcon(id)}${TERRAIN[id].name}</span>`).join('')}
       <span class="elev-scale">elevation ${ELEVATION_COLORS.slice(0, 5).map((col, i) => `<i style="background:${col}" title="elevation ${i}">${i}</i>`).join('')}</span>
       <span><i class="line-key road-key"></i>road</span><span><i class="line-key river-key"></i>river</span><span><i class="line-key bridge-key"></i>bridge</span>
-      ${view.scenario === 'hold' ? '<span>◌ objective; flag and ring: whose flag is on it</span>' : `<span>◌ objective${view.objectiveOwners.some(Boolean) ? ' (flag: its owner\'s colour)' : ''}; ring: held, in the holder's colour; red dashes: contested</span>`}<span><i class="cliff-key"></i>cliff (2+ levels)</span>${setup ? '' : `<span>faded dashed circle = where a unit ordered to move starts (it is drawn where it will end)</span><span><svg class="key-svg" viewBox="-10 -10 20 20" width="16" height="16"><g class="attack-from strong"><circle r="5"/><path d="M-8,0h16M0,-8v16"/></g></svg>a hex your selected unit could attack from</span><span><svg class="key-svg" viewBox="-30 -8 60 16" width="44" height="12"><circle class="danger-dot safe" cx="-18" r="5"/><circle class="danger-dot risky" cx="0" r="5"/><circle class="danger-dot deadly" cx="18" r="5"/></svg>a move hex: safe, in enemy reach, or where one enemy alone could destroy it, before your next turn</span><span><svg class="key-svg" viewBox="-10 -8 20 16" width="16" height="12"><line class="contact" x1="0" y1="-6" x2="0" y2="6"/></svg>red bar: from that move hex it would touch an enemy</span><span><svg class="key-svg" viewBox="-14 -8 28 16" width="26" height="14"><g class="hit-badge"><rect x="-12" y="-7" width="24" height="14" rx="4"/><text x="0" y="0">−2</text></g></svg><svg class="key-svg" viewBox="-14 -8 28 16" width="26" height="14"><g class="hit-badge kill"><rect x="-12" y="-7" width="24" height="14" rx="4"/><text x="0" y="0">✕</text></g></svg>your attacks ordered on an enemy: the hits, or ✕ when they destroy it</span><span>Reach: on, a dashed outline in your colour: every hex your units could move to</span>`}${ctx.threats ? `<span>with ⚠ Threats on, enemies that could strike a hex: ${[1, 2, 3].map((n) => `<svg class="key-svg" viewBox="-11 -11 22 22" width="18" height="18"><polygon class="threat t${n}" points="${hexPoints(0, 0, 10)}"/><polygon class="threat-edge t${n}" points="${hexPoints(0, 0, 7.5)}"/></svg>${n === 3 ? '3+' : n}`).join(' ')}</span>` : ''}</div>
+      ${view.scenario === 'hold' ? '<span>◌ objective; flag and ring: whose flag is on it</span>' : `<span>◌ objective${view.objectiveOwners.some(Boolean) ? ' (flag: its owner\'s colour)' : ''}; ring: held, in the holder's colour; red dashes: contested</span>`}<span><i class="cliff-key"></i>cliff (2+ levels)</span>${setup ? '' : `<span>faded dashed circle = where a unit ordered to move starts (it is drawn where it will end)</span><span><svg class="key-svg" viewBox="-10 -10 20 20" width="16" height="16"><g class="attack-from strong"><circle r="5"/><path d="M-8,0h16M0,-8v16"/></g></svg>a hex your selected unit could attack from</span><span><svg class="key-svg" viewBox="-30 -8 60 16" width="44" height="12"><circle class="danger-dot safe" cx="-18" r="5"/><circle class="danger-dot risky" cx="0" r="5"/><circle class="danger-dot deadly" cx="18" r="5"/></svg>a move hex: safe, in enemy reach, or where one enemy alone could destroy it, before your next turn</span><span><svg class="key-svg" viewBox="-10 -8 20 16" width="16" height="12"><line class="contact" x1="0" y1="-6" x2="0" y2="6"/></svg>red bar: from that move hex it would touch an enemy</span><span><svg class="key-svg" viewBox="-14 -8 28 16" width="26" height="14"><g class="hit-badge"><rect x="-12" y="-7" width="24" height="14" rx="4"/><text x="0" y="0">−2</text></g></svg><svg class="key-svg" viewBox="-14 -8 28 16" width="26" height="14"><g class="hit-badge kill"><rect x="-12" y="-7" width="24" height="14" rx="4"/><text x="0" y="0">✕</text></g></svg>your attacks ordered on an enemy: the hits, or ✕ when they destroy it</span><span>Reach: on, a dashed outline in your colour: every hex your units could move to</span><span><svg class="key-svg" viewBox="-10 -10 20 20" width="16" height="16"><circle class="isolated-ring" r="7"/></svg>amber dashed ring: your unit is isolated from its main body (its morale suffers)</span>`}<span><b style="color:#1f5f99">≋</b> in a starting zone: boxed in by a river or a cliff (its first move ends at the bank)</span>${ctx.threats ? `<span>with ⚠ Threats on, enemies that could strike a hex: ${[1, 2, 3].map((n) => `<svg class="key-svg" viewBox="-11 -11 22 22" width="18" height="18"><polygon class="threat t${n}" points="${hexPoints(0, 0, 10)}"/><polygon class="threat-edge t${n}" points="${hexPoints(0, 0, 7.5)}"/></svg>${n === 3 ? '3+' : n}`).join(' ')}</span>` : ''}</div>
   </div>
   <aside class="side" id="side"></aside>
 </div>`;
@@ -2642,13 +2684,23 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if ((ev.target as Element).closest('[data-hold]')) return toggleHold();
     // #220: the key to the map, in reach on a phone, where the one under the map is off the screen.
     if ((ev.target as Element).closest('[data-legend]')) {
-      openDialog('Key to the map', `<div class="legend in-dialog">${app.querySelector('.legend')?.innerHTML ?? ''}</div><div class="row dlg-buttons"><button class="secondary" data-dialog-close>Close</button></div>`);
+      openDialog('Key to the map', `<div class="legend in-dialog">${app.querySelector('.legend')?.innerHTML ?? ''}</div>${armyTables()}<div class="row dlg-buttons"><button class="secondary" data-dialog-close>Close</button></div>`);
       return;
     }
     const ra = (ev.target as Element).closest<HTMLButtonElement>('[data-reach-all]');
     if (ra) { reachAllOn = !reachAllOn; ra.setAttribute('aria-pressed', String(reachAllOn)); ra.textContent = `Reach: ${reachAllOn ? 'on' : 'off'}`; say(reachAllOn ? 'Outlined: every hex one of your units could move to this turn. Rivers, hills and enemies shape it.' : ''); return render(); }
     const tt = (ev.target as Element).closest<HTMLButtonElement>('[data-threats]');
-    if (tt) { threatsOn = !threatsOn; tt.setAttribute('aria-pressed', String(threatsOn)); tt.textContent = `⚠ Threats: ${threatsOn ? 'on' : 'off'}`; say(threatsOn ? 'Outlined: where enemy units could strike before your next turn, dotted for one, dashed for two, solid for three or more. Rest on (or press and hold) a hex for which units and how hard.' : ''); return render(); }
+    if (tt) {
+      // #237: off, then every enemy, then each enemy player in turn, then off again.
+      const foes = inOrder().filter((p) => p.id !== ctx.me && units().some((u) => u.owner === p.id)).map((p) => p.id);
+      if (!threatsOn) { threatsOn = true; threatsFrom = null; }
+      else if (threatsFrom === null && foes.length > 1) threatsFrom = foes[0];
+      else if (threatsFrom !== null && foes.indexOf(threatsFrom) < foes.length - 1) threatsFrom = foes[foes.indexOf(threatsFrom) + 1];
+      else { threatsOn = false; threatsFrom = null; }
+      tt.setAttribute('aria-pressed', String(threatsOn)); tt.textContent = `⚠ Threats: ${threatLabel()}`;
+      say(!threatsOn ? '' : threatsFrom ? `Outlined: where ${player(threatsFrom)?.name ?? 'that player'}'s units alone could strike before your next turn. Press again for the next player.` : 'Outlined: where enemy units could strike before your next turn, dotted for one, dashed for two, solid for three or more. Rest on (or press and hold) a hex for which units and how hard. Press again to see one player\'s threats at a time.');
+      return render();
+    }
     if ((ev.target as Element).closest('[data-clear]')) return clearOrders();
     if ((ev.target as Element).closest('[data-concede]')) return askConcede();
     if ((ev.target as Element).closest('[data-key]')) return ctx.keyBackup?.();
@@ -2788,7 +2840,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
 
     pv = ctx.mode === 'orders' && ctx.preview ? ctx.preview(toOrders()) : null;
     lostAttacks();
-    th = threatsOn ? threatData() : null;
+    th = threatsOn ? onlyFrom(threatData()) : null;
     // #213: whatever changes height above the map (banners, the events line, the bar), the map stays where it was on
     // the screen, so a click lands where it was aimed.
     const mapTop = document.getElementById('mapwrap')?.getBoundingClientRect().top;

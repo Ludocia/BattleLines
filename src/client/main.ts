@@ -476,7 +476,8 @@ function gameScreen(game: Game, hash: string): void {
     me: null,
     view: boardView(state, null),
     mode: 'review',
-    reports: reportSections(link, turnsSince(link, state.current)),
+    // #237: a player moving again straight after their held-back turn sees what that turn did.
+    reports: reportSections(link, sinceOrOwn(link, state.current)),
     threats: state.phase === 'battle' ? threatsFor(state, playerId(state.current)) : undefined,
     focus: state.phase === 'deploy' ? zoneOf(state, playerId(state.current)) : undefined, // open on the starting zone (#75)
     intro: state.phase === 'deploy'
@@ -489,6 +490,14 @@ function gameScreen(game: Game, hash: string): void {
       if (btn) btn.onclick = () => (state.phase === 'deploy' ? deployScreen(game) : startTurn(game));
     },
   });
+}
+
+/** The turns since a player's last one; when there are none (they move again at once), their own last turn (#237). */
+function sinceOrOwn(link: GameLink, player: number): TurnRecord[] {
+  const since = turnsSince(link, player);
+  if (since.length) return since;
+  const own = [...link.h].reverse().find((r) => r.p === player && r.e.length);
+  return own ? [own] : [];
 }
 
 function checkNotice(game: Game, me: number): BoardContext['notice'] {
@@ -528,6 +537,9 @@ function threatsFor(state: GameState, viewer: PlayerId): NonNullable<BoardContex
     return {
       byHex: again ? {} : lastRoundThreats(after, threatsTo(after, viewer)),
       twice,
+      // #237: isolation shown on the map, not only in the info boxes.
+      isolated: Object.fromEntries(after.units.filter((u) => u.owner === viewer && u.strength > 0).map((u) => [u.id, moraleTally(after, u).tally.find((t) => t.label.startsWith('isolated'))] as const)
+        .filter(([, t]) => t).map(([id, t]) => [id, `${t!.label}: morale ${t!.value}`])),
       hits: (t, unitId, hex, facing) => {
         const u = after.units.find((x) => x.id === unitId);
         return u ? threatHits(after, t, { ...u, hex, facing }) : 0;

@@ -281,7 +281,7 @@ export const FAIR_TOLERANCE = 3;
  * road steps are cheap, a river without a bridge means stopping at the bank (FORD_STOP_COST more), and
  * cliffs (two levels or more) can't be climbed.
  */
-export function objectiveCosts(map: GameMap, zone: HexKey[], objectives: HexKey[], maxCost = 120): number[] {
+export function objectiveCosts(map: GameMap, zone: HexKey[], objectives: HexKey[], maxCost = 120, fordCost = FORD_STOP_COST): number[] {
   const best = new Map<HexKey, number>(zone.filter((h) => !terrainAt(map, h).impassable).map((h) => [h, 0]));
   // A binary heap of [cost, hex], so a big map stays quick (the map is rebuilt each time a link opens).
   const heap: [number, HexKey][] = [];
@@ -315,7 +315,9 @@ export function objectiveCosts(map: GameMap, zone: HexKey[], objectives: HexKey[
       if (Math.abs(elevationAt(map, n) - elevationAt(map, h)) >= 2) continue;
       const step = stepCost(map, h, n);
       if (!Number.isFinite(step)) continue;
-      const c = cost + step + (hasRiver(map, h, n) && !hasRoad(map, h, n) ? FORD_STOP_COST : 0);
+      const ford = hasRiver(map, h, n) && !hasRoad(map, h, n);
+      if (ford && !Number.isFinite(fordCost)) continue; // #236: no fording at all
+      const c = cost + step + (ford ? fordCost : 0);
       if (!best.has(n) || c < best.get(n)!) { best.set(n, c); push([c, n]); }
     }
   }
@@ -338,6 +340,46 @@ export function unfairness(map: GameMap, zones: HexKey[][], objectives: HexKey[]
 }
 
 /**
+ * The hexes of a starting zone boxed in (#236): from them a unit can't leave the zone without fording a river (no
+ * bridge) or climbing a cliff, so its first move is spent at the bank. Playtest 12: a zone inside a river loop cost
+ * its player about five rounds.
+ */
+export function boxedIn(map: GameMap, zone: HexKey[]): HexKey[] {
+  const inZone = new Set(zone);
+  const open = (a: HexKey, b: HexKey) => !terrainAt(map, b).impassable && Math.abs(elevationAt(map, b) - elevationAt(map, a)) < 2
+    && (!hasRiver(map, a, b) || hasRoad(map, a, b));
+  // Every zone hex that can walk out of the zone without a ford or a cliff, found by spreading from the way out.
+  const free = new Set<HexKey>();
+  const queue: HexKey[] = [];
+  for (const h of zone) {
+    if (terrainAt(map, h).impassable) continue;
+    if (neighboursOn(map, h).some((n) => !inZone.has(n) && open(h, n))) { free.add(h); queue.push(h); }
+  }
+  while (queue.length) {
+    const h = queue.pop()!;
+    for (const n of neighboursOn(map, h)) if (inZone.has(n) && !free.has(n) && open(n, h)) { free.add(n); queue.push(n); }
+  }
+  return zone.filter((h) => !terrainAt(map, h).impassable && !free.has(h));
+}
+/** How much a boxed-in zone counts against a map (#236): per zone, its share of boxed-in hexes, times this. */
+export const BOXED_IN_WEIGHT = 8;
+/** How much a starting zone's share of ford-bound hexes counts against a map (#236). */
+export const FORD_BOUND_WEIGHT = 8;
+
+/**
+ * The hexes of a starting zone from which the way to the nearest objective must ford a river (#236): its cost with
+ * no fording is at least FORD_STOP_COST more than with. Jordan's zone in playtest 12 sat in a river loop facing the
+ * fight: 34 of its 37 hexes were ford-bound, the other zones' none. Worked out backwards from the objectives, twice
+ * (fording allowed, and not), for speed.
+ */
+export function fordBound(map: GameMap, zone: HexKey[], objectives: HexKey[]): HexKey[] {
+  if (!objectives.length || !zone.length) return [];
+  const withFord = objectiveCosts(map, objectives, zone, 60);
+  const without = objectiveCosts(map, objectives, zone, 60, Infinity);
+  return zone.filter((h, i) => !terrainAt(map, h).impassable && Number.isFinite(withFord[i]) && without[i] - withFord[i] >= FORD_STOP_COST);
+}
+
+/**
  * The battlefield for a game (#107, #141, #145): a boundless map drawn from the game's seed, redrawn from
  * related seeds (in a fixed order, so a link always rebuilds the same map) until every objective is clear and
  * the movement to them is even between the sides; if no draw manages both, the clear one that is fairest
@@ -357,7 +399,10 @@ function battlefield(era: Era, seed: number, objectives: HexKey[], sideZones: He
     for (let k = 0; k < MAP_TRIES && (k < 2 || Date.now() - started < MAP_SEARCH_MS); k++) {
       const m = k === 0 ? map : draw(k);
       if (!objectives.every((h) => clearObjective(m, h))) continue;
-      const score = unfairness(m, sideZones, objectives);
+      // #236: a starting zone a river or a cliff boxes in counts against the draw, as if the movement were uneven.
+      const boxed = sideZones.reduce((n, z) => n + (z.length ? boxedIn(m, z).length / z.length : 0), 0);
+      const bound = sideZones.reduce((n, z) => n + (z.length ? fordBound(m, z, objectives).length / z.length : 0), 0);
+      const score = unfairness(m, sideZones, objectives) + boxed * BOXED_IN_WEIGHT + bound * FORD_BOUND_WEIGHT;
       if (!best || score < best.score) best = { map: m, score, k };
       if (score <= FAIR_TOLERANCE) break;
     }
