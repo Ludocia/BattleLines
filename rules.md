@@ -93,8 +93,8 @@ resolves it in this order:
 5. **Advancing and falling back**: your attackers take ground from the enemies they beat (section 8,
    "After the attacks").
 6. **Scoring**: you score for the enemy units you brought down (section 9). In **Hold the
-   Field**, a unit that ends its move on an objective plants your flag there; the flags score only when the
-   battle ends. In **King of the Hill** and **Capture the Flags**,
+   Field**, a unit that ends its move on an objective plants your flag there; each flag scores at the end
+   of every round. In **King of the Hill** and **Capture the Flags**,
    holding scores once a round: when the last player's turn of a round ends, every player scores for what
    they hold then (section 9).
 
@@ -255,9 +255,8 @@ brown high ground.
    there, replacing any other; passing through doesn't. A unit halted on an objective (by an enemy, for
    example) has ended its move there. The flag stays when the unit moves on, until an enemy unit ends its
    move on the objective. Units standing next to an objective don't change its flag. A player with no
-   units left when the battle ends scores nothing for their flags. **Flags score only when the battle
-   ends:** each flag scores 3 for its player then. Until the end, a flag is worth what it will be worth if
-   it's still standing.
+   units left scores nothing for their flags. **Flags score every round:** at the end of each round, after
+   the last player's turn, each flag scores 1 for its player.
 3. In the other scenarios you **hold** an objective when one of your units stands on it with no enemy
    next to it. **Holding scores once a round** in **King of the Hill** and **Capture the Flags**: at the
    end of each round, after the last player's turn, for every player at once, in turn order. Holding an

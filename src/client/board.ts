@@ -1978,7 +1978,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
    * (its scores are in the list) and in scenarios that don't score for holding.
    */
   function roundScoring(): string {
-    // Hold the Field (#127, #203): flags, scored only when the battle ends.
+    // Hold the Field (#127, #217): flags, scored at the end of every round.
     if (view.scenario === 'hold' && pv && ctx.me && !pv.events.some((e) => e.type === 'gameover')) {
       const eliminatedNow = new Set(view.eliminated);
       const order = inOrder().filter((p) => !eliminatedNow.has(p.id));
