@@ -17,6 +17,7 @@ import { LinkError } from '../shared/link.js';
 import { newSecret, codeFor, commitmentOf, handRoot } from '../shared/keys.js';
 import { mustDraw, turnOrder, handOf, asIfPlayed, inLastPlace, HAND_MAX, CARDS as EVENT_CARDS, cardName, DECK_NAMES } from '../shared/events.js';
 import { randomBattleName, randomPlayerName } from '../shared/names.js';
+import { distance } from '../shared/hex.js';
 import type { CardEvent, CardPlay, GameEvent, GameState, PlayerId, PlayerOrders } from '../shared/types.js';
 import type { Threat } from '../shared/engine.js';
 
@@ -197,6 +198,9 @@ function wireShare(root: HTMLElement, hash: string, s: Sending, onShared?: () =>
     };
   });
   root.querySelector<HTMLTextAreaElement>('.linkbox')?.addEventListener('focus', (e) => (e.target as HTMLTextAreaElement).select());
+  // Copying the link from the box by hand sends it as surely as the buttons do (playtest 12): the turn is recorded
+  // then too, or the next turn's replay check would start from the turn before and warn of an altered link.
+  root.querySelector<HTMLTextAreaElement>('.linkbox')?.addEventListener('copy', () => onShared?.());
 }
 
 /**
@@ -506,8 +510,22 @@ function threatsFor(state: GameState, viewer: PlayerId): NonNullable<BoardContex
     if (orders && !state.finished && state.phase === 'battle') { try { after = resolvePlayerTurn(state, orders).state; resolved = true; } catch { /* keep the board */ } }
     // #228: when the viewer's turn is next again (they held back, then move first next round), nobody moves in between.
     const again = resolved && !after.finished && after.players[after.current]?.id === viewer;
+    // Playtest 12: who moves before the viewer's next turn, in order; a player in it twice (a Hold back) moves twice.
+    const twice: PlayerId[] = [];
+    if (resolved && !after.finished && !again) {
+      const live = (i: number) => after.units.some((u) => u.owner === after.players[i].id && u.strength > 0);
+      const order = turnOrder(after);
+      const rest = order.slice(order.indexOf(after.current));
+      const next = after.players.map((_, i) => i); // the seating order returns next round (#217)
+      const lastRound = !!after.turnLimit && after.turn >= after.turnLimit; // no next round to count
+      const seq = [...rest, ...(lastRound ? [] : next)].filter(live);
+      const until = seq.findIndex((i) => after.players[i].id === viewer);
+      const before = until < 0 ? seq : seq.slice(0, until);
+      for (const i of new Set(before)) if (before.filter((x) => x === i).length > 1) twice.push(after.players[i].id);
+    }
     return {
       byHex: again ? {} : lastRoundThreats(after, threatsTo(after, viewer)),
+      twice,
       hits: (t, unitId, hex, facing) => {
         const u = after.units.find((x) => x.id === unitId);
         return u ? threatHits(after, t, { ...u, hex, facing }) : 0;
@@ -680,6 +698,14 @@ function cardHint(state: GameState, card: string): string {
   const me = state.players[p].id;
   if (card === 'supply' && !state.units.some((u) => u.owner === me && u.strength > 0 && u.strength < state.datasheets[u.type].strength)) return 'Does nothing now: none of your units is damaged.';
   if (card === 'reinforce' && !inLastPlace(state, me)) return 'Does nothing now: you are not in last place.';
+  if (card === 'aim') {
+    // Playtest 12: Steady aim with nothing to shoot at. A unit that fires could use it if an enemy is within its move,
+    // its range and the extra hex.
+    const mine = state.units.filter((u) => u.owner === me && u.strength > 0 && (state.datasheets[u.type].range ?? 0) > 0);
+    const foes = state.units.filter((u) => u.owner !== me && u.strength > 0);
+    const could = mine.some((u) => foes.some((e) => distance(u.hex, e.hex) <= state.datasheets[u.type].move + state.datasheets[u.type].range + 1));
+    if (!could) return 'Does nothing now: no enemy is near enough for your units that fire, even 1 hex further.';
+  }
   if (card === 'last') {
     const order = turnOrder(state);
     const after = order.slice(order.indexOf(p) + 1).some((i) => state.units.some((u) => u.owner === state.players[i].id && u.strength > 0));
@@ -829,7 +855,7 @@ function sentScreen(game: Game, hash: string, me: number, events: GameEvent[]): 
     threats: finished ? undefined : threatsFor(state, playerId(me)),
     showResult: finished, // the turn that ended the battle: who won (#78)
     onRematch: () => rematch(game),
-    notice: { kind: 'ok', html: `Turn complete. ${esc(t.text)}${link.ev && events.some((e) => e.type === 'deploy') ? ' This browser keeps what draws your event cards: to play this game on another phone or computer, press <b>📱 Other device</b> first.' : ''}` },
+    notice: { kind: 'ok', html: `Turn complete. ${esc(t.text)}${link.ev && events.some((e) => e.type === 'deploy') ? ' This browser keeps what draws your event cards: to play this game on another phone or computer, press <b>📱 Other device</b> in the tools over the map (in the ⋯ menu on a phone) first.' : ''}` },
     actions: [{ id: 'send-again', label: 'Send the link again' }],
     afterRender: (root) => {
       const btn = root.querySelector<HTMLButtonElement>('[data-action-id="send-again"]');

@@ -81,6 +81,8 @@ export interface BoardContext {
     together: (list: Threat[], unitId: UnitId, hex: HexKey, facing: Facing) => { hits: number; strength: number };
     /** The fewest hits that would break the unit's morale if it stood in a hex (#196), with its morale and what changes it; null if hits would only destroy it. */
     breakAt?: (unitId: UnitId, hex: HexKey) => { hits: number; morale: number; tally: string[] } | null;
+    /** Enemies who move twice before the viewer's next turn (a Hold back, playtest 12): the threats count one move. */
+    twice?: PlayerId[];
   };
   /** A notice above the board (HTML). */
   notice?: { kind: 'ok' | 'warn'; html: string };
@@ -451,7 +453,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       if (stops.has(hex)) {
         const prev = orders[unit.id]?.target;
         routeTo(unit, hex, routes);
-        const kept = disengageNote(unit) + keepTarget(unit, prev) + dangerNote(unit) + coachMove(unit);
+        // Playtest 12: a unit ends facing its last step, which can turn its back to the enemy: say which way.
+        const endFace = plannedEnd(unit).facing;
+        const faces = ` It ends facing ${FACING_NAMES[endFace]} ${FACING_ARROWS[endFace]} (⟲ ⟳ or a drag on it turns it).`;
+        const kept = faces + disengageNote(unit) + keepTarget(unit, prev) + dangerNote(unit) + coachMove(unit);
         blockTerrainBox(hex);
         // A detour (#95): say why the route is longer than the hex is far.
         const steps = pathOf(unit.id).length;
@@ -666,7 +671,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const ranked = [...list].sort((a, b) => t.hits(b, unitId, hex, facing) - t.hits(a, unitId, hex, facing));
     for (let n = 2; n <= ranked.length; n++) {
       if (t.together(ranked.slice(0, n), unitId, hex, facing).hits >= all.strength) {
-        return n === list.length ? `, enough to destroy it only if ${n === 2 ? 'both' : `all ${n}`} attack it` : `, enough to destroy it if ${n} of them attack it together`;
+        // Playtest 12: one that can't hurt it alone still counts, by its support: say so, or the line reads as wrong.
+        const helper = ranked.slice(0, n).some((x) => t.hits(x, unitId, hex, facing) === 0) ? ' (one that can\'t hurt it alone still adds its support)' : '';
+        return n === list.length ? `, enough to destroy it only if ${n === 2 ? 'both' : `all ${n}`} attack it${helper}` : `, enough to destroy it if ${n} of them attack it together${helper}`;
       }
     }
     return ', enough to destroy it';
@@ -1558,7 +1565,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const list = th?.byHex[hex];
     if (!th || !list?.length) return '';
     const facing = mine ? (plannedEnd(mine).hex === hex ? plannedEnd(mine).facing : mine.facing) : 0;
-    const parts = list.map((t) => {
+    // Strongest first (playtest 12), so a long list cut short keeps the ones that matter.
+    const order = mine ? [...list].sort((a, b) => th!.hits(b, mine.id, hex, facing as Facing) - th!.hits(a, mine.id, hex, facing as Facing)) : list;
+    const parts = order.map((t) => {
       const how = t.close && t.fire ? 'close combat or fire' : t.close ? 'close combat' : 'fire';
       const hits = mine ? th!.hits(t, mine.id, hex, facing as Facing) : null;
       return `${esc(sideOf(t.owner))} ${esc(t.name)} (${how}${hits === null ? '' : hits ? `, up to ${plural(hits, 'hit')}` : `, but can't hurt ${esc(mine!.name)} there`})`;
@@ -1581,13 +1590,15 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (all && mine && list.length > 1) {
       const whose0 = plannedEnd(mine).hex !== hex ? `, if ${esc(mine.name)} stands here` : '';
       const cards0 = view.events ? ' <span class="small">(With the cards in force, not counting any card an enemy may play.)</span>' : '';
-      return `<b>Threats ${untilNext()}${whose0}:</b>${all}${morale} Each alone: ${parts.join('; ')}.${cards0}`;
+      // Playtest 12: 13 attackers made a box too long to read; the strongest few, then how many more.
+      const shown = parts.length > 5 ? `${parts.slice(0, 4).join('; ')}; and ${parts.length - 4} more` : parts.join('; ');
+      return `<b>Threats ${untilNext()}${whose0}:</b>${all}${morale} Each alone: ${shown}.${cards0}`;
     }
     // Hit counts on a hex are for the selected unit standing there (#115): say so.
     const whose = mine && plannedEnd(mine).hex !== hex ? `, if ${esc(mine.name)} stands here` : '';
     // #184: the next player's event card (more movement, a new unit, weather) can't be foreseen.
     const cards = view.events ? ' <span class="small">(With the cards in force, not counting any card an enemy may play.)</span>' : '';
-    return `<b>Threats ${untilNext()}${whose}:</b> ${parts.join('; ')}.${all}${morale}${cards}`;
+    return `<b>Threats ${untilNext()}${whose}:</b> ${parts.length > 5 ? `${parts.slice(0, 4).join("; ")}; and ${parts.length - 4} more` : parts.join("; ")}.${all}${morale}${cards}`;
   }
 
   /** Who holds an objective hex (#76), for the info boxes; empty if the hex isn't an objective. */
@@ -1953,7 +1964,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   function renderDeploy(): string {
     const d = ctx.deploy!;
     if (!army) {
-      return `<div class="card deploy"><h3>Choose your army</h3>${ctx.keyBackup || view.events ? '<p class="small"><b>Tip:</b> play each turn of this game in this same browser: it keeps your event cards. Switching to another phone or computer? Press <b>📱 Other device</b> after deploying and follow the steps.</p>' : ''}
+      return `<div class="card deploy"><h3>Choose your army</h3>${ctx.keyBackup || view.events ? '<p class="small"><b>Tip:</b> play each turn of this game in this same browser: it keeps your event cards. Switching to another phone or computer? On your first battle turn, press <b>📱 Other device</b> in the tools over the map (in the ⋯ menu on a phone) and follow the steps.</p>' : ''}
         ${d.armies.map((a) => `<div class="army"><div><b>${esc(a.name)}</b><div class="small">${esc(a.description)}</div>
           <div class="small">${Object.values(a.units).map((u) => `${esc(u.name)} (${u.points})`).join(' · ')}</div></div>
           ${d.taken[a.id] ? `<span class="small">Taken by ${esc(d.taken[a.id])}</span>` : `<button data-action="army" data-army="${esc(a.id)}">Choose</button>`}</div>`).join('')}</div>`;
@@ -2054,12 +2065,15 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const brk = hits.hits < hits.strength && th.breakAt ? th.breakAt(u.id, hex) : null;
       return { u, n: list.length, hits: hits.hits, strength: hits.strength, alone, brk: brk && brk.hits <= hits.hits ? brk : null };
     }).filter((r) => r.n && r.hits);
-    if (!rows.length) return `<p class="small"><b>Safe:</b> no enemy can strike any of your units ${untilNext()}.</p>`;
+    // Playtest 12: a held-back enemy moves twice before your next turn, and the threats count one move of theirs.
+    const twice = (th.twice ?? []).map((id) => player(id)?.name).filter(Boolean);
+    const twiceNote = twice.length ? `<p class="small warn">⚠ ${esc(andList(twice as string[]))} ${twice.length === 1 ? 'moves' : 'move'} twice before your next turn (Hold back): these threats count one move, so ${twice.length === 1 ? 'that army' : 'those armies'} could reach further.</p>` : '';
+    if (!rows.length) return `<p class="small"><b>Safe:</b> no enemy can strike any of your units ${untilNext()}.</p>${twiceNote}`;
     rows.sort((a, b) => Number(b.hits >= b.strength) - Number(a.hits >= a.strength) || b.hits - a.hits);
     return `<div class="small at-risk"><b>${plural(rows.length, 'unit')} could be attacked ${untilNext()}:</b><ul>${rows.map((r) =>
       `<li${r.hits >= r.strength || r.brk ? ' class="warn"' : ''}>${esc(r.u.name)}: ${r.alone && r.n > 1 ? `${plural(r.n, 'enemy', 'enemies')} in reach, and <b>${r.alone === r.n ? 'any one of them' : `${r.alone} of them`} alone could destroy it</b>`
         : `${plural(r.n, 'enemy', 'enemies')}, up to ${plural(r.hits, 'hit')}${r.hits >= r.strength ? ', <b>enough to destroy it</b>' : ` (strength ${r.strength})`}`}${r.brk
-        ? `; <b>${plural(r.brk.hits, 'hit')} would break it</b>, as its morale would fail (${esc([`morale ${r.brk.morale}`, ...r.brk.tally].join(', '))})` : ''}</li>`).join('')}</ul></div>`;
+        ? `; <b>${plural(r.brk.hits, 'hit')} would break it</b>, as its morale would fail (${esc([`morale ${r.brk.morale}`, ...r.brk.tally].join(', '))})` : ''}</li>`).join('')}</ul></div>${twiceNote}`;
   }
 
   /**
@@ -2190,7 +2204,15 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     weary: "{who}'s units move −1", aim: "{who}'s fire reaches +1", digin: "{who}'s units defence +1", drums: "{who}'s units morale +1",
   };
   /** The event cards in force (#176): each card's name, whose it is, how long it has left, and what it does. */
-  function eventsInForce(): string {
+  /**
+   * The cards in force, for the line over the map. The line keeps one height (#230), so when it would overflow (a
+   * phone, or more than one card) it names them briefly, each card's whose and what on hover, and Details lists them
+   * in full (playtest 12: three cards ran off the edge).
+   */
+  function eventsInForce(compact = false): string {
+    if (compact) {
+      return `<b>In force:</b> ${view.active.map((a) => `<span class="event-card ${esc(a.card)}" title="${esc(`${player(a.owner)?.name ?? ''}: ${CARDS[a.card]?.text ?? ''}`)}"><b>${esc(cardName(a.card, view.era))}</b> (${esc(player(a.owner)?.name ?? '')})</span>`).join(', ')} <button class="link small" data-in-force>details</button>`;
+    }
     return `<b>In force:</b> ${view.active.map((a) => {
       const c = CARDS[a.card];
       const whose = player(a.owner)?.name ?? '';
@@ -2255,9 +2277,11 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       // The player's own cards (#204): a plain button, until a card is played, then the card and a way to change it.
       // #218: a held-back turn has no card; say so.
       const held = ctx.heldBack ? '<span class="event-card"><b>Held-back turn:</b> no card this turn.</span> ' : '';
-      const mine = held + (p ? `<span class="event-card played" title="${esc(CARDS[p.card]?.text ?? '')}"><b>Your card:</b> ${esc(cardName(p.card, view.era))}${p.note && p.card !== 'last' ? ` (${esc(p.effect ? p.note : `nothing happens: ${p.note}`)})` : ''}</span> ${ctx.onPlayCard ? '<button class="link small" data-hands>Change</button> ' : ''}`
+      const compact = smallScreen() || view.active.length > 1 || (!!p && view.active.length > 0);
+      const note = p && p.note && p.card !== 'last' ? (p.effect ? p.note : `nothing happens: ${p.note}`) : '';
+      const mine = held + (p ? `<span class="event-card played" title="${esc(`${CARDS[p.card]?.text ?? ''}${note ? ` (${note})` : ''}`)}"><b>Your card:</b> ${esc(cardName(p.card, view.era))}${note && !compact ? ` (${esc(note)})` : ''}</span> ${ctx.onPlayCard ? '<button class="link small" data-hands>Change</button> ' : ''}`
         : ctx.onPlayCard && n ? `<button class="small-btn hand-btn" data-hands>🂠 Your cards (${n})</button> ` : '');
-      parts.push(`<div class="banner events">${mine}${view.active.length ? eventsInForce() : '<b>In force:</b> no cards.'}${p || (ctx.onPlayCard && n) ? '' : ' <button class="link small" data-hands>Hands</button>'}</div>`); // #176
+      parts.push(`<div class="banner events">${mine}${view.active.length ? eventsInForce(compact) : '<b>In force:</b> no cards.'}${p || (ctx.onPlayCard && n) ? '' : ' <button class="link small" data-hands>Hands</button>'}</div>`); // #176
     }
     return parts.join('');
   }
@@ -2508,7 +2532,14 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     zoomToFit();
   });
   // Everyone's hand (#199), from the events line.
-  document.getElementById('banner')?.addEventListener('click', (ev) => { if ((ev.target as Element).closest('[data-hands]')) openHands(); });
+  document.getElementById('banner')?.addEventListener('click', (ev) => {
+    if ((ev.target as Element).closest('[data-hands]')) openHands();
+    // The cards in force in full (playtest 12), when the line names them briefly.
+    if ((ev.target as Element).closest('[data-in-force]')) {
+      const played = ctx.played ? `<p><b>Your card:</b> ${esc(cardName(ctx.played.card, view.era))}${ctx.played.note && ctx.played.card !== 'last' ? ` (${esc(ctx.played.effect ? ctx.played.note : `nothing happens: ${ctx.played.note}`)})` : ''}</p>` : '';
+      openDialog('Cards in force', `${played}<div class="in-force-list">${eventsInForce().replace('<b>In force:</b> ', '')}</div><div class="row dlg-buttons"><button class="secondary" data-dialog-close>Close</button></div>`);
+    }
+  });
   app.querySelector('.maptools')!.addEventListener('click', (ev) => {
     const z = (ev.target as Element).closest<HTMLElement>('[data-zoom]')?.dataset.zoom;
     if ((ev.target as Element).closest('[data-reports]')) return openReports();
@@ -2684,7 +2715,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       undoBtn.disabled = !history.length;
       const redoBtn = app.querySelector<HTMLButtonElement>('[data-redo]');
       if (redoBtn) redoBtn.hidden = !redoSteps.length;
-      undoBtn.textContent = w ? `↶ Undo: ${w.length > 16 ? `${w.slice(0, 15)}…` : w}` : '↶ Undo';
+      // The label keeps one width (playtest 12: a longer one wrapped the toolbar and moved the map); the unit is named
+      // in the title, and in the message once undone (#118).
+      undoBtn.textContent = '↶ Undo';
       undoBtn.title = w ? `Undo the last change: ${w}'s orders` : 'Nothing to undo';
     }
     const clearBtn = app.querySelector<HTMLButtonElement>('[data-clear]');
