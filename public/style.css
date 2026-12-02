@@ -36,7 +36,7 @@ main.wide { max-width: none; padding: 12px 16px; }
 .maptools #zoomlevel { min-width: 42px; text-align: center; }
 .hint-inline { margin-left: 8px; }
 .mapwrap { background: var(--paper); border: 1px solid var(--line); border-radius: 6px; overflow: auto;
-  height: calc(100vh - 190px); min-height: 380px; cursor: grab; overscroll-behavior-x: contain; overscroll-behavior-y: auto; /* #220: at its top or bottom a swipe goes on to scroll the page */ }
+  height: calc(100vh - 250px); /* the whole map box on screen at the top of the page (playtest 12: its bottom, and the messages there, were below the fold) */ min-height: 380px; cursor: grab; overscroll-behavior-x: contain; overscroll-behavior-y: auto; /* #220: at its top or bottom a swipe goes on to scroll the page */ }
 @media (max-width: 960px) { .mapwrap { height: 62vh; } }
 .mapwrap.dragging { cursor: grabbing; }
 .mapwrap.dragging * { cursor: grabbing !important; }

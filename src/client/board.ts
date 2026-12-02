@@ -51,6 +51,8 @@ export interface BoardContext {
   onPlayCard?: (index: number | null, orders: PlayerOrders) => void;
   /** Orders to start with (#204): those given before a card was played or changed. */
   initialOrders?: PlayerOrders;
+  /** Orders a card change dropped (playtest 12): the orders as they were before it, so the first Undo restores them all. */
+  droppedFrom?: PlayerOrders;
   /** A message for the line over the map when the board opens (#212), kept until the next one. */
   message?: string;
   round: number;
@@ -257,6 +259,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   // the orders, so it keeps their Undo steps too (#229).
   const history: Record<UnitId, Plan>[] = ctx.initialOrders && carriedHistory ? carriedHistory : [];
   carriedHistory = null;
+  // Playtest 12: the card change that dropped orders is itself an Undo step, back to every order as it was.
+  if (ctx.droppedFrom) history.push(structuredClone(ctx.droppedFrom) as Record<UnitId, Plan>);
   /** The unit whose move the last Undo step re-planned (#118): re-planning it again joins that step. */
   let replanning: UnitId | null = null;
   const saveForUndo = () => { replanning = null; redoSteps.length = 0; history.push(JSON.parse(JSON.stringify(orders))); if (history.length > 200) history.shift(); };
@@ -833,6 +837,12 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     box.classList.remove('open');
     box.textContent = text;
     box.hidden = !text;
+    // Playtest 12: a message under the bottom of the window went unseen ("a click did nothing"); lift it into view.
+    box.style.bottom = '';
+    if (text) {
+      const over = box.getBoundingClientRect().bottom - (window.innerHeight - 8);
+      if (over > 0) box.style.bottom = `${12 + over}px`;
+    }
     // Long enough to read on a phone (#182), where a message is folded to three lines.
     // A note about the view (#218) goes sooner: on a phone it sits over the map.
     if (text && !sticky) msgTimer = window.setTimeout(() => { box.hidden = true; }, brief ? 3000 : smallScreen() ? 8000 : 5000);

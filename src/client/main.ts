@@ -735,7 +735,7 @@ function playScreen(game: Game, turn?: Turn, kept?: PlayerOrders): void {
     if (changed.length) {
       orders = checked.orders;
       const name = (id: string) => state.units.find((u) => u.id === id)?.name ?? id;
-      message = `⚠ With ${ev ? cardName(ev.card, state.era) : 'no card'} in play, ${changed.length === 1 ? 'this order no longer stands' : 'these orders no longer stand'}, so ${changed.length === 1 ? 'it was' : 'they were'} dropped: ${changed.map(name).join(', ')}. Give ${changed.length === 1 ? 'it' : 'them'} again.`;
+      message = `⚠ With ${ev ? cardName(ev.card, state.era) : 'no card'} in play, ${changed.length === 1 ? 'this order no longer stands' : 'these orders no longer stand'}, so ${changed.length === 1 ? 'it was' : 'they were'} dropped: ${changed.map(name).join(', ')}. Give ${changed.length === 1 ? 'it' : 'them'} again, or Undo to bring back every order as it was (changing the card back makes them stand again).`;
     }
   }
   mountBoard(app, {
@@ -770,6 +770,7 @@ function playScreen(game: Game, turn?: Turn, kept?: PlayerOrders): void {
     } : {}),
     ...(orders ? { initialOrders: orders } : {}),
     ...(message ? { message } : {}),
+    ...(message && kept ? { droppedFrom: kept } : {}),
     onEndTurn: async (o, summaryHtml) => {
       const ended = endTurn(game, o, turn?.code, turn?.play);
       const hash = await encodeGame(ended.link);
