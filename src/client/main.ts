@@ -502,9 +502,12 @@ function checkNotice(game: Game, me: number): BoardContext['notice'] {
 function threatsFor(state: GameState, viewer: PlayerId): NonNullable<BoardContext['threats']> {
   return (orders) => {
     let after = state;
-    if (orders && !state.finished && state.phase === 'battle') { try { after = resolvePlayerTurn(state, orders).state; } catch { /* keep the board */ } }
+    let resolved = false;
+    if (orders && !state.finished && state.phase === 'battle') { try { after = resolvePlayerTurn(state, orders).state; resolved = true; } catch { /* keep the board */ } }
+    // #228: when the viewer's turn is next again (they held back, then move first next round), nobody moves in between.
+    const again = resolved && !after.finished && after.players[after.current]?.id === viewer;
     return {
-      byHex: lastRoundThreats(after, threatsTo(after, viewer)),
+      byHex: again ? {} : lastRoundThreats(after, threatsTo(after, viewer)),
       hits: (t, unitId, hex, facing) => {
         const u = after.units.find((x) => x.id === unitId);
         return u ? threatHits(after, t, { ...u, hex, facing }) : 0;
@@ -745,6 +748,9 @@ function playScreen(game: Game, turn?: Turn, kept?: PlayerOrders): void {
       const ended = endTurn(game, o, turn?.code, turn?.play);
       const hash = await encodeGame(ended.link);
       const t = sendText(ended.state, ended.link, ended.events);
+      // #228: the next turn is this player's own (a held-back turn, then the first of the next round): nothing to
+      // send but to watchers; they play on at once.
+      if (!ended.state.finished && ended.state.current === me) return nextTurnDialog(ended, hash, me, summaryHtml, t);
       sendDialog('Review and send your turn', summaryHtml, hash, t, () => commitTurn(ended, hash, me), () => sentScreen(ended, hash, me, ended.events), 'Back to orders');
     },
     onConcede: async (summaryHtml) => {
@@ -774,6 +780,29 @@ function holdBack(game: Game, turn: Turn, play: CardPlay, kept: PlayerOrders): v
 }
 
 /** The turn is sent (a share button was used): remember it, for the replay check and the recent-games list. */
+/**
+ * Ending a turn when the next one is the same player's (#228): they held back, so their turn ended the round, and
+ * they move first in the next. No link to send (except to players out of the battle, who watch): play on now.
+ */
+function nextTurnDialog(ended: Game, hash: string, me: number, summaryHtml: string, t: Sending): void {
+  const name = ended.link.players[me];
+  const dlg = openDialog('Review your turn', `${summaryHtml ? `<div class="dlg-summary">${summaryHtml}</div>` : ''}
+    <p><b>You move next too</b>: your turn ended round ${ended.state.turn - 1}, and you move first in round ${ended.state.turn}.
+      There is no link to send yet; ${esc(name)}'s next turn starts now.</p>
+    <div class="row dlg-buttons"><button data-play-next>Play your next turn now</button>
+      <button class="secondary" data-dialog-close>Back to orders</button></div>
+    ${t.title.includes('to watch') ? '<p class="small">Players out of the battle follow it by link: <button class="link small" data-send-watch>send them this position</button>.</p>' : ''}`);
+  dlg.querySelector<HTMLButtonElement>('[data-play-next]')!.onclick = () => {
+    commitTurn(ended, hash, me); // puts the link in the address bar, without a hashchange
+    void route();
+  };
+  dlg.querySelector<HTMLButtonElement>('[data-send-watch]')?.addEventListener('click', () => {
+    dlg.dataset.dropped = '1';
+    dlg.close();
+    sendDialog('Send the link to watch', '', hash, { ...t, pending: undefined }, () => commitTurn(ended, hash, me), () => void route(), 'Back');
+  });
+}
+
 function commitTurn(ended: Game, hash: string, me: number): void {
   store.set(stateKey(ended.link.id, me), packState(ended.state));
   showInAddressBar(hash);
@@ -838,9 +867,36 @@ function finalScreen(game: Game): void {
 
 // ---------------------------------------------------------------- routing
 
-async function route(): Promise<void> {
+/** This page's build (#227): the hash the site's build stamps on every script URL. */
+const BUILD = new URL(import.meta.url).searchParams.get('v');
+
+/**
+ * Whether the site has been published again since this page loaded (#227): a tab kept open keeps running the code
+ * it loaded, as a new game link changes only the part after #. Then the page reloads, once per build, to open the
+ * link with the current code.
+ */
+async function reloadIfStale(): Promise<boolean> {
+  if (!BUILD) return false;
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 2500);
+    const res = await fetch('build.txt', { cache: 'no-store', signal: ctl.signal });
+    clearTimeout(timer);
+    const live = res.ok ? (await res.text()).trim() : '';
+    const key = `battlelines:reloaded:${live}`;
+    if (!/^[0-9a-f]{6,}$/.test(live) || live === BUILD || sessionStorage.getItem(key)) return false;
+    sessionStorage.setItem(key, '1');
+    location.reload();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function route(first = false): Promise<void> {
   // A new link replaces whatever was showing, even an open dialog from the last turn (#224), without its close action.
   document.querySelectorAll('dialog').forEach((d) => { d.dataset.dropped = '1'; if (d.open) d.close(); d.remove(); });
+  if (!first && await reloadIfStale()) return;
   const hash = location.hash.slice(1);
   if (!hash) return landingScreen();
   if (hash === 'new') return setupScreen();
@@ -854,5 +910,29 @@ async function route(): Promise<void> {
   }
 }
 
+/**
+ * When the game hits an error (#227), say so over the page rather than leave it blank or stuck: nothing is sent
+ * until a link is copied, so reloading is safe, and the turn starts again from the link.
+ */
+function showFailure(err: unknown): void {
+  if (document.getElementById('failure')) return;
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  document.querySelectorAll('dialog').forEach((d) => { d.dataset.dropped = '1'; if (d.open) d.close(); d.remove(); });
+  const box = document.createElement('div');
+  box.id = 'failure';
+  box.className = 'failure';
+  box.setAttribute('role', 'alert');
+  box.innerHTML = `<h2>Something went wrong</h2>
+    <p>The game hit an error and stopped. Nothing has been sent: your turn is only sent when you copy, email or share
+    its link. Reload the page to start this turn again from the same link.</p>
+    ${msg ? `<p class="small">The error: ${esc(msg)}</p>` : ''}
+    <div class="row"><button type="button" data-reload>Reload the page</button></div>`;
+  box.querySelector<HTMLButtonElement>('[data-reload]')!.onclick = () => location.reload();
+  document.body.append(box);
+}
+window.addEventListener('error', (e) => { if (e.error) showFailure(e.error); });
+// A share sheet the player closed, or a clipboard the browser refused, isn't a failure of the game.
+window.addEventListener('unhandledrejection', (e) => { if (!(e.reason instanceof DOMException)) showFailure(e.reason); });
+
 window.addEventListener('hashchange', () => void route());
-void route();
+void route(true);

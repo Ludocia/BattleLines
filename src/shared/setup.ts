@@ -149,8 +149,11 @@ export const zoneAngle = (side: number, players: number) => (180 + (side * 360) 
 
 /** The compass direction of an angle, in words, for the setup screen. */
 export function directionName(degrees: number): string {
-  const names = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
-  return names[Math.round((((degrees % 360) + 360) % 360) / 45) % 8];
+  // 16 points (#232): with three players the zones are 60° from east, which 8 points named "north-east" though
+  // they look nearly north.
+  const names = ['east', 'east-south-east', 'south-east', 'south-south-east', 'south', 'south-south-west', 'south-west', 'west-south-west',
+    'west', 'west-north-west', 'north-west', 'north-north-west', 'north', 'north-north-east', 'north-east', 'east-north-east'];
+  return names[Math.round((((degrees % 360) + 360) % 360) / 22.5) % 16];
 }
 
 /** The hexes a player may deploy in: every hex within the size's zoneDepth of the middle of their zone. */

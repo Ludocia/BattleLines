@@ -215,7 +215,8 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   hits, then the shortest move, then no turn; clicking an enemy reachable only that way orders the move, the
   turn and the attack as one Undo step. Cached per unit and orders.
 - Undo (#118) keeps the orders before each change; consecutive re-plans of one unit's move share a step, and
-  undoing names what changed by comparing the two sets of orders. Objectives are named by where they lie on the
+  undoing names what changed by comparing the two sets of orders. Redo (#229) keeps what each Undo took back
+  until the next change; a card played or changed mid-turn hands the Undo steps to the board that follows. Objectives are named by where they lie on the
   map ("the west objective", #119), for the End turn box, the reports and the info boxes.
 - Order feedback after playtest 4: a moving unit's info box describes where it will end (#132); clicking an
   enemy reachable only by moving picks, among the hexes giving the most hits or one fewer, the one the fewest
@@ -252,6 +253,14 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   choice is kept in localStorage (`battlelines:coach`).
 - On a touch or narrow screen (#120), Fit map never goes below the opening zoom's tappable size: it fits the
   map's height and scrolls sideways, and below that size a tap zooms in around the point instead of acting.
+- Publishing (#227): the build stamps every script URL and the stylesheet with a hash of their contents
+  (`?v=…`, also on each relative import), and writes it to `build.txt`. A tab kept open runs the code it loaded,
+  as a new game link changes only the part after `#`; so before opening a link the page fetches `build.txt`,
+  and if the site has been published since, reloads once (a session flag stops a loop). An error the page
+  didn't expect shows a box saying nothing has been sent and offering a reload, rather than a blank page.
+- Two turns in a row (#228): a player who held back ends the round and moves first in the next; their review
+  offers **Play your next turn now** instead of a link to send to themselves, and no threats are listed, as
+  nobody moves in between.
 - The site root is a landing page (#68): what the game is, how a game goes, and the games this browser
   remembers. It is plain HTML in `public/index.html`, so it shows before the script loads and link previews
   and search engines can read it; `main.ts` keeps a copy to show again whenever there is no game link. The

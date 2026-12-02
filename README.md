@@ -47,7 +47,8 @@ named on the map, and in games of three or more the bar numbers the players in t
    reach); the unit stays selected. A unit ordered to move is drawn where it will end, with a faded phantom where
    it starts, so clicking one of your units always selects it, and the hex a unit is leaving can be clicked to
    move another unit in. **Undo** takes back the last change and says
-   what it was (several re-plans of one unit's move count as one change), **Clear all** clears every order, and
+   what it was (several re-plans of one unit's move count as one change), and **↷** (Redo) puts it back;
+   playing a card mid-turn keeps both. **Clear all** clears every order, and
    Escape puts the selected unit down. On a phone, **Fit map** frames the chosen focus while keeping the hexes big enough
    to tap; pressed again it shows all of it, and the first tap then zooms back in. Each move order says whether the unit keeps its attack and what could strike it there next turn;
    selecting a unit that can't attack anyone says why, and so does a river that cuts its move short. The hexes
@@ -55,6 +56,10 @@ named on the map, and in games of three or more the bar numbers the players in t
    red where together they could destroy it; a hex's info box says what the move costs and what could strike
    there, Threats overlay on or off. In the reports, each attack and morale check opens its tally.
    As you plan, the page shows exactly what your orders will do: every attack, with its tally sheet.
+   **Reach** outlines every hex any of your units could move to this turn, so a river or a hill that cuts one off
+   shows at a glance. A move hex next to an enemy has a red bar on the side it shares with it, and the attacks you
+   order on an enemy are added up on it as you give them (the hits, or ✕ when together they destroy it).
+   **Key** (in the ⋯ menu on a phone) explains every mark on the map.
    **⚠ Threats** outlines every hex an enemy could attack or fire into on its next turn (dotted where one enemy
    reaches, dashed for two, solid for three or more, so the terrain stays readable), worked out from where your
    orders will leave things. Hover over an outlined hex, or one of your units, to see which enemies, the most hits
