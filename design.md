@@ -260,6 +260,11 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   didn't expect shows a box saying nothing has been sent and offering a reload, rather than a blank page.
 - The map box (#220) pans with a finger or the wheel; at its top or bottom, the same swipe goes on to scroll the
   page (`overscroll-behavior-y: auto`), so a swipe never does nothing, while sideways it stays in the map.
+- Playtest 12: the map box fits the window, and a message over the map that would sit below the window is lifted
+  into view. A card change that drops orders is itself an Undo step; copying the link from the box records the turn
+  as the share buttons do (else the next replay check starts from the turn before). A tap on a target already
+  attacked asks before cancelling. Threats count one move per enemy, so the at-risk list says when a held-back
+  enemy moves twice before the viewer's next turn.
 - Two turns in a row (#228): a player who held back ends the round and moves first in the next; their review
   offers **Play your next turn now** instead of a link to send to themselves, and no threats are listed, as
   nobody moves in between.

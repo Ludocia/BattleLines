@@ -59,7 +59,10 @@ named on the map, and in games of three or more the bar numbers the players in t
    **Reach** outlines every hex any of your units could move to this turn, so a river or a hill that cuts one off
    shows at a glance. A move hex next to an enemy has a red bar on the side it shares with it, and the attacks you
    order on an enemy are added up on it as you give them (the hits, or ✕ when together they destroy it).
-   **Key** (in the ⋯ menu on a phone) explains every mark on the map.
+   **Key** (in the ⋯ menu on a phone) explains every mark on the map. **⇥ Face** turns the selected unit toward the
+   nearest enemy, and each move order says which way the unit will end facing. The line over the map names the
+   cards in force (briefly when space is short, with **details**), and warns when an enemy will move twice before
+   your next turn after a Hold back.
    **⚠ Threats** outlines every hex an enemy could attack or fire into on its next turn (dotted where one enemy
    reaches, dashed for two, solid for three or more, so the terrain stays readable), worked out from where your
    orders will leave things. Hover over an outlined hex, or one of your units, to see which enemies, the most hits

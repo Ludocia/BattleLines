@@ -2254,7 +2254,11 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
    */
   function eventsInForce(compact = false): string {
     if (compact) {
-      return `<b>In force:</b> ${view.active.map((a) => `<span class="event-card ${esc(a.card)}" title="${esc(`${player(a.owner)?.name ?? ''}: ${CARDS[a.card]?.text ?? ''}`)}"><b>${esc(cardName(a.card, view.era))}</b> (${esc(player(a.owner)?.name ?? '')})</span>`).join(', ')} <button class="link small" data-in-force>details</button>`;
+      // The card this player has just played is named already, before this (playtest 12: on a phone the line ran over).
+      const p = ctx.played;
+      const list = view.active.filter((a) => !(p && a.card === p.card && a.owner === ctx.me && a.turns === (CARDS[a.card]?.turns ?? 0)));
+      if (!list.length) return '<button class="link small" data-in-force>details</button>';
+      return `<b>In force:</b> ${list.map((a) => `<span class="event-card ${esc(a.card)}" title="${esc(`${player(a.owner)?.name ?? ''}: ${CARDS[a.card]?.text ?? ''}`)}"><b>${esc(cardName(a.card, view.era))}</b> (${esc(player(a.owner)?.name ?? '')})</span>`).join(', ')} <button class="link small" data-in-force>details</button>`;
     }
     return `<b>In force:</b> ${view.active.map((a) => {
       const c = CARDS[a.card];
@@ -2322,7 +2326,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const held = ctx.heldBack ? '<span class="event-card"><b>Held-back turn:</b> no card this turn.</span> ' : '';
       const compact = smallScreen() || view.active.length > 1 || (!!p && view.active.length > 0);
       const note = p && p.note && p.card !== 'last' ? (p.effect ? p.note : `nothing happens: ${p.note}`) : '';
-      const mine = held + (p ? `<span class="event-card played" title="${esc(`${CARDS[p.card]?.text ?? ''}${note ? ` (${note})` : ''}`)}"><b>Your card:</b> ${esc(cardName(p.card, view.era))}${note && !compact ? ` (${esc(note)})` : ''}</span> ${ctx.onPlayCard ? '<button class="link small" data-hands>Change</button> ' : ''}`
+      const mine = held + (p ? `<span class="event-card played" title="${esc(`${CARDS[p.card]?.text ?? ''}${note ? ` (${note})` : ''}`)}"><b>${compact && smallScreen() ? '🂠' : 'Your card:'}</b> ${esc(cardName(p.card, view.era))}${note && !compact ? ` (${esc(note)})` : ''}</span> ${ctx.onPlayCard ? '<button class="link small" data-hands>Change</button> ' : ''}`
         : ctx.onPlayCard && n ? `<button class="small-btn hand-btn" data-hands>🂠 Your cards (${n})</button> ` : '');
       parts.push(`<div class="banner events">${mine}${view.active.length ? eventsInForce(compact) : '<b>In force:</b> no cards.'}${p || (ctx.onPlayCard && n) ? '' : ' <button class="link small" data-hands>Hands</button>'}</div>`); // #176
     }
