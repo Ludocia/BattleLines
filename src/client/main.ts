@@ -839,6 +839,8 @@ function finalScreen(game: Game): void {
 // ---------------------------------------------------------------- routing
 
 async function route(): Promise<void> {
+  // A new link replaces whatever was showing, even an open dialog from the last turn (#224), without its close action.
+  document.querySelectorAll('dialog').forEach((d) => { d.dataset.dropped = '1'; if (d.open) d.close(); d.remove(); });
   const hash = location.hash.slice(1);
   if (!hash) return landingScreen();
   if (hash === 'new') return setupScreen();
