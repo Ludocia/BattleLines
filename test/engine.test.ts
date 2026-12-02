@@ -1087,6 +1087,11 @@ test('events: cards are drawn hidden into the hand, three at first, then one; on
   const back = resolvePlayerTurn(p1b, {}).state;
   assert.equal(mustDraw(back), false, 'a full hand draws nothing');
   assert.ok(canPlay(back), 'but may still play');
+  // Playing from a full hand leaves fewer than HAND_MAX, but the turn's draw is past: the turn ends as usual
+  // (#223: the preview threw "must draw" and the page went blank).
+  const fromFull = playEvent(back, handOf(back, 0, secrets[0]).find((h) => h.card !== 'last')!).state;
+  assert.equal(mustDraw(fromFull), false, 'no draw mid-turn after playing from a full hand');
+  assert.doesNotThrow(() => resolvePlayerTurn(fromFull, {}));
   // The cards held from before are the same cards: the hand is worked out from where each was drawn.
   assert.deepEqual(handOf(again.state, 0, secrets[0]).slice(0, HAND_SIZE).map((h) => h.card), handOf(played.state, 0, secrets[0]).map((h) => h.card));
   // Over many draws, each card comes up about as often as its share of the mild deck; none is Calm (#188).

@@ -173,6 +173,8 @@ export function playEvent(prev: GameState, play: CardPlay): { state: GameState; 
   const card = play.card;
   ev.hands[p].splice(play.j, 1);
   ev.played = true;
+  // The turn's draw is past once a card is played (#223): a hand that was full, now short, draws next turn.
+  ev.drawn = true;
   const events: GameEvent[] = [];
   const played: CardEvent = { type: 'card', player: me, card, round: state.turn };
   events.push(played);
