@@ -45,8 +45,8 @@ export const ERAS: Record<string, Era> = {
         { id: 'guard', name: 'Old Guard', code: 'G', points: 40, move: 3, strength: 6, defence: 4, climb: 1, morale: 5, rally: 1, fire: 4, range: 2 },
       ]) },
       { id: 'british', name: 'British Army', description: 'Steady redcoats and sharpshooting riflemen.', units: unitsOf('british', [
-        { id: 'line', name: 'Redcoats', code: 'L', points: 20, move: 3, strength: 4, defence: 3, climb: 1, morale: 3, rally: 0, fire: 4, range: 2 },
-        { id: 'rifles', name: '95th Rifles', code: 'R', points: 15, move: 5, strength: 2, defence: 2, climb: 2, morale: 3, rally: 0, fire: 4, range: 4 },
+        { id: 'line', name: 'Redcoats', code: 'L', points: 25, move: 3, strength: 4, defence: 3, climb: 1, morale: 3, rally: 0, fire: 4, range: 2 },
+        { id: 'rifles', name: '95th Rifles', code: 'R', points: 25, move: 5, strength: 2, defence: 2, climb: 2, morale: 3, rally: 0, fire: 4, range: 4 },
         { id: 'dragoons', name: 'Light Dragoons', code: 'D', points: 25, move: 7, strength: 3, defence: 2, climb: 1, morale: 3, rally: 0, fire: 0, range: 0 },
         { id: 'guards', name: 'Foot Guards', code: 'G', points: 40, move: 3, strength: 6, defence: 4, climb: 1, morale: 5, rally: 1, fire: 4, range: 2 },
       ]) },
@@ -58,7 +58,7 @@ export const ERAS: Record<string, Era> = {
       ]) },
       { id: 'prussian', name: 'Prussian Army', description: 'Landwehr in numbers, Jäger and hussars.', units: unitsOf('prussian', [
         { id: 'landwehr', name: 'Landwehr', code: 'W', points: 15, move: 3, strength: 3, defence: 2, climb: 1, morale: 2, rally: 0, fire: 2, range: 2 },
-        { id: 'jager', name: 'Jäger', code: 'J', points: 15, move: 5, strength: 2, defence: 2, climb: 2, morale: 3, rally: 0, fire: 4, range: 3 },
+        { id: 'jager', name: 'Jäger', code: 'J', points: 20, move: 5, strength: 2, defence: 2, climb: 2, morale: 3, rally: 0, fire: 4, range: 3 },
         { id: 'hussars', name: 'Black Hussars', code: 'H', points: 25, move: 7, strength: 3, defence: 2, climb: 1, morale: 3, rally: 0, fire: 0, range: 0 },
         { id: 'guard', name: 'Guard Infantry', code: 'G', points: 40, move: 3, strength: 6, defence: 4, climb: 1, morale: 5, rally: 1, fire: 4, range: 2 },
       ]) },
@@ -92,7 +92,7 @@ export const ERAS: Record<string, Era> = {
         { id: 'riflemen', name: 'Rifle Squad', code: 'R', points: 15, move: 4, strength: 3, defence: 3, climb: 1, morale: 2, rally: 0, fire: 2, range: 3 },
         { id: 'scouts', name: 'Razvedchiki', code: 'S', points: 15, move: 6, strength: 2, defence: 2, climb: 2, morale: 3, rally: 0, fire: 2, range: 3 },
         { id: 't34', name: 'T-34', code: 'T', points: 45, move: 6, strength: 6, defence: 5, climb: 1, morale: 4, rally: 0, fire: 5, range: 5 },
-        { id: 'guards', name: 'Guards Rifles', code: 'G', points: 25, move: 4, strength: 4, defence: 4, climb: 1, morale: 4, rally: 1, fire: 3, range: 3 },
+        { id: 'guards', name: 'Guards Rifles', code: 'G', points: 30, move: 4, strength: 4, defence: 4, climb: 1, morale: 4, rally: 1, fire: 3, range: 3 },
       ]) },
     ],
   },

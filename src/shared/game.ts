@@ -34,7 +34,7 @@ export interface PackedState {
    * (where each card was drawn, as [round, place in the draw, code]),
    * whether the player to move has played a card, and the players held back this round. Left out for a game without events.
    */
-  e?: { k: string[]; q: string[]; l: string; a: [string, number, number][]; d: 0 | 1; h: [number, number, string][][]; p: 0 | 1; b: number[] };
+  e?: { k: string[]; q: string[]; l: string; a: [string, number, number][]; d: 0 | 1; h: [number, number, string][][]; p: 0 | 1; b: number[]; f?: number };
   /** The turn order (#191), as player indices; left out while it is the seating order. */
   r?: number[];
   /** Players who conceded (#191), as indices; left out while none has. */
@@ -89,7 +89,7 @@ export function packState(state: GameState): PackedState {
     w: state.result,
     ...(state.claims.some(Boolean) ? { o: state.claims.map((c) => (c ? playerIndex(c) : -1)) } : {}),
     ...(state.events ? { e: { k: state.events.keys, q: state.events.roots ?? state.players.map(() => ''), l: state.events.last, a: state.events.active.map((a) => [a.card, playerIndex(a.owner), a.turns] as [string, number, number]), d: state.events.drawn ? 1 : 0,
-      h: state.events.hands.map((h) => h.map((x) => [x.t, x.i, x.r] as [number, number, string])), p: state.events.played ? 1 : 0, b: state.events.deferred } } : {}),
+      h: state.events.hands.map((h) => h.map((x) => [x.t, x.i, x.r] as [number, number, string])), p: state.events.played ? 1 : 0, b: state.events.deferred, ...(state.events.lead !== undefined ? { f: state.events.lead } : {}) } } : {}),
     ...(state.order ? { r: state.order } : {}),
     ...(state.conceded?.length ? { x: state.conceded.map(playerIndex) } : {}),
   };
@@ -145,6 +145,7 @@ export function unpackState(g: Setup, packed: PackedState): GameState {
     state.events.roots = e.q.map(String);
     state.events.played = e.p === 1;
     state.events.deferred = [...e.b];
+    if (e.f !== undefined) { if (!isPlayer(e.f)) throw new LinkError('The link\'s event cards are damaged.'); state.events.lead = e.f; } // #235
   }
   if (packed.r) {
     const n = state.players.length;

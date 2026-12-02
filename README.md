@@ -53,14 +53,15 @@ named on the map, and in games of three or more the bar numbers the players in t
    to tap; pressed again it shows all of it, and the first tap then zooms back in. Each move order says whether the unit keeps its attack and what could strike it there next turn;
    selecting a unit that can't attack anyone says why, and so does a river that cuts its move short. The hexes
    a selected unit can move to carry a dot: green where no enemy can strike next turn, amber where some can,
-   red where together they could destroy it; a hex's info box says what the move costs and what could strike
+   red where one enemy alone could destroy it. Threats are given as a range, from the strongest enemy alone to all
+   of them together, as what the enemy does is up to them (#235); a hex's info box says what the move costs and what could strike
    there, Threats overlay on or off. In the reports, each attack and morale check opens its tally.
    As you plan, the page shows exactly what your orders will do: every attack, with its tally sheet.
    **Reach** outlines every hex any of your units could move to this turn, so a river or a hill that cuts one off
    shows at a glance. A move hex next to an enemy has a red bar on the side it shares with it, and the attacks you
    order on an enemy are added up on it as you give them (the hits, or ✕ when together they destroy it).
    **Key** (in the ⋯ menu on a phone) explains every mark on the map. **⇥ Face** turns the selected unit toward the
-   nearest enemy, and each move order says which way the unit will end facing. The line over the map names the
+   nearest enemy, **Then: advance / hold** chooses whether an attacker moves into the hex its target leaves, and each move order says which way the unit will end facing. The line over the map names the
    cards in force (briefly when space is short, with **details**), and warns when an enemy will move twice before
    your next turn after a Hold back.
    **⚠ Threats** outlines every hex an enemy could attack or fire into on its next turn (dotted where one enemy

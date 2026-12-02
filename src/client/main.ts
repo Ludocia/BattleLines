@@ -235,7 +235,7 @@ function sendText(state: GameState, link: GameLink, events: GameEvent[]): Sendin
   const out = state.players.filter((p) => !state.units.some((u) => u.owner === p.id && u.strength > 0)).map((p) => link.players[playerIndex(p.id)]);
   const watchers = deploying || finished ? '' : out.join(' and ');
   const watch = watchers ? ` Send it to ${watchers} too: out of the battle, they follow it by link.` : '';
-  const held = events.some((e) => e.type === 'card' && e.card === 'last' && e.effect);
+  const held = events.some((e) => e.type === 'card' && e.card === 'last' && e.effect && !e.note?.startsWith('already last')); // #235: a last player's Hold back leads off next round instead
   if (finished) return { title: 'Send the final link to everyone', text: 'The battle is over. This link shows the final position.', subject, kind: 'final', message: 'The battle is over. See how it ended!',
     pending: 'Once you send this link, your last turn is done and everyone can see how the battle ended.' };
   return { title: `Send this link to ${next}${watchers ? ` (and ${watchers}, to watch)` : ''}`, subject, kind: deploying ? 'deploy' : 'turn',
@@ -516,7 +516,9 @@ function threatsFor(state: GameState, viewer: PlayerId): NonNullable<BoardContex
       const live = (i: number) => after.units.some((u) => u.owner === after.players[i].id && u.strength > 0);
       const order = turnOrder(after);
       const rest = order.slice(order.indexOf(after.current));
-      const next = after.players.map((_, i) => i); // the seating order returns next round (#217)
+      // The seating order returns next round (#217), led by a player who held back while last (#235).
+      const lead = after.events?.lead;
+      const next = lead === undefined ? after.players.map((_, i) => i) : [lead, ...after.players.map((_, i) => i).filter((i) => i !== lead)];
       const lastRound = !!after.turnLimit && after.turn >= after.turnLimit; // no next round to count
       const seq = [...rest, ...(lastRound ? [] : next)].filter(live);
       const until = seq.findIndex((i) => after.players[i].id === viewer);
@@ -696,8 +698,9 @@ interface Turn { drawn: GameState; code?: string; secret: string; play?: CardPla
 function cardHint(state: GameState, card: string): string {
   const p = state.current;
   const me = state.players[p].id;
-  if (card === 'supply' && !state.units.some((u) => u.owner === me && u.strength > 0 && u.strength < state.datasheets[u.type].strength)) return 'Does nothing now: none of your units is damaged.';
-  if (card === 'reinforce' && !inLastPlace(state, me)) return 'Does nothing now: you are not in last place.';
+  // #235: every card does something now; the hints say which way it goes.
+  if (card === 'supply' && !state.units.some((u) => u.owner === me && u.strength > 0 && u.strength < state.datasheets[u.type].strength)) return 'None of your units is damaged, so your army digs in: +1 defence until your next turn ends.';
+  if (card === 'reinforce') return inLastPlace(state, me) ? 'You are in last place: a stronger unit joins.' : 'You are not in last place: the cheapest unit joins.';
   if (card === 'aim') {
     // Playtest 12: Steady aim with nothing to shoot at. A unit that fires could use it if an enemy is within its move,
     // its range and the extra hex.
@@ -709,7 +712,7 @@ function cardHint(state: GameState, card: string): string {
   if (card === 'last') {
     const order = turnOrder(state);
     const after = order.slice(order.indexOf(p) + 1).some((i) => state.units.some((u) => u.owner === state.players[i].id && u.strength > 0));
-    return after ? 'You would give no orders now: your turn moves to the end of this round. Next round the usual order returns.' : 'Does nothing now: you move last already.';
+    return after ? 'You would give no orders now: your turn moves to the end of this round. Next round the usual order returns.' : 'You move last already: you move first next round instead, and give orders now as usual.';
   }
   return '';
 }
@@ -764,7 +767,7 @@ function playScreen(game: Game, turn?: Turn, kept?: PlayerOrders): void {
       ...(turn.play ? { playedIndex: turn.play.j } : {}),
       onPlayCard: (i: number | null, kept: PlayerOrders) => {
         const play = i === null ? undefined : hand[i];
-        if (play?.card === 'last' && !cardHint(base, 'last').startsWith('Does nothing')) return holdBack(game, turn, play, kept);
+        if (play?.card === 'last' && cardHint(base, 'last').startsWith('You would give no orders')) return holdBack(game, turn, play, kept);
         playScreen(game, { ...turn, play }, kept);
       },
     } : {}),

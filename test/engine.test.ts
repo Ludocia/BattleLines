@@ -6,7 +6,7 @@ import { SCENARIOS, HILL_TARGET, HOLD_FLAG_POINTS, objectiveCosts, unfairness, F
 import { resolvePlayerTurn, concede, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, PUSHBACK_SHARE, killPoints, SUPPORT_MAX, HEIGHT_CAP, MIN_HITS, HIT_DIVISOR, hitsFor, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody, moveReach, moveRoutes, threatsTo, threatHits, threatTogether } from '../src/shared/engine.js';
 import { riversOf } from '../src/shared/world.js';
 import { sha256hex, commitmentOf, codeFor, checkCode, handRoot } from '../src/shared/keys.js';
-import { drawEvent, playEvent, handOf, mustDraw, mustPlay, canPlay, HAND_MAX, turnOrder, FIRST_DRAW, HAND_SIZE, DECKS, FOG_MAX_RANGE, weatherOf, inLastPlace } from '../src/shared/events.js';
+import { drawEvent, playEvent, handOf, mustDraw, mustPlay, canPlay, HAND_MAX, turnOrder, FIRST_DRAW, HAND_SIZE, DECKS, FOG_MAX_RANGE, weatherOf, inLastPlace, REINFORCE_LAST_POINTS } from '../src/shared/events.js';
 import type { CardPlay, GameEvent, AttackEvent, MoraleEvent, Datasheet, GameState, GridMap, WorldMap, HexKey, PlayerOrders, Unit } from '../src/shared/types.js';
 
 /** Simple unit types for rule tests (the eras' own units are tested separately). */
@@ -1148,10 +1148,16 @@ test('Hold back (#191): the player waits, the others move, their turn comes at t
   assert.equal(st.current, 0, 'the next round starts in the seating order again (#217)');
   assert.equal(st.order, undefined);
   assert.deepEqual(st.events!.deferred, []);
-  // The player who moves last already gives orders at once.
+  // The player who moves last already gives orders at once, and leads off the next round (#235).
   const last = playHeld({ ...s3, current: 2 }, 'last');
   assert.equal(last.state.current, 2);
-  assert.equal((last.events[0] as { note?: string }).note, 'already last');
+  assert.equal((last.events[0] as { note?: string }).note, 'already last: moves first next round');
+  assert.equal(last.state.events!.lead, 2);
+  const led = resolvePlayerTurn(last.state, {}).state;
+  assert.equal(led.turn, s3.turn + 1, 'the round ends');
+  assert.equal(led.current, 2, 'the last player moves first next round');
+  assert.deepEqual(led.order, [2, 0, 1], 'then the others in seating order');
+  assert.equal(led.events!.lead, undefined);
 });
 
 test('out of the battle (#190, #191): an "out" event, points kept and counted for the win; conceding can\'t win', () => {
@@ -1215,20 +1221,21 @@ test('events: cards last their owner\'s turns; a new weather card replaces the o
   const drums = drawWith(st, 'drums');
   st = resolvePlayerTurn(drums.state, {}).state; // p0's turn: the fog is p1's, and still in force
   assert.equal(weatherOf(st), 'fog');
-  // Reinforcements: only for the player in last place, the cheapest unit of their army, in their zone.
+  // Reinforcements (#235): the cheapest unit for anyone; in last place, the dearest up to REINFORCE_LAST_POINTS.
   const real = createSetupState('ww2', 'small', 150, [{ id: 'p0', side: 0 }, { id: 'p1', side: 1 }], 9, { events: 'full' });
   const behind: GameState = { ...real, phase: 'battle', turn: 1, events: { ...s.events! }, units: [unit('x', 'p0', 'infantry', zoneOf(real, 'p0')[0]), unit('y', 'p1', 'infantry', zoneOf(real, 'p1')[0])],
     datasheets: { ...real.datasheets, ...TEST_UNITS }, armies: { p0: 'us', p1: 'german' }, scores: { p0: 0, p1: 2 } };
   const r = drawWith(behind, 'reinforce');
   const arrived = r.events.find((e) => e.type === 'reinforce') as { unit: string; hex: string; unitType: string };
   assert.ok(arrived, 'the last player gets a unit');
-  const cheapest = Object.entries(ERAS.ww2.armies.find((a) => a.id === 'us')!.units).sort((a, b) => a[1].points - b[1].points)[0][0];
-  assert.equal(arrived.unitType, cheapest);
+  const usUnits = Object.entries(ERAS.ww2.armies.find((a) => a.id === 'us')!.units).sort((a, b) => a[1].points - b[1].points);
+  const dearest = [...usUnits].reverse().find(([, u]) => u.points <= REINFORCE_LAST_POINTS)![0];
+  assert.equal(arrived.unitType, dearest, 'in last place, the dearest that fits');
   assert.equal(distance(arrived.hex, behind.units[0].hex), 1, 'next to its weakest unit (#188)');
   assert.equal(r.state.units.length, behind.units.length + 1);
   const ahead = drawWith({ ...behind, scores: { p0: 2, p1: 0 } }, 'reinforce');
-  assert.equal(ahead.events.some((e) => e.type === 'reinforce'), false, 'not for the leader');
-  assert.equal((ahead.events[0] as { note?: string }).note, 'not in last place');
+  const came = ahead.events.find((e) => e.type === 'reinforce') as { unitType: string } | undefined;
+  assert.equal(came?.unitType, usUnits[0][0], 'the leader gets the cheapest unit');
   assert.equal(inLastPlace({ ...behind, scores: { p0: 1, p1: 1 } }, 'p0'), false, 'not when tied');
 });
 
@@ -1297,12 +1304,33 @@ test('event cards (#188): weary troops, dig in, drums, steady aim and supply wag
   const sheet = (st: GameState, id = 'a') => boardView(st, st.units.find((u) => u.id === id)!.owner).units.find((u) => u.id === id) as unknown as Datasheet;
   assert.equal(sheet(withCard('weary')).move, TEST_UNITS.rifle.move - 1);
   assert.equal(sheet(withCard('aim')).range, TEST_UNITS.rifle.range + 1);
+  assert.equal(sheet(withCard('aim')).fire, TEST_UNITS.rifle.fire + 1, 'Steady aim: +1 fire too (#235)');
   assert.equal(sheet(withCard('digin')).defence, TEST_UNITS.rifle.defence + 1);
-  assert.equal(sheet(withCard('drums')).morale, TEST_UNITS.rifle.morale + 1);
+  assert.equal(sheet(withCard('drums')).morale, TEST_UNITS.rifle.morale + 2, 'Rousing drums: +2 (#235)');
   assert.equal(sheet(withCard('digin', 'p1')).defence, TEST_UNITS.rifle.defence, 'only the drawing player\'s units');
   // Supply wagons: the most damaged unit regains 1.
   const { s: e } = eventsState();
   e.units = [unit('a', 'p0', 'rifle', '4,5', { strength: 1 }), unit('b', 'p0', 'heavy', '4,6', { strength: 5 }), unit('z', 'p1', 'infantry', '15,11')];
   const r = playHeld(e, 'supply');
-  assert.equal(r.state.units.find((u) => u.id === 'a')!.strength, 2, 'the rifles had lost the most');
+  assert.equal(r.state.units.find((u) => u.id === 'a')!.strength, 2, 'every damaged unit regains 1 (#235)');
+  assert.equal(r.state.units.find((u) => u.id === 'b')!.strength, 6);
+  // With none damaged, the army digs in instead (#235).
+  e.units = [unit('a', 'p0', 'rifle', '4,5'), unit('z', 'p1', 'infantry', '15,11')];
+  const dug = playHeld(e, 'supply');
+  assert.ok(dug.state.events!.active.some((a) => a.card === 'digin' && a.owner === 'p0'));
+  // Weary troops lands on the next player, for their next turn (#235).
+  const w = playHeld(e, 'weary');
+  assert.ok(w.state.events!.active.some((a) => a.card === 'weary' && a.owner === 'p1' && a.turns === 1));
+  assert.equal(w.state.events!.active.some((a) => a.card === 'weary' && a.owner === 'p0'), false, 'not on the player who played it');
+});
+
+test('advancing after combat is optional (#235): an attacker ordered to hold stays in its hex', () => {
+  const s = openState();
+  s.units = [unit('a', 'p0', 'heavy', '5,5', { facing: facingToward('5,5', '6,5') }), unit('z', 'p1', 'infantry', '6,5', { strength: 1, facing: 3 })];
+  const go = resolvePlayerTurn(s, { a: { path: [], target: 'z' } });
+  assert.equal(go.state.units.find((u) => u.id === 'a')!.hex, '6,5', 'by default it advances');
+  const hold = resolvePlayerTurn(s, { a: { path: [], target: 'z', hold: true } });
+  assert.equal(hold.state.units.find((u) => u.id === 'a')!.hex, '5,5', 'ordered to hold, it stays');
+  assert.equal(hold.events.some((e) => e.type === 'advance'), false);
+  assert.ok(hold.events.some((e) => e.type === 'destroyed'));
 });

@@ -6,7 +6,7 @@ battlefield, and there are no dice: the page shows exactly what your orders will
 turn. These rules describe the game as it plays on the [live site](https://ludocia.github.io/BattleLines/).
 
 <!-- generated:version -->
-These rules are version **28**, the same as the game's link version: a link from another version won't open.
+These rules are version **29**, the same as the game's link version: a link from another version won't open.
 <!-- /generated -->
 
 The numbers in these rules are placeholders while the game is being playtested, and will change.
@@ -236,6 +236,9 @@ brown high ground.
    strongest attacker next to it advances into it, as above.
 7. An advance onto an objective in **Hold the Field** plants your flag there, as ending a move on it does.
    Advancing draws no free attacks. Enemies are taken in the order you first attacked them.
+8. **Advancing is optional.** You can order a unit that attacks to **hold** its hex instead (the **Then:
+   advance / hold** button, with the unit selected): it never advances, and the next strongest attacker next to
+   the hex moves in instead, if there is one. If every attacker next to it holds, the hex stays empty.
 
 ## 9. Scenarios, scoring and the end of the battle
 
@@ -313,28 +316,28 @@ and some a lot:
 | Card | Mild deck | Full deck | Touches | Lasts | What it does |
 | --- | --- | --- | --- | --- | --- |
 | **Fresh orders** (Fuel arrives in the Second World War) | 2 of 18 | 2 of 18 | your army | this turn | Your units move 1 hex further this turn. |
-| **Weary troops** (Fuel shortage in the Second World War) | 2 of 18 | 1 of 18 | your army | this turn | Your units move 1 hex less this turn (at least 1). |
-| **Steady aim** | 2 of 18 | 2 of 18 | your army | this turn | Your units that fire reach 1 hex further this turn. Fire beyond 2 hexes is weaker (−1 a hex), and Fog still caps the range at 2. |
+| **Weary troops** (Fuel shortage in the Second World War) | 2 of 18 | 1 of 18 | your army | this turn | The next player's units move 1 hex less on their next turn (at least 1). |
+| **Steady aim** | 2 of 18 | 2 of 18 | your army | this turn | Your units that fire have +1 fire and reach 1 hex further this turn. Fire beyond 2 hexes is weaker (−1 a hex), and Fog still caps the range at 2. |
 | **Dig in** | 2 of 18 | 1 of 18 | your army | 2 of your turns | Your units have +1 defence from now until your next turn ends: through the other players' turns in between. |
-| **Rousing drums** (Good news from home in the Second World War) | 2 of 18 | 1 of 18 | your army | 2 of your turns | Your units have +1 morale from now until your next turn ends: through the other players' turns in between. |
-| **Supply wagons** (Supply trucks in the Second World War) | 2 of 18 | 2 of 18 | your army | instant | Your most damaged unit regains 1 strength (never above its full strength). If none is damaged, nothing happens. |
+| **Rousing drums** (Good news from home in the Second World War) | 2 of 18 | 1 of 18 | your army | 2 of your turns | Your units have +2 morale from now until your next turn ends: through the other players' turns in between. |
+| **Supply wagons** (Supply trucks in the Second World War) | 2 of 18 | 2 of 18 | your army | instant | Each of your damaged units regains 1 strength (never above its full strength). If none is damaged, your units dig in instead: +1 defence until your next turn ends. |
 | **Rain** | 1 of 18 | 2 of 18 | the battlefield | 2 of your turns | Rivers are in flood: no unit can ford one (bridges still cross). Marsh costs 1 more to enter. Replaces any weather in force. |
 | **Fog** | 1 of 18 | 2 of 18 | the battlefield | 2 of your turns | No unit can fire further than 2 hexes. Replaces any weather in force. |
-| **Reinforcements** | 2 of 18 | 3 of 18 | your army | instant | If you are in last place (no player has fewer points; a tie for last counts, unless everyone is level), the cheapest unit of your army joins you, next to your weakest unit. Points already scored count, not flags still to score. Otherwise nothing happens. |
-| **Hold back** | 2 of 18 | 2 of 18 | the turn order | this round | You wait: the others move first, and your turn comes at the end of this round. Next round the usual order returns. |
+| **Reinforcements** | 2 of 18 | 3 of 18 | your army | instant | The cheapest unit of your army joins you, next to your weakest unit. In last place (no player has fewer points; a tie for last counts, unless everyone is level), the dearest unit of up to 30 points joins instead. Points already scored count, not flags still to score. |
+| **Hold back** | 2 of 18 | 2 of 18 | the turn order | this round | You wait: the others move first, and your turn comes at the end of this round. Next round the usual order returns. If you move last already, you move first next round instead. |
 <!-- /generated -->
 
 1. **A card says exactly what it does, and for how long, as soon as it is played.** The card you played is
    named above the map for the rest of your turn and in everyone's reports, and the cards in force are listed
    there too; **Your cards** shows your hand, and warns when a card would do nothing now. Your orders'
    preview takes the cards into account, so there is still no chance in an attack: the chance is only in the
-   draw. You must play a card each turn, but you choose which and when: you can keep Supply wagons until a
-   unit is damaged, or Reinforcements until you are in last place, and play a card that would do nothing now
-   to keep the ones you want.
+   draw. You must play a card each turn, but you choose which and when: Supply wagons does most when several
+   units are damaged, Reinforcements most in last place, Weary troops when the next player has far to go.
 2. **Hold back.** Playing it, you wait: any orders you have given are set aside, the players after you this
    round move first, and your turn comes at the end of the round, without another card (you give orders then).
    It lasts **that round only**: next round the usual order returns. If two players hold back in one round,
-   the first to play it moves second-last and the other last. If you already move last, you give orders at once.
+   the first to play it moves second-last and the other last. If you already move last, you give orders at once, and you **move first next round** (the others
+   after you in the usual order).
 3. **Scope.** A card touches your own army (most cards) or the whole battlefield (the weather: Rain and
    Fog). Only one weather card is in force at a time: a new one replaces it.
 4. **Duration** counts the turns of the player who played it, including the one it is played in: a card that
@@ -342,12 +345,16 @@ and some a lot:
    (Supply wagons, Reinforcements) happens at once. A card ends early if its player is out of the battle.
    Two of the same card in force add up: two Dig in cards give +2 defence. A unit's info box shows its
    values with the cards in force.
-5. **Catch-up.** Reinforcements only help the player in **last place**: nobody still in the battle has fewer
-   points, and someone has more. The new unit arrives next to that player's weakest unit (least strength,
-   then the cheapest), on the free hex with fewest enemies next to it, or in the starting zone if there is none.
-   A tie for last counts (both players are in last place), but an even score, everyone level, is not. Only points
-   already scored count, not flags still to score at the end of the round.
-6. **Nobody can foresee or choose a draw, and nobody can see your hand.** Each player's browser holds a secret
+5. **Catch-up.** Reinforcements always bring a unit: the cheapest of your army, or, for the player in **last
+   place** (nobody still in the battle has fewer points, and someone has more), the dearest unit of up to 30
+   points. The new unit arrives next to that player's weakest unit (least strength, then the cheapest), on the free
+   hex with fewest enemies next to it, or in the starting zone if there is none. A tie for last counts (both players
+   are in last place), but an even score, everyone level, is not. Only points already scored count, not flags still
+   to score at the end of the round.
+6. **Every card does something.** Weary troops lands on the **next player**, not on you: their units move 1 less on
+   their next turn. Supply wagons mends every damaged unit, or, with none damaged, digs your army in. Hold back by
+   the player who moves last already leads off the next round instead.
+7. **Nobody can foresee or choose a draw, and nobody can see your hand.** Each player's browser holds a secret
    key, made when they deploy, and the link carries public commitments to it. Each card you draw is worked out
    from a secret of your key's for that card and the code the player before you revealed: neither of you knew
    the other's part in advance, and only your browser can work out what the card is. When you play a card, your
@@ -385,8 +392,8 @@ Line infantry, skirmishers and cavalry among villages, forests, marshes and roll
 
 | Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Redcoats | 20 | 3 | 1 | 4 | 3 | 4 | 2 | 3 | – |
-| 95th Rifles | 15 | 5 | 2 | 2 | 2 | 4 | 4 | 3 | – |
+| Redcoats | 25 | 3 | 1 | 4 | 3 | 4 | 2 | 3 | – |
+| 95th Rifles | 25 | 5 | 2 | 2 | 2 | 4 | 4 | 3 | – |
 | Light Dragoons | 25 | 7 | 1 | 3 | 2 | – | – | 3 | – |
 | Foot Guards | 40 | 3 | 1 | 6 | 4 | 4 | 2 | 5 | 1 |
 
@@ -404,7 +411,7 @@ Line infantry, skirmishers and cavalry among villages, forests, marshes and roll
 | Unit | Points | Move | Climb | Strength | Defence | Fire | Range | Morale | Rally |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Landwehr | 15 | 3 | 1 | 3 | 2 | 2 | 2 | 2 | – |
-| Jäger | 15 | 5 | 2 | 2 | 2 | 4 | 3 | 3 | – |
+| Jäger | 20 | 5 | 2 | 2 | 2 | 4 | 3 | 3 | – |
 | Black Hussars | 25 | 7 | 1 | 3 | 2 | – | – | 3 | – |
 | Guard Infantry | 40 | 3 | 1 | 6 | 4 | 4 | 2 | 5 | 1 |
 
@@ -446,5 +453,5 @@ Infantry, recon and armour fighting over forests, hills, marshes and ruined town
 | Rifle Squad | 15 | 4 | 1 | 3 | 3 | 2 | 3 | 2 | – |
 | Razvedchiki | 15 | 6 | 2 | 2 | 2 | 2 | 3 | 3 | – |
 | T-34 | 45 | 6 | 1 | 6 | 5 | 5 | 5 | 4 | – |
-| Guards Rifles | 25 | 4 | 1 | 4 | 4 | 3 | 3 | 4 | 1 |
+| Guards Rifles | 30 | 4 | 1 | 4 | 4 | 3 | 3 | 4 | 1 |
 <!-- /generated -->

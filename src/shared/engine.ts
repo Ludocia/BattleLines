@@ -83,7 +83,8 @@ export function validateOrders(state: GameState, playerId: PlayerId, orders: unk
       if (!t || t.owner === playerId || t.strength <= 0) { errors.push(`${unit.name}: can only target an enemy unit`); ok = false; }
     }
     if (ok && (path.length || isFacing(facing) || typeof target === 'string')) {
-      clean[unitId] = { path, ...(isFacing(facing) ? { facing } : {}), ...(typeof target === 'string' ? { target } : {}) };
+      const hold = (order as { hold?: unknown } | null)?.hold === true && typeof target === 'string';
+      clean[unitId] = { path, ...(isFacing(facing) ? { facing } : {}), ...(typeof target === 'string' ? { target } : {}), ...(hold ? { hold: true as const } : {}) };
     }
   }
   return { ok: errors.length === 0, errors, orders: clean };
@@ -384,7 +385,7 @@ function resolveCombat(state: GameState, attacker: PlayerId, orders: PlayerOrder
     if (u.strength === 0) events.push({ type: 'destroyed', unit: u.id, owner: u.owner, unitType: u.type, hex: u.hex });
   }
   resolveMorale(state, [...new Set([...struck, ...hits.keys()])], events);
-  resolveAdvances(state, attacks, before, hits, events);
+  resolveAdvances(state, attacks, before, hits, events, orders);
 }
 
 /** A unit that loses more than this share of its strength (as the attacks began) in one turn's attacks falls back (#173). */
@@ -396,8 +397,9 @@ export const PUSHBACK_SHARE = 0.75;
  * than PUSHBACK_SHARE of its strength falls back a hex, directly away from its strongest attacker where it can
  * (to a free hex it can enter, not next to another enemy where avoidable), and that attacker advances. A unit
  * advancing onto an objective in Hold the Field plants its flag. Targets are taken in the order first attacked.
+ * An attacker ordered to hold (#235) never advances; if all of them hold, the hex stays empty.
  */
-function resolveAdvances(state: GameState, attacks: [Unit, Unit][], before: Map<UnitId, number>, hits: Map<UnitId, number>, events: GameEvent[]): void {
+function resolveAdvances(state: GameState, attacks: [Unit, Unit][], before: Map<UnitId, number>, hits: Map<UnitId, number>, events: GameEvent[], orders: PlayerOrders = {}): void {
   const done = new Set<UnitId>();
   const strongest = (list: Unit[]) => [...list].sort((a, b) => b.strength - a.strength || stats(state, b).points - stats(state, a).points || a.id.localeCompare(b.id))[0];
   const occupied = (hex: HexKey) => alive(state).some((u) => u.hex === hex);
@@ -424,8 +426,8 @@ function resolveAdvances(state: GameState, attacks: [Unit, Unit][], before: Map<
       t.hex = away[0];
       events.push({ type: 'pushback', unit: t.id, owner: t.owner, unitType: t.type, from: at, to: t.hex, lost, of });
     }
-    // The hex is free: the strongest attacker next to it advances (#173).
-    const movers = near.filter((a) => canStep(a, a.hex, at));
+    // The hex is free: the strongest attacker next to it advances (#173), unless ordered to hold its hex (#235).
+    const movers = near.filter((a) => canStep(a, a.hex, at) && !orders[a.id]?.hold);
     if (!movers.length) continue;
     const a = strongest(movers);
     const from = a.hex;
@@ -656,6 +658,16 @@ function finishTurn(state: GameState, events: GameEvent[], conceded = false): vo
   if (wrapped && state.order) {
     state.order = undefined;
     next = state.players.findIndex((p) => hasUnits(state, p.id));
+  }
+  // Hold back by the last player (#235): they lead off the new round, the others after them in seating order.
+  if (wrapped && state.events?.lead !== undefined) {
+    const lead = state.events.lead;
+    state.events.lead = undefined;
+    if (hasUnits(state, state.players[lead].id)) {
+      const after = [lead, ...state.players.map((_, i) => i).filter((i) => i !== lead)];
+      state.order = after.every((x, i) => x === i) ? undefined : after;
+      next = lead;
+    }
   }
   const ownersAlive = new Set(alive(state).map((u) => u.owner));
   // The round is over (#77): holding scores now, for every player.

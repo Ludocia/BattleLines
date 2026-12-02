@@ -30,27 +30,30 @@ export const FOG_MAX_RANGE = 2;
  * The cards (#188): no Calm. Every card names something that happens, some small, some large. Effects on units
  * apply through `withEvents` (moves, ranges, defence, morale); weather through the step costs and ranges.
  */
+/** Reinforcements in last place (#235): the dearest unit of the army up to this many points joins (PLACEHOLDER). */
+export const REINFORCE_LAST_POINTS = 30;
+
 export const CARDS: Record<string, EventCard> = {
   fresh: { id: 'fresh', name: 'Fresh orders', names: { ww2: 'Fuel arrives' }, scope: 'army', turns: 1,
     text: 'Your units move 1 hex further this turn.' },
   weary: { id: 'weary', name: 'Weary troops', names: { ww2: 'Fuel shortage' }, scope: 'army', turns: 1,
-    text: 'Your units move 1 hex less this turn (at least 1).' },
+    text: 'The next player\'s units move 1 hex less on their next turn (at least 1).' },
   aim: { id: 'aim', name: 'Steady aim', scope: 'army', turns: 1,
-    text: `Your units that fire reach 1 hex further this turn. Fire beyond 2 hexes is weaker (−1 a hex), and Fog still caps the range at ${FOG_MAX_RANGE}.` },
+    text: `Your units that fire have +1 fire and reach 1 hex further this turn. Fire beyond 2 hexes is weaker (−1 a hex), and Fog still caps the range at ${FOG_MAX_RANGE}.` },
   digin: { id: 'digin', name: 'Dig in', scope: 'army', turns: 2,
     text: 'Your units have +1 defence from now until your next turn ends: through the other players\' turns in between.' },
   drums: { id: 'drums', name: 'Rousing drums', names: { ww2: 'Good news from home' }, scope: 'army', turns: 2,
-    text: 'Your units have +1 morale from now until your next turn ends: through the other players\' turns in between.' },
+    text: 'Your units have +2 morale from now until your next turn ends: through the other players\' turns in between.' },
   supply: { id: 'supply', name: 'Supply wagons', names: { ww2: 'Supply trucks' }, scope: 'army', turns: 0,
-    text: 'Your most damaged unit regains 1 strength (never above its full strength). If none is damaged, nothing happens.' },
+    text: 'Each of your damaged units regains 1 strength (never above its full strength). If none is damaged, your units dig in instead: +1 defence until your next turn ends.' },
   rain: { id: 'rain', name: 'Rain', scope: 'battlefield', turns: 2, weather: 'rain',
     text: `Rivers are in flood: no unit can ford one (bridges still cross). Marsh costs ${RAIN_MARSH_COST} more to enter. Replaces any weather in force.` },
   fog: { id: 'fog', name: 'Fog', scope: 'battlefield', turns: 2, weather: 'fog',
     text: `No unit can fire further than ${FOG_MAX_RANGE} hexes. Replaces any weather in force.` },
   reinforce: { id: 'reinforce', name: 'Reinforcements', scope: 'army', turns: 0,
-    text: 'If you are in last place (no player has fewer points; a tie for last counts, unless everyone is level), the cheapest unit of your army joins you, next to your weakest unit. Points already scored count, not flags still to score. Otherwise nothing happens.' },
+    text: `The cheapest unit of your army joins you, next to your weakest unit. In last place (no player has fewer points; a tie for last counts, unless everyone is level), the dearest unit of up to ${REINFORCE_LAST_POINTS} points joins instead. Points already scored count, not flags still to score.` },
   last: { id: 'last', name: 'Hold back', scope: 'none', turns: 0,
-    text: 'You wait: the others move first, and your turn comes at the end of this round. Next round the usual order returns.' },
+    text: 'You wait: the others move first, and your turn comes at the end of this round. Next round the usual order returns. If you move last already, you move first next round instead.' },
 };
 /** The decks (#176, #188): how many of each card. The mild deck is the default; the full one has more weather and catch-up. */
 export const DECKS: Record<EventsState['deck'], Record<string, number>> = {
@@ -85,18 +88,18 @@ export const weatherOf = (state: { events?: EventsState }): Weather =>
 export function withEvents(state: GameState, unit: { owner?: PlayerId }, ds: Datasheet): Datasheet {
   const active = state.events?.active;
   if (!active?.length) return ds;
-  let { move, range, defence, morale } = ds;
+  let { move, range, defence, morale, fire } = ds;
   const mine = (a: ActiveEvent) => a.owner === unit.owner;
   for (const a of active) {
     if (a.card === 'fresh' && mine(a)) move += 1;
     if (a.card === 'weary' && mine(a)) move = Math.max(1, move - 1);
-    if (a.card === 'aim' && mine(a) && range > 1) range += 1;
+    if (a.card === 'aim' && mine(a) && range > 1) { range += 1; fire += 1; } // #235: +1 fire too
     if (a.card === 'digin' && mine(a)) defence += 1;
-    if (a.card === 'drums' && mine(a)) morale += 1;
+    if (a.card === 'drums' && mine(a)) morale += 2; // #235: +2
   }
   // Fog last: it caps whatever range the unit would otherwise have.
   if (active.some((a) => a.card === 'fog') && range > FOG_MAX_RANGE) range = FOG_MAX_RANGE;
-  return move === ds.move && range === ds.range && defence === ds.defence && morale === ds.morale ? ds : { ...ds, move, range, defence, morale };
+  return move === ds.move && range === ds.range && defence === ds.defence && morale === ds.morale && fire === ds.fire ? ds : { ...ds, move, range, defence, morale, fire };
 }
 
 /** Whether the player whose turn it is draws a card before giving orders: every battle turn but a held-back one (#191, #226). */
@@ -179,18 +182,31 @@ export function playEvent(prev: GameState, play: CardPlay): { state: GameState; 
   events.push(played);
   const c = CARDS[card];
   if (c.weather) ev.active = ev.active.filter((a) => !CARDS[a.card]?.weather);
-  if (c.turns > 0) ev.active.push({ card, owner: me, turns: c.turns } satisfies ActiveEvent);
+  if (card === 'weary') {
+    // #235: on the next player with units still to move, for their next turn: a choice, not a cost.
+    const next = nextPlayerAfter(state, p);
+    if (next !== null) {
+      ev.active.push({ card, owner: state.players[next].id, turns: 1 } satisfies ActiveEvent);
+      played.note = `${state.players[next].id}|weary`;
+      played.effect = true;
+    } else played.note = 'no player moves after you this battle';
+  } else if (c.turns > 0) ev.active.push({ card, owner: me, turns: c.turns } satisfies ActiveEvent);
   if (card === 'reinforce') {
     const arrived = reinforce(state, me);
     if (arrived) events.push(arrived);
-    else played.note = inLastPlace(state, me) ? 'no free hex for it' : 'not in last place';
+    else played.note = 'no free hex for it';
   }
   if (card === 'supply') {
-    // The unit with the most strength lost (then the lowest id) regains 1 (#188).
+    // Every damaged unit regains 1 (#235); with none damaged, the army digs in instead (as Dig in).
     const hurt = state.units.filter((u) => u.owner === me && u.strength > 0 && u.strength < state.datasheets[u.type].strength)
-      .sort((a, b) => (state.datasheets[b.type].strength - b.strength) - (state.datasheets[a.type].strength - a.strength) || a.id.localeCompare(b.id))[0];
-    if (hurt) { hurt.strength += 1; played.note = `${hurt.name} regains 1 strength (${hurt.strength} of ${state.datasheets[hurt.type].strength})`; played.effect = true; }
-    else played.note = 'no unit is damaged';
+      .sort((a, b) => a.id.localeCompare(b.id));
+    for (const u of hurt) u.strength += 1;
+    if (hurt.length) played.note = hurt.length === 1 ? `${hurt[0].name} regains 1 strength (${hurt[0].strength} of ${state.datasheets[hurt[0].type].strength})` : `${hurt.length} units regain 1 strength each`;
+    else {
+      ev.active.push({ card: 'digin', owner: me, turns: CARDS.digin.turns } satisfies ActiveEvent);
+      played.note = 'no unit is damaged, so the army digs in: +1 defence until your next turn ends';
+    }
+    played.effect = true;
   }
   if (card === 'last') {
     // Move to the end of the order (#191). If someone still to move this round has units, they go now, and
@@ -200,8 +216,13 @@ export function playEvent(prev: GameState, play: CardPlay): { state: GameState; 
     const after = [...order.filter((i) => i !== p), p];
     state.order = after.every((x, i) => x === i) ? undefined : after;
     const next = after.slice(pos, -1).find((i) => hasUnits(state, i));
-    if (next === undefined) played.note = 'already last';
-    else {
+    if (next === undefined) {
+      // #235: already last, so the player leads off next round instead.
+      state.order = undefined;
+      ev.lead = p;
+      played.note = 'already last: moves first next round';
+      played.effect = true;
+    } else {
       ev.deferred.push(p);
       state.current = next;
       ev.drawn = false;
@@ -216,10 +237,12 @@ export function playEvent(prev: GameState, play: CardPlay): { state: GameState; 
 
 /** Reinforcements: the cheapest unit of the player's army, on the free zone hex nearest the centre. */
 function reinforce(state: GameState, player: PlayerId): ReinforceEvent | null {
-  if (!inLastPlace(state, player)) return null;
   const army = ERAS[state.era]?.armies.find((a) => a.id === state.armies[player]);
   if (!army) return null;
-  const type = Object.entries(army.units).sort(([a, x], [b, y]) => x.points - y.points || a.localeCompare(b))[0]?.[0];
+  // #235: everyone gets the cheapest unit; the player in last place, the dearest up to REINFORCE_LAST_POINTS.
+  const byCost = Object.entries(army.units).sort(([a, x], [b, y]) => x.points - y.points || a.localeCompare(b));
+  const last = inLastPlace(state, player);
+  const type = (last ? [...byCost].reverse().find(([, u]) => u.points <= REINFORCE_LAST_POINTS) : byCost[0])?.[0] ?? byCost[0]?.[0];
   if (!type) return null;
   const side = state.players.find((p) => p.id === player)!.side;
   const live = state.units.filter((u) => u.strength > 0);
@@ -243,6 +266,16 @@ function reinforce(state: GameState, player: PlayerId): ReinforceEvent | null {
   const id = `u${state.units.length + 1}`;
   state.units.push({ id, owner: player, type, name: `${ds.name} ${count + 1}`, hex, facing: facingToward(hex, CENTRE), strength: ds.strength });
   return { type: 'reinforce', unit: id, owner: player, unitType: type, hex };
+}
+
+/** The next player after `p` this round, or the first of the next (seating order), with units and turns still to come. */
+function nextPlayerAfter(state: GameState, p: number): number | null {
+  const order = turnOrder(state);
+  const rest = order.slice(order.indexOf(p) + 1).filter((i) => hasUnits(state, i));
+  if (rest.length) return rest[0];
+  if (state.turnLimit && state.turn >= state.turnLimit) return null; // no next round
+  const first = state.players.map((_, i) => i).find((i) => i !== p && hasUnits(state, i));
+  return first ?? null;
 }
 
 /** The end of a player's turn: their cards count down, and the next player has a card to draw. */

@@ -265,6 +265,12 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   as the share buttons do (else the next replay check starts from the turn before). A tap on a target already
   attacked asks before cancelling. Threats count one move per enemy, so the at-risk list says when a held-back
   enemy moves twice before the viewer's next turn.
+- #235 (version 29): every card does something (Weary troops lands on the next player, Steady aim adds fire,
+  Rousing drums +2, Supply wagons mends every damaged unit or digs in, Reinforcements always bring a unit, Hold back
+  by the last player sets `events.lead`, packed as `f`, to lead off the next round). Units are priced by strength
+  across armies (+1 fire is +5 points). `UnitOrder.hold` keeps an attacker out of the advance (`resolveAdvances`).
+  Threat warnings give a range, the strongest enemy alone to all together (`hitRange`), and mark a unit red only
+  when one enemy alone could destroy it.
 - Two turns in a row (#228): a player who held back ends the round and moves first in the next; their review
   offers **Play your next turn now** instead of a link to send to themselves, and no threats are listed, as
   nobody moves in between.

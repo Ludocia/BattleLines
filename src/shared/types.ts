@@ -160,6 +160,8 @@ export interface EventsState {
   played: boolean;
   /** Players who played Hold back this round (#191): their turn comes at the end of the round, without another card. */
   deferred: number[];
+  /** A player who played Hold back while moving last already (#235): they move first next round. */
+  lead?: number;
 }
 
 /** A card in a hand (#204): drawn in round `t`, the `i`th of that draw, against the code `r` (16 hex digits). */
@@ -184,6 +186,8 @@ export interface UnitOrder {
   facing?: Facing;
   /** Enemy unit to attack after moving. If omitted (or out of reach), the unit attacks the weakest adjacent enemy. */
   target?: UnitId;
+  /** Hold its hex after combat (#235): it doesn't advance into the hex its target leaves. */
+  hold?: true;
 }
 export type PlayerOrders = Record<UnitId, UnitOrder>;
 
