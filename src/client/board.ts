@@ -853,6 +853,28 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     render();
   }
 
+  /**
+   * Face the nearest enemy (playtest 12): one tap instead of several drags. From where the unit will end its move,
+   * the nearest enemy unit by hexes (ties by id), as the enemy would come at it from there.
+   */
+  function faceEnemy(): void {
+    const u = ownUnit(selected);
+    if (!u || !canOrder()) return;
+    const end = plannedEnd(u).hex;
+    const foe = [...others()].sort((a, b) => distance(end, shownHex(a)) - distance(end, shownHex(b)) || a.id.localeCompare(b.id))[0];
+    if (!foe) return;
+    const facing = facingToward(end, shownHex(foe));
+    if (facing === plannedEnd(u).facing) { say(`${u.name} already faces ${sideOf(foe.owner)} ${foe.name}, the nearest enemy.`); return; }
+    saveForUndo();
+    const prev = orders[u.id]?.target;
+    orders[u.id] = { ...orders[u.id], path: pathOf(u.id), facing, target: undefined };
+    attackMoves.delete(u.id);
+    const note = keepTarget(u, prev);
+    dirty = true;
+    say(`${u.name} will face ${FACING_NAMES[facing]} ${FACING_ARROWS[facing]}, toward ${sideOf(foe.owner)} ${foe.name}, the nearest enemy.${note}${dangerNote(u)}`, note.includes('dropped'));
+    render();
+  }
+
   /** What the next Undo takes back (#218), for its button: the unit(s) whose orders it changes. */
   function undoWhat(): string {
     const before = history[history.length - 1];
@@ -2307,7 +2329,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <button class="secondary small-btn" data-zoom="fit">Fit map</button>
       <label class="focus-label small">Show: <select class="focus-pick small-btn" data-focus aria-label="What Fit map frames" title="What Fit map frames: a player's units, the objectives or the whole battle">${focusOptions()}</select></label>
       ${ctx.mode === 'orders' ? `<button class="secondary small-btn" data-reach-all aria-pressed="${reachAllOn}" title="Outline every hex your units could move to this turn">Reach: ${reachAllOn ? 'on' : 'off'}</button>` : ''}${ctx.threats && !view.finished ? `<button class="secondary small-btn threat-toggle" data-threats aria-pressed="${threatsOn}" title="Shade the hexes enemy units could strike before your next turn">⚠ Threats: ${threatsOn ? 'on' : 'off'}</button>` : ''}
-      ${ctx.mode === 'orders' ? /* #195 */ `<span class="turn-btns"><button class="secondary small-btn" data-turn="left" title="Turn the selected unit one hexside anticlockwise" ${ownUnit(selected) ? '' : 'disabled'}>⟲</button><button class="secondary small-btn" data-turn="right" title="Turn the selected unit one hexside clockwise" ${ownUnit(selected) ? '' : 'disabled'}>⟳</button></span>` : ''}${ctx.mode === 'orders' ? /* #74 */ '<span class="undo"><button class="secondary small-btn" data-undo title="Undo the last change to your orders">↶ Undo</button><button class="secondary small-btn" data-redo title="Redo: put back what Undo took back" hidden>↷</button></span>' : ''}<button class="secondary small-btn more-toggle" data-more aria-expanded="false" title="More controls">⋯</button><span class="extra">${ctx.mode === 'orders' ? '<button class="secondary small-btn" data-clear title="Clear all your orders this turn">Clear all</button>' : ''}<button class="secondary small-btn" data-legend title="What the marks on the map mean">Key</button>${ctx.mode === 'orders' ? `<button class="secondary small-btn coach-toggle" data-coach aria-pressed="${coachOn}" title="Tips for a first battle, at the moment they matter">Coach: ${coachOn ? 'on' : 'off'}</button>` : ''}${ctx.onConcede ? '<button class="secondary small-btn concede" data-concede title="Give up the battle">Concede</button>' : ''}${ctx.keyBackup ? '<button class="secondary small-btn" data-key title="To play this game on another phone or computer: a backup of what this browser keeps for your event cards">📱 Other device</button>' : ''}</span>
+      ${ctx.mode === 'orders' ? /* #195 */ `<span class="turn-btns"><button class="secondary small-btn" data-turn="left" title="Turn the selected unit one hexside anticlockwise" ${ownUnit(selected) ? '' : 'disabled'}>⟲</button><button class="secondary small-btn" data-turn="right" title="Turn the selected unit one hexside clockwise" ${ownUnit(selected) ? '' : 'disabled'}>⟳</button><button class="secondary small-btn" data-face-enemy title="Turn the selected unit to face the nearest enemy" ${ownUnit(selected) ? '' : 'disabled'}>⇥ Face</button></span>` : ''}${ctx.mode === 'orders' ? /* #74 */ '<span class="undo"><button class="secondary small-btn" data-undo title="Undo the last change to your orders">↶ Undo</button><button class="secondary small-btn" data-redo title="Redo: put back what Undo took back" hidden>↷</button></span>' : ''}<button class="secondary small-btn more-toggle" data-more aria-expanded="false" title="More controls">⋯</button><span class="extra">${ctx.mode === 'orders' ? '<button class="secondary small-btn" data-clear title="Clear all your orders this turn">Clear all</button>' : ''}<button class="secondary small-btn" data-legend title="What the marks on the map mean">Key</button>${ctx.mode === 'orders' ? `<button class="secondary small-btn coach-toggle" data-coach aria-pressed="${coachOn}" title="Tips for a first battle, at the moment they matter">Coach: ${coachOn ? 'on' : 'off'}</button>` : ''}${ctx.onConcede ? '<button class="secondary small-btn concede" data-concede title="Give up the battle">Concede</button>' : ''}${ctx.keyBackup ? '<button class="secondary small-btn" data-key title="To play this game on another phone or computer: a backup of what this browser keeps for your event cards">📱 Other device</button>' : ''}</span>
       ${!setup && !viewOnly ? /* no use during deployment (#62), once the battle is over (#82) or the turn is sent (#83) */ `<span class="cycle"><button class="secondary small-btn" data-cycle="-1" aria-label="Previous unit" title="Previous unit">◀</button><span class="small">your units</span><button class="secondary small-btn" data-cycle="1" aria-label="Next unit" title="Next unit">▶</button></span>` : ''}
       ${setup /* deployment has its own hint (#63) */ ? `<span class="small hint-inline hint-hover">Hover over a unit or terrain for details${ctx.mode === 'deploy' ? ' · press Place, then click a hex in your starting zone · click a placed unit to take it off' : ''}</span>
       <span class="small hint-inline hint-touch">Tap a unit for its details, hold on terrain for its effects${ctx.mode === 'deploy' ? ' · tap Place, then a hex in your starting zone · tap a placed unit to take it off' : ''}</span>`
@@ -2545,6 +2567,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if ((ev.target as Element).closest('[data-reports]')) return openReports();
     if ((ev.target as Element).closest('[data-undo]')) return undo();
     if ((ev.target as Element).closest('[data-redo]')) return redo();
+    if ((ev.target as Element).closest('[data-face-enemy]')) return faceEnemy();
     // #220: the key to the map, in reach on a phone, where the one under the map is off the screen.
     if ((ev.target as Element).closest('[data-legend]')) {
       openDialog('Key to the map', `<div class="legend in-dialog">${app.querySelector('.legend')?.innerHTML ?? ''}</div><div class="row dlg-buttons"><button class="secondary" data-dialog-close>Close</button></div>`);
@@ -2707,7 +2730,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     side.querySelectorAll<HTMLElement>('[data-scroll]').forEach((el) => { el.scrollTop = scrolls.get(el.dataset.scroll!) ?? 0; });
     side.scrollTop = sideTop;
     if (pinned && !units().some((u) => u.id === pinned)) pinned = null;
-    app.querySelectorAll<HTMLButtonElement>('[data-turn]').forEach((b) => { b.disabled = !ownUnit(selected) || !canOrder(); });
+    app.querySelectorAll<HTMLButtonElement>('[data-turn], [data-face-enemy]').forEach((b) => { b.disabled = !ownUnit(selected) || !canOrder(); });
     const undoBtn = app.querySelector<HTMLButtonElement>('[data-undo]');
     if (undoBtn) {
       // Say what it takes back (#218): the unit whose orders it changes.
