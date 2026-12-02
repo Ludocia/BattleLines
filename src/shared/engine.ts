@@ -6,7 +6,7 @@
 import { neighbors, distance, line, isFacing, facingToward, arcOf } from './hex.js';
 import { terrainAt, elevationAt, onMap, neighboursOn, stepCost, stepProblem, hasRiver, hasBridge, fordsRiver, RIVER_ATTACK, BRIDGE_ATTACK } from './terrain.js';
 import { HILL_TARGET, FLAG_POINTS, HOLD_FLAG_POINTS } from './setup.js';
-import { withEvents, weatherOf, mustDraw, mustPlay, endOfTurnEvents, turnOrder } from './events.js';
+import { withEvents, weatherOf, mustDraw, endOfTurnEvents, turnOrder } from './events.js';
 import type {
   AttackEvent, Datasheet, Facing, GameEvent, GameState, MoraleEvent, ScoreEvent, TallyLine, HexKey, PlayerId, PlayerOrders, PlayerView, Unit, UnitId, VisibleUnit,
 } from './types.js';
@@ -525,13 +525,16 @@ const addScore = (state: GameState, events: GameEvent[], e: Omit<ScoreEvent, 'ty
 
 /**
  * Holding scores once a round (#77): when the last player's turn ends, every player scores for the
- * objective they hold then (King of the Hill) or the enemy flags they hold (Capture the Flags). Hold the Field's
- * flags score only when the battle ends (#203).
+ * objective they hold then (King of the Hill), the flags they have planted (Hold the Field, #217), or the enemy
+ * flags they hold (Capture the Flags).
  */
 function scoreRound(state: GameState, events: GameEvent[]): void {
   for (const p of state.players) {
     if (state.scenario === 'hill') {
       for (const hex of state.objectives) if (holderOf(state, hex) === p.id) addScore(state, events, { player: p.id, points: 1, reason: 'hold', hex });
+    } else if (state.scenario === 'hold') {
+      // Hold the Field (#217): each flag scores at the end of every round, while its side is in the battle (#191).
+      state.objectives.forEach((hex, i) => { if (state.claims[i] === p.id && hasUnits(state, p.id)) addScore(state, events, { player: p.id, points: HOLD_FLAG_POINTS, reason: 'hold', hex }); });
     } else if (state.scenario === 'flags') {
       state.objectives.forEach((hex, i) => {
         if (state.objectiveOwners[i] !== p.id && holderOf(state, hex) === p.id) addScore(state, events, { player: p.id, points: FLAG_POINTS, reason: 'flag', hex });
@@ -600,7 +603,6 @@ export function resolvePlayerTurn(prevState: GameState, orders: PlayerOrders): T
   if (prevState.finished) throw new Error('The game is over.');
   if (prevState.phase === 'deploy') throw new Error('Players are still deploying.');
   if (mustDraw(prevState)) throw new Error('The player must draw their event card first.'); // #176
-  if (mustPlay(prevState)) throw new Error('The player must play an event card first.'); // #199
   const state = structuredClone(prevState);
   const active = currentPlayer(state);
   const before = new Set(alive(state).map((u) => u.owner));
@@ -649,16 +651,21 @@ function finishTurn(state: GameState, events: GameEvent[], conceded = false): vo
     if (hasUnits(state, state.players[idx].id)) { next = idx; break; }
   }
   if (wrapped && state.events) state.events.deferred = [];
+  // Hold back lasts the round it's played in (#217): a new round starts in the seating order again.
+  if (wrapped && state.order) {
+    state.order = undefined;
+    next = state.players.findIndex((p) => hasUnits(state, p.id));
+  }
   const ownersAlive = new Set(alive(state).map((u) => u.owner));
   // The round is over (#77): holding scores now, for every player.
   if (wrapped && ownersAlive.size > 1) scoreRound(state, events);
   const hillWon = state.scenario === 'hill' && state.players.some((p) => state.scores[p.id] >= HILL_TARGET);
   if (ownersAlive.size <= 1 || hillWon || (wrapped && state.turn >= state.turnLimit)) {
-    // Decisive Ground, and Hold the Field's flags (#108, #127): the objectives count once, when the battle ends.
-    if (state.scenario === 'decisive' || state.scenario === 'hold') {
+    // Decisive Ground: the objectives count once, when the battle ends. (Hold the Field's flags score every round, #217.)
+    if (state.scenario === 'decisive') {
       state.objectives.forEach((hex, i) => {
         const holder = objectiveHolder(state, i);
-        const pts = state.scenario === 'hold' ? HOLD_FLAG_POINTS : 1;
+        const pts = 1;
         if (holder && ownersAlive.has(holder)) { state.scores[holder] += pts; events.push({ type: 'score', player: holder, points: pts, reason: 'final', hex }); }
       });
     }

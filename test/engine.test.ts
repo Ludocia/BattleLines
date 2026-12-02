@@ -6,7 +6,7 @@ import { SCENARIOS, HILL_TARGET, HOLD_FLAG_POINTS, objectiveCosts, unfairness, F
 import { resolvePlayerTurn, concede, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, PUSHBACK_SHARE, killPoints, SUPPORT_MAX, HEIGHT_CAP, MIN_HITS, HIT_DIVISOR, hitsFor, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody, moveReach, moveRoutes, threatsTo, threatHits, threatTogether } from '../src/shared/engine.js';
 import { riversOf } from '../src/shared/world.js';
 import { sha256hex, commitmentOf, codeFor, checkCode, handRoot } from '../src/shared/keys.js';
-import { drawEvent, playEvent, handOf, mustDraw, mustPlay, turnOrder, FIRST_DRAW, HAND_SIZE, DECKS, FOG_MAX_RANGE, weatherOf, inLastPlace } from '../src/shared/events.js';
+import { drawEvent, playEvent, handOf, mustDraw, canPlay, HAND_MAX, turnOrder, FIRST_DRAW, HAND_SIZE, DECKS, FOG_MAX_RANGE, weatherOf, inLastPlace } from '../src/shared/events.js';
 import type { CardPlay, GameEvent, AttackEvent, MoraleEvent, Datasheet, GameState, GridMap, WorldMap, HexKey, PlayerOrders, Unit } from '../src/shared/types.js';
 
 /** Simple unit types for rule tests (the eras' own units are tested separately). */
@@ -889,7 +889,7 @@ test('scenarios: Decisive Ground scores only when the battle ends', () => {
   assert.deepEqual(scoreEvents(last.events).map((e) => [e.player, e.reason, e.hex]), [['p0', 'final', o0], ['p1', 'final', o1]]);
 });
 
-test('scenarios: Hold the Field plants a flag where a unit ends its move (#127, #131); flags score only at the end (#203)', () => {
+test('scenarios: Hold the Field plants a flag where a unit ends its move (#127, #131); flags score every round (#217)', () => {
   const s = openState(2, 'hold');
   const [o0] = s.objectives;
   const [n1, n2] = neighbors(o0).filter((h) => inBounds(h, s.map.cols, s.map.rows));
@@ -909,20 +909,20 @@ test('scenarios: Hold the Field plants a flag where a unit ends its move (#127, 
   assert.equal(t1.state.units.find((u) => u.id === 'a')!.hex, beyond);
   assert.equal(boardView(t1.state, 'p1').objectiveHolders[0], 'p0', 'the flag counts for p0 with nobody on it');
   assert.equal(boardView(t1.state, 'p1').objectiveContested[0], false);
-  // p1's turn ends the round: flags don't score yet (#203).
+  // p1's turn ends the round: each flag scores for its player (#217), as it stands then.
   const s2 = { ...t1.state, units: t1.state.units.map((u) => (u.id === 'b' ? { ...u, hex: n2 } : u)) };
   const t2 = play(s2, 1, { b: { path: [o0] } });
-  assert.deepEqual(scoreEvents(t2.events), [], 'nothing at the end of a round');
+  assert.deepEqual(scoreEvents(t2.events).map((e) => [e.player, e.reason, e.hex, e.points]), [['p1', 'hold', o0, HOLD_FLAG_POINTS]], 'the round-end score');
   assert.equal(t2.state.claims[0], 'p1', 'an enemy moving onto it replaces the flag');
   assert.deepEqual(t2.events.filter((e) => e.type === 'claim').map((e) => (e as { from: unknown }).from), ['p0']);
   // In the last round, a turn that doesn't end the battle projects the final score if the rest give no orders (#172).
   const pvLast = previewTurn({ ...t2.state, turn: s.turnLimit, current: 0 }, {});
-  assert.deepEqual(pvLast.finalIfIdle, { p0: t2.state.scores.p0, p1: t2.state.scores.p1 + HOLD_FLAG_POINTS }, 'p1\'s flag, when the battle ends');
+  assert.deepEqual(pvLast.finalIfIdle, { p0: t2.state.scores.p0, p1: t2.state.scores.p1 + HOLD_FLAG_POINTS }, 'p1\'s flag, in the last round');
   assert.equal(previewTurn({ ...t2.state, current: 0 }, {}).finalIfIdle, undefined, 'not before the last round');
-  // The battle ends: each flag scores HOLD_FLAG_POINTS for its owner.
+  // The battle ends with the last round: the flags score for that round, and nothing more.
   const last = play({ ...t2.state, turn: s.turnLimit }, 1, {});
   assert.equal(last.state.finished, true);
-  assert.deepEqual(scoreEvents(last.events).map((e) => [e.player, e.reason, e.hex, e.points]), [['p1', 'final', o0, HOLD_FLAG_POINTS]], 'only the end scores');
+  assert.deepEqual(scoreEvents(last.events).map((e) => [e.player, e.reason, e.hex, e.points]), [['p1', 'hold', o0, HOLD_FLAG_POINTS]], 'the last round scores, and nothing more');
   // A turn that doesn't end the round scores nothing.
   assert.equal(scoreEvents(play(t2.state, 0, {}).events).length, 0);
 });
@@ -1057,7 +1057,7 @@ test('events: cards are drawn hidden into the hand, three at first, then one; on
   assert.ok(a.state.events!.hands[0].every((h) => !('card' in h)), 'the link holds where each card was drawn, not what it is');
   assert.equal(a.state.events!.last, codeFor(secrets[0], s.turn));
   assert.throws(() => drawEvent(a.state, codeFor(secrets[0], s.turn)), /No card/, 'one draw a turn');
-  assert.throws(() => resolvePlayerTurn(a.state, {}), /play/, 'a card must be played to end the turn');
+  assert.doesNotThrow(() => resolvePlayerTurn(a.state, {}), 'playing a card is up to the player (#217)');
   // The player works out their hand from their secret; nobody else can.
   const hand = handOf(a.state, 0, secrets[0]);
   assert.equal(hand.length, FIRST_DRAW);
@@ -1080,6 +1080,13 @@ test('events: cards are drawn hidden into the hand, three at first, then one; on
   const again = drawEvent(after, codeFor(secrets[0], after.turn));
   assert.equal((again.events[0] as { count: number }).count, 1, 'then one a turn');
   assert.equal(again.state.events!.hands[0].length, HAND_SIZE + 1);
+  // A full hand draws nothing (#217): playing no card, the player holds HAND_MAX and skips the next draw.
+  const full = resolvePlayerTurn(again.state, {}).state;
+  assert.equal(full.events!.hands[0].length, HAND_MAX);
+  const p1b = drawEvent(full, codeFor(secrets[1], full.turn)).state;
+  const back = resolvePlayerTurn(p1b, {}).state;
+  assert.equal(mustDraw(back), false, 'a full hand draws nothing');
+  assert.ok(canPlay(back), 'but may still play');
   // The cards held from before are the same cards: the hand is worked out from where each was drawn.
   assert.deepEqual(handOf(again.state, 0, secrets[0]).slice(0, HAND_SIZE).map((h) => h.card), handOf(played.state, 0, secrets[0]).map((h) => h.card));
   // Over many draws, each card comes up about as often as its share of the mild deck; none is Calm (#188).
@@ -1116,7 +1123,7 @@ function holding(st: GameState, card: string): { state: GameState; play: CardPla
 }
 const playHeld = (st: GameState, card: string) => { const h = holding(st, card); return playEvent(h.state, h.play); };
 
-test('Hold back (#191): the player waits, the others move, their turn comes at the end of the round; they stay last', () => {
+test('Hold back (#191): the player waits, the others move, their turn comes at the end of the round; next round the usual order returns (#217)', () => {
   const s3 = openState(3);
   s3.units = [unit('a', 'p0', 'infantry', '2,2'), unit('b', 'p1', 'infantry', '8,2'), unit('c', 'p2', 'infantry', '14,10')];
   s3.events = { deck: 'mild', keys: ['', '', ''], roots: [0, 1, 2].map((i) => handRoot(testSecret(i))), last: '', active: [], drawn: false, hands: [[], [], []], played: false, deferred: [] };
@@ -1133,10 +1140,11 @@ test('Hold back (#191): the player waits, the others move, their turn comes at t
   st = resolvePlayerTurn(playHeld(st, 'fresh').state, {}).state;
   assert.equal(st.current, 0);
   assert.equal(st.turn, s3.turn, 'still the same round');
-  assert.equal(mustDraw(st) || mustPlay(st), false, 'no second card on the held-back turn');
+  assert.equal(mustDraw(st) || canPlay(st), false, 'no second card on the held-back turn');
   st = resolvePlayerTurn(st, {}).state;
   assert.equal(st.turn, s3.turn + 1, 'the round ends with the held-back player');
-  assert.equal(st.current, 1, 'the next round starts in the new order');
+  assert.equal(st.current, 0, 'the next round starts in the seating order again (#217)');
+  assert.equal(st.order, undefined);
   assert.deepEqual(st.events!.deferred, []);
   // The player who moves last already gives orders at once.
   const last = playHeld({ ...s3, current: 2 }, 'last');

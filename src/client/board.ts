@@ -39,6 +39,8 @@ export interface BoardContext {
    * one (or change the one played) at any point in the turn; it acts on the whole turn, and orders are kept.
    */
   hand?: string[];
+  /** A held-back turn (#218): no card is drawn or played; the events line says so. */
+  heldBack?: boolean;
   /** The index in `hand` of the card played this turn, if any. */
   playedIndex?: number;
   /** For each card in `hand`, a warning when playing it now would do nothing (#204, #209), or empty. */
@@ -46,6 +48,8 @@ export interface BoardContext {
   onPlayCard?: (index: number | null, orders: PlayerOrders) => void;
   /** Orders to start with (#204): those given before a card was played or changed. */
   initialOrders?: PlayerOrders;
+  /** A message for the line over the map when the board opens (#212), kept until the next one. */
+  message?: string;
   round: number;
   turnLimit: number;
   players: BoardPlayer[];
@@ -109,6 +113,9 @@ export interface BoardContext {
 /** The first-game coach (#144): on or off as the player last set it, remembered by the browser. */
 const COACH_KEY = 'battlelines:coach';
 const coachSetting = (): boolean | null => { try { const v = localStorage.getItem(COACH_KEY); return v === 'on' ? true : v === 'off' ? false : null; } catch { return null; } };
+
+/** Where the map's top was on the screen after the last render (#213), so a screen that continues it can keep it there. */
+let screenMapTop: number | null = null;
 
 /** Whether the threat display is on (#104): it stays on from screen to screen until turned off. */
 let threatsOn = false;
@@ -629,7 +636,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (!t) return '';
     const hex = plannedEnd(u).hex;
     const list = t.byHex[hex] ?? [];
-    if (!list.length) return ' No enemy can strike it there before your next turn.';
+    if (!list.length) return ` No enemy can strike it there ${untilNext()}.`;
     const facing = plannedEnd(u).facing;
     const all = t.together(list, u.id, hex, facing);
     return ` Next turn ${plural(list.length, 'enemy', 'enemies')} could strike it there: up to ${plural(all.hits, 'hit')}${list.length > 1 ? ` together (with ${SUPPORT_NOTE})` : ''}${destroyWhen(t, list, u.id, hex, facing, all)}.`;
@@ -754,8 +761,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const none = o.hits === 0 ? ' This attack does no damage.' : '';
     // #208: a unit that can fire, closing in instead, says why: its fire couldn't hurt this enemy from any hex it can reach.
     const charge = unit.range > 1 && !o.ranged ? ` ${unit.name} closes in for close combat: its fire couldn't hurt ${enemy.name} from anywhere it can reach this turn.` : '';
-    say(!weak(o) ? `${unit.name} will ${where} ${sideOf(enemy.owner)} ${enemy.name}: ${plural(o.hits, 'hit')}, ${tallyShort(o)}.${overkillNote(unit, enemy)}${moved}${path.length && wasEnd === r.hex ? ' It attacks from where you sent it.' : path.length ? ` ${danger === null ? 'The best place to attack from' : danger ? `The safest good place to attack from, though ${plural(danger, 'enemy', 'enemies')} could strike it there before your next turn` : 'The safest good place to attack from: no enemy can strike it there before your next turn'}; move it elsewhere to change it.` : ''}${charge}${coachAttack(unit, o)}`
-      : `${unit.name} will ${where} ${sideOf(enemy.owner)} ${enemy.name}, ${weakWhy(o)} from anywhere it can reach: ${tallyShort(o)}.${none}${moved}${charge}${danger ? ` ⚠ ${plural(danger, 'enemy', 'enemies')} could strike it there before your next turn.` : ''}${coachAttack(unit, o)}`, !!charge);
+    say(!weak(o) ? `${unit.name} will ${where} ${sideOf(enemy.owner)} ${enemy.name}: ${plural(o.hits, 'hit')}, ${tallyShort(o)}.${overkillNote(unit, enemy)}${moved}${path.length && wasEnd === r.hex ? ' It attacks from where you sent it.' : path.length ? ` ${danger === null ? 'The best place to attack from' : danger ? `The safest good place to attack from, though ${plural(danger, 'enemy', 'enemies')} could strike it there ${untilNext()}` : `The safest good place to attack from: no enemy can strike it there ${untilNext()}`}; move it elsewhere to change it.` : ''}${charge}${coachAttack(unit, o)}`
+      : `${unit.name} will ${where} ${sideOf(enemy.owner)} ${enemy.name}, ${weakWhy(o)} from anywhere it can reach: ${tallyShort(o)}.${none}${moved}${charge}${danger ? ` ⚠ ${plural(danger, 'enemy', 'enemies')} could strike it there ${untilNext()}.` : ''}${coachAttack(unit, o)}`, !!charge);
   }
 
   /** A tap or click that gave an order (#97): no terrain box on that hex until the pointer leaves it. */
@@ -795,15 +802,18 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
 
   /** A short message over the map (#74): what a click did, or why it did nothing. Sticky messages stay until replaced. */
   let msgTimer = 0;
-  function say(text: string, sticky = false): void {
+  let msgSticky = false;
+  function say(text: string, sticky = false, brief = false): void {
     const box = document.getElementById('mapmsg');
     if (!box) return;
     clearTimeout(msgTimer);
+    msgSticky = sticky;
     box.classList.remove('open');
     box.textContent = text;
     box.hidden = !text;
     // Long enough to read on a phone (#182), where a message is folded to three lines.
-    if (text && !sticky) msgTimer = window.setTimeout(() => { box.hidden = true; }, smallScreen() ? 8000 : 5000);
+    // A note about the view (#218) goes sooner: on a phone it sits over the map.
+    if (text && !sticky) msgTimer = window.setTimeout(() => { box.hidden = true; }, brief ? 3000 : smallScreen() ? 8000 : 5000);
   }
 
   /** Turn the selected unit one hexside (#195): +1 clockwise, −1 anticlockwise; its attack is kept if it still can be. */
@@ -821,6 +831,14 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     render();
   }
 
+  /** What the next Undo takes back (#218), for its button: the unit(s) whose orders it changes. */
+  function undoWhat(): string {
+    const before = history[history.length - 1];
+    if (!before) return '';
+    const ids = [...new Set([...Object.keys(before), ...Object.keys(orders)])]
+      .filter((id) => JSON.stringify(before[id] ?? {}) !== JSON.stringify(orders[id] ?? {}));
+    return ids.length === 1 ? ownUnit(ids[0])?.name ?? '' : ids.length ? plural(ids.length, 'unit') : '';
+  }
   /** Undo the last change to the orders (#74). */
   function undo(): void {
     const before = history.pop();
@@ -1023,10 +1041,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (tappable !== null) {
       if (Math.abs(zoom - tappable) < 0.01) {
         glideTo(both, b.cx, b.cy);
-        say(ctx.mode === 'deploy' && placing ? 'All of it. Press Fit to tap to zoom back in (a tap on the map places a unit).' : 'All of it. Tap the map to zoom back in where you tap, or press Fit to tap.');
+        say(ctx.mode === 'deploy' && placing ? 'All of it. Press Fit to tap to zoom back in.' : 'All of it. Tap the map to zoom in there.', false, true);
       } else {
         glideTo(tappable, b.cx, b.cy);
-        say('Big enough to tap: scroll for the rest, or press Show all to see it all.');
+        say('Big enough to tap: scroll for the rest, or press Show all.', false, true);
       }
       return;
     }
@@ -1172,7 +1190,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         const d = danger?.get(hex);
         out.push(`<polygon class="reach" points="${hexPoints(p.x, p.y)}"/>`);
         // How safe each move hex is (#153): a dot, green, amber or red, low in the hex.
-        if (d) out.push(`<circle class="danger-dot ${d}" cx="${p.x}" cy="${(p.y + SIZE * 0.6).toFixed(1)}" r="${(SIZE * 0.17).toFixed(1)}"><title>${d === 'safe' ? 'No enemy can strike here before your next turn' : d === 'risky' ? 'Enemies could strike here before your next turn' : 'Enemies could destroy it here next turn'}</title></circle>`);
+        if (d) out.push(`<circle class="danger-dot ${d}" cx="${p.x}" cy="${(p.y + SIZE * 0.6).toFixed(1)}" r="${(SIZE * 0.17).toFixed(1)}"><title>${d === 'safe' ? `No enemy can strike here ${untilNext()}` : d === 'risky' ? `Enemies could strike here ${untilNext()}` : `Enemies could destroy it here ${untilNext()}`}</title></circle>`);
       }
       const now = targetOptions(sel);
       for (const o of now) {
@@ -1327,6 +1345,14 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     return `for holding ${what}`;
   }
 
+  /** A card's text for the reports (#215): as written for its own player, or "Jordan's units…" for anyone else. */
+  function cardTextFor(card: string, owner: PlayerId): string {
+    const text = CARDS[card]?.text ?? '';
+    if (owner === ctx.me) return text;
+    const who = player(owner)?.name ?? 'their';
+    return text.replace(/\bYour\b/g, `${who}'s`).replace(/\byour\b/g, `${who}'s`).replace(/\bIf you are\b/g, `If ${who} is`).replace(/\bjoins you\b/g, `joins ${who}`).replace(/\bYou\b/g, who);
+  }
+
   /** What Hold back did (#191, #202), named for everyone: whose turn moved, and the order from now on. */
   function holdNote(e: CardEvent): string {
     const who = player(e.player)?.name ?? 'they';
@@ -1371,7 +1397,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         const who = player(e.player)?.name ?? 'Someone';
         if (e.card === 'last') return `${who} played ${cardName(e.card, view.era)}: ${holdNote(e)}`; // #202
         if (e.note && e.effect) return `${who} played ${cardName(e.card, view.era)}: ${e.note}.`;
-        return `${who} played ${cardName(e.card, view.era)}${e.note ? `, but nothing happens: ${e.note}` : `: ${CARDS[e.card]?.text ?? ''}`}`;
+        return `${who} played ${cardName(e.card, view.era)}${e.note ? `, but nothing happens: ${e.note}` : `: ${cardTextFor(e.card, e.player)}`}`;
       }
       case 'idle': return `${player(e.player)?.name ?? 'The player'} gave no orders: all their units stayed where they were.`; // #205
       case 'out': { // #190, #191
@@ -1416,7 +1442,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const sc = SCENARIOS[view.scenario];
     if (!sc) return '';
     const holds = !view.objectives.length ? '' : view.scenario === 'hold'
-      ? ` Flags score only when the battle ends: ${HOLD_FLAG_POINTS} each for the side whose flag is on it then.`
+      ? ''
       : ' You <b>hold</b> an objective when one of your units stands on it with no enemy next to it.';
     const end = view.scenario === 'hill' ? '' : ` The battle ends after round ${ctx.turnLimit}, or as soon as only one army is left. The most points wins, even for a player knocked out of the battle (they keep their points); a player who concedes can't win.`;
     return `<p><b>${esc(sc.name)}:</b> ${esc(sc.description)}${holds}${end}</p>`;
@@ -1428,6 +1454,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <p class="small"><a href="rules.html#9-scenarios-scoring-and-the-end-of-the-battle" target="_blank" rel="noopener">The rules on scoring</a></p>
       <div class="row dlg-buttons"><button class="secondary" data-dialog-close>Close</button></div>`);
   }
+  /** When threats land (#214): before the player's next turn, or in the last round, before the battle ends. */
+  const untilNext = () => (finalRound() ? 'before the battle ends' : 'before your next turn');
   /** The last round has begun (#78). */
   const finalRound = () => !view.finished && ctx.round > 0 && ctx.round >= ctx.turnLimit;
   const nameOf = (id: PlayerId) => esc(player(id)?.name ?? '');
@@ -1480,11 +1508,17 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const b = th.breakAt(mine.id, hex);
       if (b && most >= b.hits && most < mine.strength) morale = ` <b class="warn">Morale: ${plural(b.hits, 'hit')} would break it</b> (morale ${b.morale}${b.tally.length ? `: ${esc(b.tally.join(', '))}` : ''}).`;
     }
+    // #218: the total first, as it's the answer; each enemy alone after it.
+    if (all && mine && list.length > 1) {
+      const whose0 = plannedEnd(mine).hex !== hex ? `, if ${esc(mine.name)} stands here` : '';
+      const cards0 = view.events ? ' <span class="small">(With the cards in force, not counting any card an enemy may play.)</span>' : '';
+      return `<b>Threats ${untilNext()}${whose0}:</b>${all}${morale} Each alone: ${parts.join('; ')}.${cards0}`;
+    }
     // Hit counts on a hex are for the selected unit standing there (#115): say so.
     const whose = mine && plannedEnd(mine).hex !== hex ? `, if ${esc(mine.name)} stands here` : '';
     // #184: the next player's event card (more movement, a new unit, weather) can't be foreseen.
-    const cards = view.events ? ' <span class="small">(Not counting any event card the enemy may draw.)</span>' : '';
-    return `<b>Threats before your next turn${whose}:</b> ${parts.join('; ')}.${all}${morale}${cards}`;
+    const cards = view.events ? ' <span class="small">(With the cards in force, not counting any card an enemy may play.)</span>' : '';
+    return `<b>Threats ${untilNext()}${whose}:</b> ${parts.join('; ')}.${all}${morale}${cards}`;
   }
 
   /** Who holds an objective hex (#76), for the info boxes; empty if the hex isn't an objective. */
@@ -1494,8 +1528,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const holder = view.objectiveHolders[i];
     if (view.scenario === 'hold') { // flags (#127)
       const name = esc(objectiveName(hex).replace(/^the /, '').replace(/^./, (c) => c.toUpperCase()));
-      return holder ? `<b>${name}:</b> ${esc(player(holder)?.name ?? '')}'s flag. It scores ${HOLD_FLAG_POINTS} for them if it's still there when the battle ends; an enemy unit ending its move here replaces it.`
-        : `<b>${name}:</b> no flag yet. End a unit's move here to plant yours; each flag scores ${HOLD_FLAG_POINTS} when the battle ends.`;
+      return holder ? `<b>${name}:</b> ${esc(player(holder)?.name ?? '')}'s flag. It scores ${HOLD_FLAG_POINTS} for them at the end of every round it stands; an enemy unit ending its move here replaces it.`
+        : `<b>${name}:</b> no flag yet. End a unit's move here to plant yours; each flag scores ${HOLD_FLAG_POINTS} at the end of every round.`;
     }
     const what = view.objectiveOwners[i] ? `${esc(player(view.objectiveOwners[i]!)?.name ?? '')}'s flag` : esc(objectiveName(hex).replace(/^the /, '').replace(/^./, (c) => c.toUpperCase()));
     if (holder) return `<b>${what}:</b> held by ${esc(player(holder)?.name ?? '')}.`;
@@ -1658,7 +1692,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const danger = threatLine(hex, ownUnit(selected));
     if (danger) lines.unshift(danger);
     // #206: a hex the selected unit could stand in safely says so, rather than leaving the threats line out.
-    else if (sel && canOrder() && threatData() && type !== 'water') lines.unshift(`<b>Safe here:</b> no enemy could strike ${esc(sel.name)} here before your next turn.`);
+    else if (sel && canOrder() && threatData() && type !== 'water') lines.unshift(`<b>Safe here:</b> no enemy could strike ${esc(sel.name)} here ${untilNext()}.`);
     if (drop >= 2) lines.push(`<b>Cliff</b> on ${around.filter((n) => Math.abs(elevationAt(n) - elevationAt(hex)) >= 2).length === 1 ? 'one side' : 'several sides'}: a step of ${drop} levels up or down, ${drop >= 3 ? 'too steep for any unit' : 'too steep for units that climb only 1 (light troops climb 2)'}.`);
     // Every hex has a box (#96), if only to give its elevation.
     const e = elevationAt(hex);
@@ -1771,6 +1805,13 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     return ctx.mode === 'deploy' ? renderDeploy() : '';
   }
 
+  /** Hold the Field (#216): a player's planted flags beside their score, each worth a point at the end of every round. */
+  function flagsOf(id: PlayerId): string {
+    if (view.scenario !== 'hold') return '';
+    const n = view.objectives.filter((_, i) => view.objectiveHolders[i] === id).length;
+    return n ? ` <span class="flag-count" title="${n} flag${n === 1 ? '' : 's'} planted: each scores ${HOLD_FLAG_POINTS} at the end of every round">⚑${n}</span>` : '';
+  }
+
   /** The slim bar above the map (#44): game, round, scenario, players and scores, and the main buttons. */
   function renderGameBar(): string {
     const eliminated = new Set(view.eliminated);
@@ -1786,7 +1827,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     ];
     return `<b>${esc(ctx.gameName)}</b> <span class="sep">·</span> ${round}
       ${sc ? `<span class="sep">·</span> <button class="link scenario-name" data-howto title="${esc(sc.description)}">${esc(sc.name)} ⓘ</button>` : ''}
-      <span class="sep">·</span> ${ctx.players.length > 2 ? '<span class="small" title="Every round, players move in this order (a Hold back card moves a player to the end)">Turn order:</span> ' : ''}${inOrder().map((p, i) => `<span class="pl${p.id === ctx.current ? ' to-move' : ''}${eliminated.has(p.id) ? ' out' : ''}" title="${esc(p.army ?? '')}${eliminated.has(p.id) ? ' · out of the battle' : ''}">${ctx.players.length > 2 ? `${i + 1}. ` : ''}<span class="swatch" style="background:${SIDE_COLORS[p.side]}"></span>${esc(p.name)}${p.id === ctx.me ? ' (you)' : ''}${setup ? '' : ` ${view.scores[p.id] ?? 0}`}${esc(outMark(p.id))}${p.id === ctx.current ? ' ◀' : ''}</span>`).join(' ')}
+      <span class="sep">·</span> ${ctx.players.length > 2 ? '<span class="small" title="Every round, players move in this order (a Hold back card moves a player to the end)">Turn order:</span> ' : ''}${inOrder().map((p, i) => `<span class="pl${p.id === ctx.current ? ' to-move' : ''}${eliminated.has(p.id) ? ' out' : ''}" title="${esc(p.army ?? '')}${eliminated.has(p.id) ? ' · out of the battle' : ''}">${ctx.players.length > 2 ? `${i + 1}. ` : ''}<span class="swatch" style="background:${SIDE_COLORS[p.side]}"></span>${esc(p.name)}${p.id === ctx.me ? ' (you)' : ''}${setup ? '' : ` ${view.scores[p.id] ?? 0}`}${setup ? '' : flagsOf(p.id)}${esc(outMark(p.id))}${p.id === ctx.current ? ' ◀' : ''}</span>`).join(' ')}
       ${majors.join('')}`;
   }
 
@@ -1837,7 +1878,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   function renderDeploy(): string {
     const d = ctx.deploy!;
     if (!army) {
-      return `<div class="card deploy"><h3>Choose your army</h3>${ctx.keyBackup || view.events ? '<p class="small"><b>Play this game from this browser:</b> it keeps the key that draws your event cards. To play on another phone or computer too, press <b>📱 Other device</b> once you have deployed, and paste the backup there.</p>' : ''}
+      return `<div class="card deploy"><h3>Choose your army</h3>${ctx.keyBackup || view.events ? '<p class="small"><b>Tip:</b> play each turn of this game in this same browser: it keeps your event cards. Switching to another phone or computer? Press <b>📱 Other device</b> after deploying and follow the steps.</p>' : ''}
         ${d.armies.map((a) => `<div class="army"><div><b>${esc(a.name)}</b><div class="small">${esc(a.description)}</div>
           <div class="small">${Object.values(a.units).map((u) => `${esc(u.name)} (${u.points})`).join(' · ')}</div></div>
           ${d.taken[a.id] ? `<span class="small">Taken by ${esc(d.taken[a.id])}</span>` : `<button data-action="army" data-army="${esc(a.id)}">Choose</button>`}</div>`).join('')}</div>`;
@@ -1860,7 +1901,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <p class="small">Move: movement points a turn (a clear hex costs 1; rough ground, rivers and climbing cost more) · Climb: levels of height a step · Strength: its attack, and the hits it can take · Defence: how hard it is to hurt, before cover (one less against fire) · Fire: ranged attack, and how far · Morale: steadiness when badly damaged; ★ also steadies nearby units.</p>
       <p class="small">${placing ? `${tapOrClick} a highlighted hex in your starting zone to place a ${esc(view.datasheets[placing].name)}. ${tapOrClick} a placed unit to remove it.` : `Press Place, then ${tapOrClick.toLowerCase()} hexes in your starting zone (highlighted on the map).`}</p>
       <div class="row"><button data-action="finish-deploy" data-major ${placements.length && !busy ? '' : 'disabled'}>${busy ? 'Finishing…' : 'Finish deployment'}</button>
-        <button class="secondary" data-action="auto-deploy" data-major title="${placements.length && !autoPlaced ? `Replace the units you have placed with a random set of ${esc(army.name)} units` : `Draw a random set of ${esc(army.name)} units (mostly cheaper ones) and place them in your zone; press again for another`}">${!placements.length ? 'Deploy army for me' : autoPlaced ? 'Deploy again for me' : 'Deploy for me instead'}</button></div></div>`;
+        <button class="secondary" data-action="auto-deploy" data-major title="${placements.length && !autoPlaced ? `Replace the units you have placed with a random set of ${esc(army.name)} units` : `Draw a random set of ${esc(army.name)} units (mostly cheaper ones) and place them in your zone; press again for another`}">🎲 Deploy for me</button></div></div>`;
   }
 
   /** Weight for drawing a unit type: cheap units far more often than expensive ones (#35). */
@@ -1902,7 +1943,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   /** Everything ending the turn now would do, for the end-turn dialog (#44). */
   function previewHtml(): string {
     const moving = myUnits().filter((u) => hasOrders(u.id)).length;
-    return `<p class="small">${plural(moving, 'unit')} with orders, ${myUnits().length - moving} staying put (no orders).</p>` + renderPreview() + atRiskHtml();
+    // #218: the card played this turn, named in the review.
+    const card = ctx.played ? `<p class="small"><b>Your card:</b> ${esc(cardName(ctx.played.card, view.era))}${ctx.played.card === 'last' ? '' : ctx.played.note ? ` (${esc(ctx.played.effect ? ctx.played.note : `nothing happens: ${ctx.played.note}`)})` : ''}.</p>`
+      : ctx.onPlayCard && (ctx.hand ?? []).length ? '<p class="small"><b>No card played</b> this turn: you keep your hand.</p>' : '';
+    return `<p class="small">${plural(moving, 'unit')} with orders, ${myUnits().length - moving} staying put (no orders).</p>` + card + renderPreview() + atRiskHtml();
   }
 
   /**
@@ -1922,9 +1966,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const hits = list.length > 1 ? th.together(list, u.id, hex, facing) : { hits: list.length ? th.hits(list[0], u.id, hex, facing) : 0, strength: u.strength };
       return { u, n: list.length, hits: hits.hits, strength: hits.strength };
     }).filter((r) => r.n && r.hits);
-    if (!rows.length) return '<p class="small"><b>Safe:</b> no enemy can strike any of your units before your next turn.</p>';
+    if (!rows.length) return `<p class="small"><b>Safe:</b> no enemy can strike any of your units ${untilNext()}.</p>`;
     rows.sort((a, b) => Number(b.hits >= b.strength) - Number(a.hits >= a.strength) || b.hits - a.hits);
-    return `<div class="small at-risk"><b>${plural(rows.length, 'unit')} could be attacked before your next turn:</b><ul>${rows.map((r) =>
+    return `<div class="small at-risk"><b>${plural(rows.length, 'unit')} could be attacked ${untilNext()}:</b><ul>${rows.map((r) =>
       `<li${r.hits >= r.strength ? ' class="warn"' : ''}>${esc(r.u.name)}: ${plural(r.n, 'enemy', 'enemies')}, up to ${plural(r.hits, 'hit')}${r.hits >= r.strength ? ', <b>enough to destroy it</b>' : ` (strength ${r.strength})`}</li>`).join('')}</ul></div>`;
   }
 
@@ -1941,8 +1985,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const lastName = order[order.length - 1]?.name ?? '';
       const mine = view.objectives.filter((_, i) => pv!.holders[i] === ctx.me).map((h) => objectiveName(h));
       const theirs = view.objectives.map((h, i) => [h, pv!.holders[i]] as const).filter(([, p]) => p && p !== ctx.me).map(([h, p]) => `${objectiveName(h)} (${player(p!)?.name ?? 'the enemy'})`);
-      void lastName;
-      return `<p class="small round-scoring">Flags score only when the battle ends, after round ${ctx.turnLimit}: ${HOLD_FLAG_POINTS} each. When your turn ends your flag will be on ${esc(mine.length ? andList(mine) : 'no objective')}${theirs.length ? `; the enemy's on ${esc(andList(theirs))}` : ''}.</p>`;
+      return `<p class="small round-scoring">Each flag scores ${HOLD_FLAG_POINTS} at the end of every round (after ${esc(lastName)}'s turn). When your turn ends your flag will be on ${esc(mine.length ? andList(mine) : 'no objective')}${theirs.length ? `; the enemy's on ${esc(andList(theirs))}` : ''}.</p>`;
     }
     if (!['hold', 'hill', 'flags'].includes(view.scenario) || !pv || !ctx.me || pv.events.some((e) => e.type === 'gameover')) return ''; // no round end to come
     const eliminated = new Set(view.eliminated);
@@ -1999,7 +2042,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       if (e.type === 'advance') { // #173; #196: and what could strike it there
         const u = e.owner === ctx.me ? ownUnit(e.unit) : undefined;
         const danger = u ? threatLine(e.to, u) : '';
-        return `<li>${esc(unitDesc(e.unit, e.owner, e.unitType))} will advance into the hex its enemy leaves.${u ? `<div class="small${danger ? ' warn' : ''}">${danger || 'No enemy can strike it there before your next turn.'}</div>` : ''}</li>`;
+        return `<li>${esc(unitDesc(e.unit, e.owner, e.unitType))} will advance into the hex its enemy leaves.${u ? `<div class="small${danger ? ' warn' : ''}">${danger || `No enemy can strike it there ${untilNext()}.`}</div>` : ''}</li>`;
       }
       if (e.type === 'pushback') return `<li>${esc(unitDesc(e.unit, e.owner, e.unitType))} will be pushed back a hex (losing ${e.lost} of ${e.of} strength).</li>`;
       if (e.type === 'halt') return e.reason && `<li class="warn">${esc(unitDesc(e.unit, e.owner))} will stop early (${esc(e.reason)}).</li>`;
@@ -2064,7 +2107,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       // `turns` counts the owner's turns still to come, the one under way included when it's theirs.
       const theirs = a.owner === ctx.current;
       const left = theirs
-        ? (a.turns === 1 ? `to the end of ${esc(whose)}'s turn` : `this turn and ${a.turns - 1 === 1 ? `${esc(whose)}'s next` : `${a.turns - 1} more of ${esc(whose)}'s turns`}`)
+        ? (a.turns === 1 ? `to the end of ${esc(whose)}'s turn` : finalRound() ? 'to the end of the battle' : `this turn and ${a.turns - 1 === 1 ? `${esc(whose)}'s next` : `${a.turns - 1} more of ${esc(whose)}'s turns`}`)
         : (a.turns === 1 ? `until the end of ${esc(whose)}'s next turn` : `for ${a.turns} more of ${esc(whose)}'s turns`);
       // One line (#181): the name and time left; the rule itself on hover (title) and in the reports.
       const rule = c?.scope === 'army' ? c.text.replace(/^Your units/, `${whose}'s units`) : c?.text ?? '';
@@ -2085,9 +2128,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       return `<button class="hand-card${on ? ' new' : ''}" ${canPlay && !on ? `data-play-card="${i}"` : 'disabled'}><b>${esc(cardName(c, view.era))}</b>${on ? ' <span class="small">(played this turn)</span>' : ''}
         <span class="small">${esc(CARDS[c]?.text ?? '')}</span>${hint ? `<span class="small warn">${esc(hint)}</span>` : ''}</button>`;
     }).join('')}</div>` : '<p class="small">You hold no cards yet.</p>';
-    const others = inOrder().filter((p) => p.id !== ctx.me).map((p) => `<li><span class="swatch" style="background:${SIDE_COLORS[p.side]}"></span> ${esc(p.name)}${esc(outMark(p.id))}: ${plural(view.handSizes?.[p.id] ?? 0, 'card')}, hidden until played</li>`).join('');
+    const others = inOrder().filter((p) => p.id !== ctx.me).map((p) => `<li><span class="swatch" style="background:${SIDE_COLORS[p.side]}"></span> ${esc(p.name)}${esc(outMark(p.id))}: ${view.handSizes?.[p.id] ? `${plural(view.handSizes[p.id], 'card')}, hidden until played` : 'no cards yet'}</li>`).join('');
     const dlg = openDialog(ctx.me ? 'Your event cards' : 'Event cards', `${ctx.me ? `<p class="small">${canPlay ? (ctx.playedIndex === undefined
-      ? `Play one card this turn, at any point before you end it: it acts on all of this turn\'s moves and attacks, and the preview takes it into account.${finalRound() ? '' : ' You keep the others for later turns.'}`
+      ? `You may play one card this turn, at any point before you end it, or keep them all: a card played acts on all of this turn\'s moves and attacks, and the preview takes it into account.`
       : 'You can change the card you play until you end your turn. Your orders stay as they are.') : 'Your cards, hidden from the other players until you play them.'}</p>${own}` : ''}
       <p class="small"><b>The other players' hands:</b></p><ul class="hand">${others}</ul>
       <div class="row dlg-buttons"><button class="secondary" data-dialog-close>Close</button></div>`);
@@ -2097,13 +2140,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     }));
   }
 
-  /** Ask for a card before ending the turn (#204): one must be played each turn. */
-  function needCard(): boolean {
-    if (!ctx.onPlayCard || ctx.playedIndex !== undefined || !(ctx.hand ?? []).length) return false;
-    say('Play one of your event cards before you end your turn: it acts on the whole turn.', true);
-    openHands();
-    return true;
-  }
+  /** No card needed to end a turn (#217): playing one is up to the player. */
+  const needCard = (): boolean => false;
 
   function renderBanner(): string {
     const parts: string[] = [];
@@ -2119,8 +2157,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const p = ctx.played;
       const n = (ctx.hand ?? []).length;
       // The player's own cards (#204): a plain button, until a card is played, then the card and a way to change it.
-      const mine = p ? `<span class="event-card played" title="${esc(CARDS[p.card]?.text ?? '')}"><b>Your card:</b> ${esc(cardName(p.card, view.era))}${p.note && p.card !== 'last' ? ` (${esc(p.effect ? p.note : `nothing happens: ${p.note}`)})` : ''}</span> ${ctx.onPlayCard ? '<button class="link small" data-hands>Change</button> ' : ''}`
-        : ctx.onPlayCard && n ? `<button class="small-btn hand-btn" data-hands>🂠 Your cards (${n}): play one</button> ` : '';
+      // #218: a held-back turn has no card; say so.
+      const held = ctx.heldBack ? '<span class="event-card"><b>Held-back turn:</b> no card this turn.</span> ' : '';
+      const mine = held + (p ? `<span class="event-card played" title="${esc(CARDS[p.card]?.text ?? '')}"><b>Your card:</b> ${esc(cardName(p.card, view.era))}${p.note && p.card !== 'last' ? ` (${esc(p.effect ? p.note : `nothing happens: ${p.note}`)})` : ''}</span> ${ctx.onPlayCard ? '<button class="link small" data-hands>Change</button> ' : ''}`
+        : ctx.onPlayCard && n ? `<button class="small-btn hand-btn" data-hands>🂠 Your cards (${n})</button> ` : '');
       parts.push(`<div class="banner events">${mine}${view.active.length ? eventsInForce() : '<b>In force:</b> no cards.'}${p || (ctx.onPlayCard && n) ? '' : ' <button class="link small" data-hands>Hands</button>'}</div>`); // #176
     }
     return parts.join('');
@@ -2508,6 +2548,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     pv = ctx.mode === 'orders' && ctx.preview ? ctx.preview(toOrders()) : null;
     lostAttacks();
     th = threatsOn ? threatData() : null;
+    // #213: whatever changes height above the map (banners, the events line, the bar), the map stays where it was on
+    // the screen, so a click lands where it was aimed.
+    const mapTop = document.getElementById('mapwrap')?.getBoundingClientRect().top;
     document.getElementById('banner')!.innerHTML = renderBanner();
     renderMap();
     side.innerHTML = renderSide();
@@ -2520,7 +2563,13 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (pinned && !units().some((u) => u.id === pinned)) pinned = null;
     app.querySelectorAll<HTMLButtonElement>('[data-turn]').forEach((b) => { b.disabled = !ownUnit(selected) || !canOrder(); });
     const undoBtn = app.querySelector<HTMLButtonElement>('[data-undo]');
-    if (undoBtn) undoBtn.disabled = !history.length;
+    if (undoBtn) {
+      // Say what it takes back (#218): the unit whose orders it changes.
+      const w = undoWhat();
+      undoBtn.disabled = !history.length;
+      undoBtn.textContent = w ? `↶ Undo: ${w.length > 16 ? `${w.slice(0, 15)}…` : w}` : '↶ Undo';
+      undoBtn.title = w ? `Undo the last change: ${w}'s orders` : 'Nothing to undo';
+    }
     const clearBtn = app.querySelector<HTMLButtonElement>('[data-clear]');
     if (clearBtn) clearBtn.disabled = !Object.keys(toOrders()).length;
     showInfo();
@@ -2533,16 +2582,30 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       if (note) say(note);
       else say(placing && !smallScreen() ? `Placing ${view.datasheets[placing].name} (${view.datasheets[placing].points} points): ${tapOrClick.toLowerCase()} hexes in your starting zone. ${left} points left.` : '', true);
     }
+    // Put the page back where it was, less any shift of the map (#213), so the map stays put on the screen.
     if (window.scrollX !== winX || window.scrollY !== winY) window.scrollTo(winX, winY);
+    const mapTopNow = document.getElementById('mapwrap')?.getBoundingClientRect().top;
+    if (mapTop !== undefined && mapTopNow !== undefined && Math.abs(mapTopNow - mapTop) > 0.5) window.scrollBy(0, mapTopNow - mapTop);
+    screenMapTop = document.getElementById('mapwrap')?.getBoundingClientRect().top ?? null;
     ctx.afterRender?.(app);
   }
 
+  const mapTopBefore = ctx.keepView ? screenMapTop : null;
   render();
+  // A screen that continues the last one (#213: a card played or changed, Back to orders) keeps the map where it was.
+  const mapTopAfter = document.getElementById('mapwrap')?.getBoundingClientRect().top;
+  if (mapTopBefore !== null && mapTopAfter !== undefined && Math.abs(mapTopAfter - mapTopBefore) > 0.5) { window.scrollBy(0, mapTopAfter - mapTopBefore); screenMapTop = mapTopBefore; }
   if (ctx.intro) openReports(ctx.intro); // opening a link: what has happened, and whose turn it is (#44)
+  if (ctx.message) say(ctx.message, true);
   else if (ctx.showResult && view.finished) openResult(); // the battle is over: who won (#78)
   openingView();
   wrap.addEventListener('scroll', () => rememberView(), { passive: true });
   // #171: a tap on a long map message (cut to three lines on a phone) shows the rest and keeps it up.
+  // #218: on a phone, touching the map puts away a passing message that sits over it.
+  wrap.addEventListener('pointerdown', () => {
+    const box = document.getElementById('mapmsg');
+    if (box && !box.hidden && !msgSticky && !box.classList.contains('open') && smallScreen()) { clearTimeout(msgTimer); box.hidden = true; }
+  }, { passive: true });
   document.getElementById('mapmsg')?.addEventListener('click', (ev) => {
     const box = ev.currentTarget as HTMLElement;
     box.classList.toggle('open');

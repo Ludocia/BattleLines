@@ -108,13 +108,13 @@ named on the map, and in games of three or more the bar numbers the players in t
   following one doubles a unit's speed whatever the ground. Rivers run along hex edges from higher ground into lakes, always downhill or level:
   troops must stop at a river before crossing, and attacking across it is hard. Where a road crosses a
   river there is a bridge.
-- **Random events**: each player holds a hand of event cards, hidden from the others until played. At the start of
-  each battle turn you draw a card (three on your first turn); at any point in the turn you play one of your hand,
-  whichever you choose (it acts on the whole turn, and you can change it until you end the turn), keeping two for later:
+- **Random events**: each player holds a hand of event cards, hidden from the others until played. You start
+  with three, and a battle turn starts with a draw while you hold fewer than three; at any point in the turn you may
+  play one of your hand, whichever you choose, or none (it acts on the whole turn, and you can change it until you end the turn):
   Fresh orders or Weary troops (move further or less), Steady aim, Dig in, Rousing drums, Supply wagons (a
   damaged unit recovers), Rain (no fording, slow marsh), Fog (no fire beyond 2 hexes), Reinforcements beside your
-  weakest unit if you're in last place, or **Hold back**: you wait, the others move first, and you move last from
-  then on, until someone else plays it. A card says exactly what it does before you give orders, so attacks stay
+  weakest unit if you're in last place, or **Hold back**: you wait, the others move first, and you move last
+  that round. A card says exactly what it does before you give orders, so attacks stay
   exact; the line above the map has **Your cards**, and names the card you played. Cards
   are drawn with a key your browser holds, so nobody can foresee or choose them; the **📱 Other device** button backs it
   up, to play the game from another device.

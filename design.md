@@ -38,8 +38,8 @@ fog of war was dropped because it complicated play and invited players to dig in
      every player, when the last player's turn of the round ends (#77), in King of the Hill and Capture the
      Flags. Hold the Field (#127, #108) keeps a flag per objective in the state (`claims`, packed as `o` and
      left out while there are none): a unit ending its move on an objective plants its side's flag (#131;
-     passing through doesn't); the flags score only when the battle ends (`HOLD_FLAG_POINTS` each; #203
-     undid #149's scoring every round).
+     passing through doesn't); each flag scores `HOLD_FLAG_POINTS` at the end of every round (#217, as
+     #149 had it before #203 moved it to the end).
    - The battlefield (#107, #141) is redrawn from related seeds until every objective is clear and every
      side's movement to the objectives is even (`objectiveCosts`, `unfairness`, comparing all sides, #146:
      river fords count as a stop). The search stops after `MAP_TRIES` draws or `MAP_SEARCH_MS`, keeping the
@@ -48,8 +48,9 @@ fog of war was dropped because it complicated play and invited players to dig in
      rest on a ring between the players, each in a gap as near as can be the same number of steps from the
      two zones beside it (`objectiveHexes`). Flags stand in front of each zone, toward the centre.
    - The page produces the link for the next player, with buttons to copy, email or share it.
-4. **Rounds:** a round ends when every player has moved, in the turn order (`turnOrder`: the seating order
-   until a Hold back card moves a player to the end, #191). The game ends after the last round, or when only
+4. **Rounds:** a round ends when every player has moved, in the turn order (`turnOrder`: the seating order,
+   except that a Hold back card moves a player to the end for that round, #191; the order resets as the round
+   wraps, #217). The game ends after the last round, or when only
    one army is left. A player whose units are all gone is out (an `out` event, #190) and keeps their points;
    the most points wins, but a player who conceded (`conceded`) can't.
 
@@ -85,12 +86,13 @@ Everything is after `#`, which browsers never send to the web server, so the hos
 - There are no dice. Every attack's result is fixed by a tally of modifiers, so the same position and the
   same orders always give the same result. (The seed in the link only generates the map.)
 - **Random events (#176)** are the only chance, and it comes before orders, never in an attack. Each player
-  holds a hand (#199), hidden from the others (#204): at the start of each battle turn they draw (`drawEvent` in
-  `src/shared/events.ts`: `FIRST_DRAW` cards the first time, then one) and, at any point in the turn, play one
-  card of their choice (`playEvent`), keeping `HAND_SIZE`. The card acts on the whole turn: the page previews
+  holds a hand (#199), hidden from the others (#204): at the start of a battle turn they draw (`drawEvent` in
+  `src/shared/events.ts`: `FIRST_DRAW` cards the first time, then one while the hand holds fewer than
+  `HAND_MAX`, #217: `mustDraw`) and, at any point in the turn, may play one card of their choice (`playEvent`,
+  allowed by `canPlay`), or none. The card acts on the whole turn: the page previews
   the orders on the position after it (or, before one is chosen, `asIfPlayed`), and the player can change it
-  until they end the turn, keeping their orders. Hold back (#191) moves the player to the end of the turn order and passes the turn on; their
-  orders come at the end of the round, without another card. The deck (`DECKS`: mild by default,
+  until they end the turn, keeping their orders. Hold back (#191) moves the player to the end of the turn order for that round and passes the turn
+  on; their orders come at the end of the round, without another card. The deck (`DECKS`: mild by default,
   full, or none) and the cards (`CARDS`, each with a scope and a duration in the drawing player's turns) are in
   the rules' generated table. Every card does something (#188: no Calm). A card's effects go through the rules
   engine: `stats` (via `withEvents`) applies moves (Fresh orders, Weary troops), ranges (Steady aim; Fog caps

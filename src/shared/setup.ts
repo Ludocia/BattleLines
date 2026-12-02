@@ -173,12 +173,12 @@ export interface Scenario {
 export const HILL_TARGET = 5;
 /** Capture the Flags: points for each enemy flag held at the end of your turn. */
 export const FLAG_POINTS = 2;
-/** Hold the Field (#203): what each flag scores, once, when the battle ends. A placeholder until the lead settles it. */
-export const HOLD_FLAG_POINTS = 3;
+/** Hold the Field (#217): what each flag scores at the end of every round. A placeholder until the lead settles it. */
+export const HOLD_FLAG_POINTS = 1;
 
 export const SCENARIOS: Record<string, Scenario> = {
   hold: { id: 'hold', name: 'Hold the Field', objectives: 'choose',
-    description: `Objectives round the centre of the battle. End a unit's move on an objective to plant your flag there; it stays, even when the unit leaves, until an enemy unit ends its move there. When the battle ends, each flag scores ${HOLD_FLAG_POINTS} for its player. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one.` },
+    description: `Objectives round the centre of the battle. End a unit's move on an objective to plant your flag there; it stays, even when the unit leaves, until an enemy unit ends its move there. At the end of every round each flag scores ${HOLD_FLAG_POINTS} for its player. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one.` },
   hill: { id: 'hill', name: 'King of the Hill', objectives: 'centre',
     description: `One objective at the centre. At the end of each round, whoever holds it scores 1: the first to ${HILL_TARGET} wins at once.` },
   annihilation: { id: 'annihilation', name: 'Annihilation', objectives: 'none',

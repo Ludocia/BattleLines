@@ -1,6 +1,6 @@
-// Random events (#176, #199): each player holds a hand of cards from the era's deck, open to everyone. At the
-// start of each battle turn a player draws a card (three on their first turn) and plays one of their hand, at any
-// point in the turn (it acts on the whole turn), so they keep two. Every card has a scope (the player's army, or the whole battlefield) and a
+// Random events (#176, #199): each player holds a hand of cards from the era's deck, hidden until played (#204). A
+// player draws three on their first battle turn, then one at the start of a turn while they hold fewer than three
+// (#217), and may play one of their hand at any point in the turn (it acts on the whole turn). Every card has a scope (the player's army, or the whole battlefield) and a
 // duration (instant, or a number of the player's turns). Once played, a card says exactly what it does, so the
 // preview stays exact: the chance is only in the draw, and the draw can't be foreseen or chosen (see keys.ts).
 import { ERAS, MAP_SIZES, CENTRE, startingZone } from './setup.js';
@@ -38,9 +38,9 @@ export const CARDS: Record<string, EventCard> = {
   aim: { id: 'aim', name: 'Steady aim', scope: 'army', turns: 1,
     text: `Your units that fire reach 1 hex further this turn. Fire beyond 2 hexes is weaker (−1 a hex), and Fog still caps the range at ${FOG_MAX_RANGE}.` },
   digin: { id: 'digin', name: 'Dig in', scope: 'army', turns: 2,
-    text: 'Your units have +1 defence for this turn and until the end of your next one.' },
+    text: 'Your units have +1 defence from now until your next turn ends: through the other players\' turns in between.' },
   drums: { id: 'drums', name: 'Rousing drums', names: { ww2: 'Good news from home' }, scope: 'army', turns: 2,
-    text: 'Your units have +1 morale for this turn and until the end of your next one.' },
+    text: 'Your units have +1 morale from now until your next turn ends: through the other players\' turns in between.' },
   supply: { id: 'supply', name: 'Supply wagons', names: { ww2: 'Supply trucks' }, scope: 'army', turns: 0,
     text: 'Your most damaged unit regains 1 strength (never above its full strength). If none is damaged, nothing happens.' },
   rain: { id: 'rain', name: 'Rain', scope: 'battlefield', turns: 2, weather: 'rain',
@@ -48,9 +48,9 @@ export const CARDS: Record<string, EventCard> = {
   fog: { id: 'fog', name: 'Fog', scope: 'battlefield', turns: 2, weather: 'fog',
     text: `No unit can fire further than ${FOG_MAX_RANGE} hexes. Replaces any weather in force.` },
   reinforce: { id: 'reinforce', name: 'Reinforcements', scope: 'army', turns: 0,
-    text: 'If you are in last place: the cheapest unit of your army joins you, next to your weakest unit. Otherwise nothing happens.' },
+    text: 'If you are in last place (no player has fewer points; a tie for last counts, unless everyone is level), the cheapest unit of your army joins you, next to your weakest unit. Points already scored count, not flags still to score. Otherwise nothing happens.' },
   last: { id: 'last', name: 'Hold back', scope: 'none', turns: 0,
-    text: 'You wait: the others move first, and your turn comes at the end of this round. You move last in every round after, until another player plays Hold back.' },
+    text: 'You wait: the others move first, and your turn comes at the end of this round. Next round the usual order returns.' },
 };
 /** The decks (#176, #188): how many of each card. The mild deck is the default; the full one has more weather and catch-up. */
 export const DECKS: Record<EventsState['deck'], Record<string, number>> = {
@@ -68,9 +68,14 @@ const deckList = (deck: EventsState['deck']) => Object.entries(DECKS[deck]).flat
 export const newEvents = (deck: EventsState['deck'], players: number): EventsState =>
   ({ deck, keys: Array.from({ length: players }, () => ''), roots: Array.from({ length: players }, () => ''), last: '', active: [], drawn: false, hands: Array.from({ length: players }, () => []), played: false, deferred: [] });
 
-/** The first draw deals this many cards (#199); each later one, a card. A player keeps HAND_SIZE between turns. */
+/**
+ * The first draw deals this many cards (#199); after that a player draws one at the start of a turn only while
+ * they hold fewer than HAND_MAX (#217). Playing a card is up to the player: at most one a turn.
+ */
 export const FIRST_DRAW = 3;
-export const HAND_SIZE = 2;
+export const HAND_MAX = 3;
+/** Cards kept after drawing and playing one: HAND_MAX − 1. */
+export const HAND_SIZE = HAND_MAX - 1;
 
 /** The weather in force, if any. */
 export const weatherOf = (state: { events?: EventsState }): Weather =>
@@ -94,12 +99,15 @@ export function withEvents(state: GameState, unit: { owner?: PlayerId }, ds: Dat
   return move === ds.move && range === ds.range && defence === ds.defence && morale === ds.morale ? ds : { ...ds, move, range, defence, morale };
 }
 
-/** Whether the player whose turn it is must draw a card before giving orders (not on a held-back turn, #191). */
+/**
+ * Whether the player whose turn it is draws a card before giving orders: not on a held-back turn (#191), and only
+ * while their hand holds fewer than HAND_MAX cards (#217).
+ */
 export const mustDraw = (state: GameState) => !!state.events && state.phase === 'battle' && !state.finished && !state.events.drawn
-  && !state.events.deferred.includes(state.current);
-/** Whether the player whose turn it is has drawn and must now play a card from their hand (#199). */
-export const mustPlay = (state: GameState) => !!state.events && state.phase === 'battle' && !state.finished && state.events.drawn
-  && !state.events.played && !state.events.deferred.includes(state.current);
+  && !state.events.deferred.includes(state.current) && (state.events.hands[state.current]?.length ?? 0) < HAND_MAX;
+/** Whether the player whose turn it is may play a card (#199, #217): one at most, if they hold any, never required. */
+export const canPlay = (state: GameState) => !!state.events && state.phase === 'battle' && !state.finished && !mustDraw(state)
+  && !state.events.played && !state.events.deferred.includes(state.current) && (state.events.hands[state.current]?.length ?? 0) > 0;
 /** The seating order, or the order Hold back cards have made (#191). */
 export const turnOrder = (state: GameState) => state.order ?? state.players.map((_, i) => i);
 const hasUnits = (state: GameState, p: number) => state.units.some((u) => u.owner === state.players[p].id && u.strength > 0);
@@ -154,7 +162,7 @@ export function drawEvent(prev: GameState, code: string): { state: GameState; ev
  * now: the next player moves, and their turn comes at the end.
  */
 export function playEvent(prev: GameState, play: CardPlay): { state: GameState; events: GameEvent[] } {
-  if (!mustPlay(prev)) throw new Error('No card to play now.');
+  if (!canPlay(prev)) throw new Error('No card to play now.');
   const state = structuredClone(prev);
   const ev = state.events!;
   const p = state.current;
@@ -248,5 +256,5 @@ export function endOfTurnEvents(state: GameState, player: PlayerId): void {
   ev.drawn = false;
 }
 
-/** The position as if the player had played no card (#204): for the orders' preview before they choose one. */
-export const asIfPlayed = (state: GameState): GameState => (mustPlay(state) ? { ...state, events: { ...state.events!, played: true } } : state);
+/** The position as it stands before any card is played (#204): playing one is optional now (#217). */
+export const asIfPlayed = (state: GameState): GameState => state;

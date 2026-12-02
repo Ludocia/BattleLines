@@ -148,8 +148,8 @@ export interface EventsState {
   /** Whether the player whose turn it is has drawn their card. */
   drawn: boolean;
   /**
-   * Each player's hand (#199): the first draw deals three cards, each later draw one, and a player plays one card
-   * each turn, so they keep two between turns. Hidden (#204): the link holds only where each card was drawn (its
+   * Each player's hand (#199): the first draw deals three cards, each later draw one while the hand holds
+   * fewer than three (#217), and a player may play one card a turn. Hidden (#204): the link holds only where each card was drawn (its
    * round, its place in the draw, and the code it was drawn against); what it is, only its player can work out
    * until they play it.
    */

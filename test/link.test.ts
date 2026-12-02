@@ -319,3 +319,36 @@ test('Hold back through the link (#191): the turn waits, the order changes, and 
     assert.equal(verifyReplay(g.link, secondSent), 'verified', 'the next player\'s check replays the turns since theirs, the held-back one included');
   }
 });
+
+test('two held-back turns in a round replay cleanly from each player\'s own position (#211)', async () => {
+  // As in playtest 10: the first player moves; the second holds back; the third holds back too, so the second's
+  // held-back turn comes next, then the third's.
+  let g = await deployedGame(3);
+  const [x, a, b] = [g.state.current, (g.state.current + 1) % 3, (g.state.current + 2) % 3];
+  for (const p of [a, b]) {
+    for (let k = 0; ; k++) {
+      g.state.events!.hands[p] = [{ t: 7, i: 0, r: sha256hex(`r ${p} ${k}`).slice(0, 16) }, { t: 7, i: 1, r: 'cd' }];
+      if (handOf(g.state, p, secretOf(p))[0].card === 'last') break;
+    }
+  }
+  g = { ...g, link: { ...g.link, s: packState(g.state) } };
+  const holdBack = (y: typeof g) => {
+    const p = y.state.current;
+    const code = codeFor(secretOf(p), y.state.turn);
+    const hold = handOf(drawCard(y, code).state, p, secretOf(p)).find((h) => h.card === 'last')!;
+    return endTurn(y, {}, code, hold);
+  };
+  g = await viaLink(turn(g, {}));
+  assert.equal(g.state.current, a);
+  g = await viaLink(holdBack(g));
+  assert.equal(g.state.current, b);
+  const bHeld = holdBack(g);
+  const bSent = packState(bHeld.state); // what B's browser keeps
+  g = await viaLink(bHeld);
+  assert.equal(g.state.current, a, 'A\'s held-back turn next');
+  g = await viaLink(endTurn(g, {}));
+  assert.equal(g.state.current, b, 'then B\'s, the last');
+  assert.equal(verifyReplay(g.link, bSent, b), 'verified', 'B\'s check replays only the turns after B\'s own');
+  assert.equal(verifyReplay(g.link, bSent), 'mismatch', 'matching by round and player alone fails, as in playtest 10');
+  void x;
+});

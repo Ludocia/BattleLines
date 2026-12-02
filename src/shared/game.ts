@@ -3,7 +3,7 @@
 // Nothing is hidden: every player sees the whole battlefield.
 import { createSetupState, resolveDeployment, ERAS, MAP_SIZES, POINT_LIMITS, MIN_PLAYERS, maxPlayers, SCENARIOS, roundOptions, OBJECTIVE_OPTIONS, MAP_TRIES, type Deployment } from './setup.js';
 import { resolvePlayerTurn, concede } from './engine.js';
-import { drawEvent, playEvent, mustDraw, mustPlay, CARDS } from './events.js';
+import { drawEvent, playEvent, mustDraw, canPlay, CARDS } from './events.js';
 import { randomBattleName } from './names.js';
 import { decodeFragment, encodeFragment, LinkError, LINK_VERSION, sha256, toB64u } from './link.js';
 import type { CardPlay, Facing, GameEvent, GameResult, GameState, HexKey, PlayerOrders } from './types.js';
@@ -300,8 +300,7 @@ export function endTurn(game: Game, orders: PlayerOrders, code?: string, card?: 
     before = d.state;
     first.push(...d.events);
   }
-  if (mustPlay(before)) {
-    if (!card) throw new Error('This turn needs a card played from the player\'s hand.');
+  if (card && canPlay(before)) { // a card is played only if the player chose one (#217)
     const d = playEvent(before, card);
     before = d.state;
     first.push(...d.events);
@@ -340,11 +339,14 @@ export type Verification = 'verified' | 'mismatch' | 'unknown';
  * Check the other players' turns since my last one by replaying them on the position I sent
  * (remembered by my browser). Same position + same orders must give the same position.
  */
-export function verifyReplay(link: GameLink, mine: PackedState | null): Verification {
+export function verifyReplay(link: GameLink, mine: PackedState | null, player?: number): Verification {
   if (!mine) return 'unknown';
   let state = unpackState(link, mine);
+  // The turns since the player's own last one (#211): a held-back player has two records in a round, so matching the
+  // round and player alone could replay a record from before the position they sent.
+  const entries = player === undefined ? link.h : turnsSince(link, player);
   try {
-    for (const entry of link.h) {
+    for (const entry of entries) {
       if (entry.t !== state.turn || entry.p !== state.current) continue; // from before my last turn
       if (state.finished) break;
       if (entry.d) state = resolveDeployment(state, entry.d).state;
