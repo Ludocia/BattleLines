@@ -2020,7 +2020,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const moving = myUnits().filter((u) => hasOrders(u.id)).length;
     // #218: the card played this turn, named in the review.
     const card = ctx.played ? `<p class="small"><b>Your card:</b> ${esc(cardName(ctx.played.card, view.era))}${ctx.played.card === 'last' ? '' : ctx.played.note ? ` (${esc(ctx.played.effect ? ctx.played.note : `nothing happens: ${ctx.played.note}`)})` : ''}.</p>`
-      : ctx.onPlayCard && (ctx.hand ?? []).length ? '<p class="small"><b>No card played</b> this turn: you keep your hand.</p>' : '';
+      : '';
     // #231: attacks that do more than destroying a target needs: one of them could go elsewhere.
     const spent = new Map<UnitId, AttackEvent[]>();
     for (const e of pvAttacks()) if (!e.free && e.attackerOwner === ctx.me) spent.set(e.target, [...(spent.get(e.target) ?? []), e]);
@@ -2220,7 +2220,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     }).join('')}</div>` : '<p class="small">You hold no cards yet.</p>';
     const others = inOrder().filter((p) => p.id !== ctx.me).map((p) => `<li><span class="swatch" style="background:${SIDE_COLORS[p.side]}"></span> ${esc(p.name)}${esc(outMark(p.id))}: ${view.handSizes?.[p.id] ? `${plural(view.handSizes[p.id], 'card')}, hidden until played` : 'no cards yet'}</li>`).join('');
     const dlg = openDialog(ctx.me ? 'Your event cards' : 'Event cards', `${ctx.me ? `<p class="small">${canPlay ? (ctx.playedIndex === undefined
-      ? `You may play one card this turn, at any point before you end it, or keep them all: a card played acts on all of this turn\'s moves and attacks, and the preview takes it into account.`
+      ? `Play one card this turn, at any point before you end it: it acts on all of this turn\'s moves and attacks, and the preview takes it into account. You keep the other two.`
       : 'You can change the card you play until you end your turn. Your orders stay as they are.') : 'Your cards, hidden from the other players until you play them.'}</p>${own}` : ''}
       <p class="small"><b>The other players' hands:</b></p><ul class="hand">${others}</ul>
       <div class="row dlg-buttons"><button class="secondary" data-dialog-close>Close</button></div>`);
@@ -2231,8 +2231,13 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     }));
   }
 
-  /** No card needed to end a turn (#217): playing one is up to the player. */
-  const needCard = (): boolean => false;
+  /** Ask for a card before ending the turn (#204, #226): one must be played each turn. */
+  function needCard(): boolean {
+    if (!ctx.onPlayCard || ctx.playedIndex !== undefined || !(ctx.hand ?? []).length) return false;
+    say('Play one of your event cards before you end your turn: it acts on the whole turn.', true);
+    openHands();
+    return true;
+  }
 
   function renderBanner(): string {
     const parts: string[] = [];

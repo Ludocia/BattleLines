@@ -3,7 +3,7 @@
 // Nothing is hidden: every player sees the whole battlefield.
 import { createSetupState, resolveDeployment, ERAS, MAP_SIZES, POINT_LIMITS, MIN_PLAYERS, maxPlayers, SCENARIOS, roundOptions, OBJECTIVE_OPTIONS, MAP_TRIES, type Deployment } from './setup.js';
 import { resolvePlayerTurn, concede } from './engine.js';
-import { drawEvent, playEvent, mustDraw, canPlay, CARDS } from './events.js';
+import { drawEvent, playEvent, mustDraw, mustPlay, CARDS } from './events.js';
 import { randomBattleName } from './names.js';
 import { decodeFragment, encodeFragment, LinkError, LINK_VERSION, sha256, toB64u } from './link.js';
 import type { CardPlay, Facing, GameEvent, GameResult, GameState, HexKey, PlayerOrders } from './types.js';
@@ -300,7 +300,8 @@ export function endTurn(game: Game, orders: PlayerOrders, code?: string, card?: 
     before = d.state;
     first.push(...d.events);
   }
-  if (card && canPlay(before)) { // a card is played only if the player chose one (#217)
+  if (mustPlay(before)) { // one card every turn (#199, #226)
+    if (!card) throw new Error('Play one of your event cards before you end your turn.');
     const d = playEvent(before, card);
     before = d.state;
     first.push(...d.events);

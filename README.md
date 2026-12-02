@@ -114,8 +114,8 @@ named on the map, and in games of three or more the bar numbers the players in t
   troops must stop at a river before crossing, and attacking across it is hard. Where a road crosses a
   river there is a bridge.
 - **Random events**: each player holds a hand of event cards, hidden from the others until played. You start
-  with three, and a battle turn starts with a draw while you hold fewer than three; at any point in the turn you may
-  play one of your hand, whichever you choose, or none (it acts on the whole turn, and you can change it until you end the turn):
+  with three; each battle turn you draw one and, at any point in the turn, play one of your hand, whichever you
+  choose (it acts on the whole turn, and you can change it until you end the turn), keeping two for later:
   Fresh orders or Weary troops (move further or less), Steady aim, Dig in, Rousing drums, Supply wagons (a
   damaged unit recovers), Rain (no fording, slow marsh), Fog (no fire beyond 2 hexes), Reinforcements beside your
   weakest unit if you're in last place, or **Hold back**: you wait, the others move first, and you move last

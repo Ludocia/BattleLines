@@ -6,7 +6,7 @@ battlefield, and there are no dice: the page shows exactly what your orders will
 turn. These rules describe the game as it plays on the [live site](https://ludocia.github.io/BattleLines/).
 
 <!-- generated:version -->
-These rules are version **27**, the same as the game's link version: a link from another version won't open.
+These rules are version **28**, the same as the game's link version: a link from another version won't open.
 <!-- /generated -->
 
 The numbers in these rules are placeholders while the game is being playtested, and will change.
@@ -79,8 +79,8 @@ Point limits: 100, 150, 200, 300. Rounds: 6, 8, 10, 12, 15 (at least 8 on a Smal
 
 The battle is fought in **rounds**. In each round every player with units left takes one turn, in turn
 order: the order players were seated in when the game was set up, except that a **Hold back** card moves a player
-to the end of that round only (section 10). If the game has random events, your turn starts with a draw while your
-hand holds fewer than three cards, and you may play one card at any point in the turn (section 10). You give
+to the end of that round only (section 10). If the game has random events, your turn starts with a draw, and you
+play one card at any point in the turn (section 10). You give
 orders to your units, and end the turn. Ending the turn
 resolves it in this order:
 
@@ -302,10 +302,10 @@ brown high ground.
 
 Most games have **random events** (the setup's choice: a mild deck by default, a full deck, or none). Each
 player holds a **hand of event cards**, hidden from the other players until played: they see only how many you
-hold. On your first battle turn you draw three cards. After that, a turn starts with a **draw** only while you
-hold fewer than three: a full hand draws nothing. **At any point in the turn** you **may play** one card from
-your hand, whichever you choose, or none: a card played acts on all of that turn's moves and attacks, and you
-can change it, or take it back, until you end the turn. Cards you keep stay in your hand for later turns. Some
+hold. On your first battle turn you draw three cards; on each turn after, you **draw** one. **At any point in
+the turn** you **play** one card from your hand, whichever you choose: one every turn, so you always choose from
+three and keep two. The card played acts on all of that turn's moves and attacks, and you can change it until you
+end the turn. Some
 cards are good and some are bad: the skill is in when you play them. Every card does something, some a little
 and some a lot:
 
@@ -328,8 +328,9 @@ and some a lot:
    named above the map for the rest of your turn and in everyone's reports, and the cards in force are listed
    there too; **Your cards** shows your hand, and warns when a card would do nothing now. Your orders'
    preview takes the cards into account, so there is still no chance in an attack: the chance is only in the
-   draw. Playing a card is up to you; since you choose which and when, you can keep Supply wagons until a
-   unit is damaged, or Reinforcements until you are in last place.
+   draw. You must play a card each turn, but you choose which and when: you can keep Supply wagons until a
+   unit is damaged, or Reinforcements until you are in last place, and play a card that would do nothing now
+   to keep the ones you want.
 2. **Hold back.** Playing it, you wait: any orders you have given are set aside, the players after you this
    round move first, and your turn comes at the end of the round, without another card (you give orders then).
    It lasts **that round only**: next round the usual order returns. If two players hold back in one round,

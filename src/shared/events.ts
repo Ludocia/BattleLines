@@ -1,6 +1,6 @@
 // Random events (#176, #199): each player holds a hand of cards from the era's deck, hidden until played (#204). A
-// player draws three on their first battle turn, then one at the start of a turn while they hold fewer than three
-// (#217), and may play one of their hand at any point in the turn (it acts on the whole turn). Every card has a scope (the player's army, or the whole battlefield) and a
+// player draws three on their first battle turn and one on each turn after, and plays one of their hand at any
+// point in the turn (#226): it acts on the whole turn, and the hand stays at three when they choose. Every card has a scope (the player's army, or the whole battlefield) and a
 // duration (instant, or a number of the player's turns). Once played, a card says exactly what it does, so the
 // preview stays exact: the chance is only in the draw, and the draw can't be foreseen or chosen (see keys.ts).
 import { ERAS, MAP_SIZES, CENTRE, startingZone } from './setup.js';
@@ -69,8 +69,8 @@ export const newEvents = (deck: EventsState['deck'], players: number): EventsSta
   ({ deck, keys: Array.from({ length: players }, () => ''), roots: Array.from({ length: players }, () => ''), last: '', active: [], drawn: false, hands: Array.from({ length: players }, () => []), played: false, deferred: [] });
 
 /**
- * The first draw deals this many cards (#199); after that a player draws one at the start of a turn only while
- * they hold fewer than HAND_MAX (#217). Playing a card is up to the player: at most one a turn.
+ * The first draw deals this many cards (#199); each later turn, one (#226). A player draws and plays one card every
+ * battle turn, so they choose from HAND_MAX cards and keep HAND_SIZE between turns.
  */
 export const FIRST_DRAW = 3;
 export const HAND_MAX = 3;
@@ -99,15 +99,14 @@ export function withEvents(state: GameState, unit: { owner?: PlayerId }, ds: Dat
   return move === ds.move && range === ds.range && defence === ds.defence && morale === ds.morale ? ds : { ...ds, move, range, defence, morale };
 }
 
-/**
- * Whether the player whose turn it is draws a card before giving orders: not on a held-back turn (#191), and only
- * while their hand holds fewer than HAND_MAX cards (#217).
- */
+/** Whether the player whose turn it is draws a card before giving orders: every battle turn but a held-back one (#191, #226). */
 export const mustDraw = (state: GameState) => !!state.events && state.phase === 'battle' && !state.finished && !state.events.drawn
-  && !state.events.deferred.includes(state.current) && (state.events.hands[state.current]?.length ?? 0) < HAND_MAX;
-/** Whether the player whose turn it is may play a card (#199, #217): one at most, if they hold any, never required. */
+  && !state.events.deferred.includes(state.current);
+/** Whether the player whose turn it is can play a card now: drawn, none played yet, not a held-back turn. */
 export const canPlay = (state: GameState) => !!state.events && state.phase === 'battle' && !state.finished && !mustDraw(state)
   && !state.events.played && !state.events.deferred.includes(state.current) && (state.events.hands[state.current]?.length ?? 0) > 0;
+/** Whether the player whose turn it is must still play a card before the turn can end (#199, #226): one every turn. */
+export const mustPlay = canPlay;
 /** The seating order, or the order Hold back cards have made (#191). */
 export const turnOrder = (state: GameState) => state.order ?? state.players.map((_, i) => i);
 const hasUnits = (state: GameState, p: number) => state.units.some((u) => u.owner === state.players[p].id && u.strength > 0);
@@ -258,5 +257,5 @@ export function endOfTurnEvents(state: GameState, player: PlayerId): void {
   ev.drawn = false;
 }
 
-/** The position as it stands before any card is played (#204): playing one is optional now (#217). */
-export const asIfPlayed = (state: GameState): GameState => state;
+/** The position as if the player had played no card (#204): for the orders' preview before they choose one. */
+export const asIfPlayed = (state: GameState): GameState => (mustPlay(state) ? { ...state, events: { ...state.events!, played: true } } : state);

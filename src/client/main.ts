@@ -316,7 +316,7 @@ function setupScreen(): void {
         <label>Rounds <select name="rounds"></select><span class="small hint rounds-note" hidden></span></label>
         <label>Point limit (per player) <select name="points">${pointOptions}</select></label>
         <label>Random events <select name="events">${(['mild', 'full', 'none'] as const).map((d) => `<option value="${d}">${DECK_NAMES[d]}${d === 'mild' ? ' (smaller effects)' : d === 'full' ? ' (more weather and reinforcements)' : ''}</option>`).join('')}</select></label>
-        <p class="hint">Each player holds a hand of event cards, hidden from the others until played: they draw at the start of a turn while they hold fewer than three, and may play one at any point in the turn, such as rain, fresh orders, reinforcements for whoever is last, or Hold back to move last. A card says exactly what it does before you give orders. <a href="rules.html#10-random-events" target="_blank" rel="noopener">The cards</a></p>
+        <p class="hint">Each player holds a hand of event cards, hidden from the others until played: every turn they draw one and play one, at any point in the turn, such as rain, fresh orders, reinforcements for whoever is last, or Hold back to move last. A card says exactly what it does before you give orders. <a href="rules.html#10-random-events" target="_blank" rel="noopener">The cards</a></p>
         <p class="hint">The battlefield has no edges: the players start spaced evenly round the objectives, the first
           in the west (two players: west and east; three: a third of the way round from each other; four: west, north, east
           and south), and the game puts them in a random order. On turn 0, each player in turn picks a different army
@@ -479,7 +479,7 @@ function gameScreen(game: Game, hash: string): void {
       ? { title: `Turn 0 · ${who} deploys`, play: `Deploy ${who}'s army`,
         text: `${who} picks an army from the ${ERAS[state.era].name} and places units in their starting zone, up to ${state.pointLimit} points.` }
       : { title: `Round ${state.turn} · ${who}'s turn`, play: `Play ${who}'s turn`,
-        text: `${outLine(game)}${mustDraw(state) ? `${who} draws an event card, and may play one during the turn. ` : state.events?.deferred.includes(state.current) ? `${who} held back earlier this round: no card this time. ` : ''}What has happened since ${who} last moved:` },
+        text: `${outLine(game)}${mustDraw(state) ? `${who} draws an event card, and plays one during the turn. ` : state.events?.deferred.includes(state.current) ? `${who} held back earlier this round: no card this time. ` : ''}What has happened since ${who} last moved:` },
     afterRender: (root) => {
       const btn = root.querySelector<HTMLButtonElement>('[data-play]');
       if (btn) btn.onclick = () => (state.phase === 'deploy' ? deployScreen(game) : startTurn(game));
@@ -656,10 +656,10 @@ function startTurn(game: Game): void {
   const hand = handOf(drawn.state, p, secret);
   const count = (drawn.events.find((e) => e.type === 'draw') as { count: number } | undefined)?.count ?? 0;
   const fresh = hand.slice(hand.length - count).map((h) => `<b>${esc(cardName(h.card, game.state.era))}</b>`);
-  openDialog(count > 1 ? 'Your first event cards' : count ? 'You drew an event card' : 'Your event cards', `<p>${count > 1 ? `Your first hand: ${fresh.join(', ')}.` : count ? `You drew ${fresh[0]}.` : `Your hand is full (${hand.length} cards), so you draw none this turn.`}
-      You hold ${hand.length} cards, hidden from the other players. <b>You may play one at any point in this turn</b>, from the line above
-      the map, or keep them all: a card played acts on all of this turn's moves and attacks, and you can change it until you end the turn.
-      You draw a card at the start of a turn only while you hold fewer than ${HAND_MAX}.</p>
+  openDialog(count > 1 ? 'Your first event cards' : 'You drew an event card', `<p>${count > 1 ? `Your first hand: ${fresh.join(', ')}.` : `You drew ${fresh[0] ?? 'a card'}.`}
+      You hold ${hand.length} cards, hidden from the other players. <b>Play one at any point in this turn</b>, from the line above
+      the map: it acts on all of this turn's moves and attacks, and you can change it until you end the turn. You keep the other ${HAND_MAX - 1},
+      and draw one at the start of each turn.</p>
     <p class="small">Nobody could see your cards coming or change them; the others see only how many you hold.</p>
     <div class="row dlg-buttons"><button data-dialog-close>Look at the map</button></div>`);
 }

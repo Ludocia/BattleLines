@@ -87,9 +87,9 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   same orders always give the same result. (The seed in the link only generates the map.)
 - **Random events (#176)** are the only chance, and it comes before orders, never in an attack. Each player
   holds a hand (#199), hidden from the others (#204): at the start of a battle turn they draw (`drawEvent` in
-  `src/shared/events.ts`: `FIRST_DRAW` cards the first time, then one while the hand holds fewer than
-  `HAND_MAX`, #217: `mustDraw`) and, at any point in the turn, may play one card of their choice (`playEvent`,
-  allowed by `canPlay`), or none. The card acts on the whole turn: the page previews
+  `src/shared/events.ts`: `FIRST_DRAW` cards the first time, then one: `mustDraw`) and, at any point in
+  the turn, play one card of their choice (`playEvent`; `mustPlay`, #226: one every turn, so they choose from
+  `HAND_MAX` and keep `HAND_SIZE`; #217 had made it optional, which let dead cards clog the hand). The card acts on the whole turn: the page previews
   the orders on the position after it (or, before one is chosen, `asIfPlayed`), and the player can change it
   until they end the turn, keeping their orders. Hold back (#191) moves the player to the end of the turn order for that round and passes the turn
   on; their orders come at the end of the round, without another card. The deck (`DECKS`: mild by default,
@@ -258,6 +258,8 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   as a new game link changes only the part after `#`; so before opening a link the page fetches `build.txt`,
   and if the site has been published since, reloads once (a session flag stops a loop). An error the page
   didn't expect shows a box saying nothing has been sent and offering a reload, rather than a blank page.
+- The map box (#220) pans with a finger or the wheel; at its top or bottom, the same swipe goes on to scroll the
+  page (`overscroll-behavior-y: auto`), so a swipe never does nothing, while sideways it stays in the map.
 - Two turns in a row (#228): a player who held back ends the round and moves first in the next; their review
   offers **Play your next turn now** instead of a link to send to themselves, and no threats are listed, as
   nobody moves in between.

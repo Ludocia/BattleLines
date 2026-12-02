@@ -6,7 +6,7 @@
 import { neighbors, distance, line, isFacing, facingToward, arcOf } from './hex.js';
 import { terrainAt, elevationAt, onMap, neighboursOn, stepCost, stepProblem, hasRiver, hasBridge, fordsRiver, RIVER_ATTACK, BRIDGE_ATTACK } from './terrain.js';
 import { HILL_TARGET, FLAG_POINTS, HOLD_FLAG_POINTS } from './setup.js';
-import { withEvents, weatherOf, mustDraw, endOfTurnEvents, turnOrder } from './events.js';
+import { withEvents, weatherOf, mustDraw, mustPlay, endOfTurnEvents, turnOrder } from './events.js';
 import type {
   AttackEvent, Datasheet, Facing, GameEvent, GameState, MoraleEvent, ScoreEvent, TallyLine, HexKey, PlayerId, PlayerOrders, PlayerView, Unit, UnitId, VisibleUnit,
 } from './types.js';
@@ -603,6 +603,7 @@ export function resolvePlayerTurn(prevState: GameState, orders: PlayerOrders): T
   if (prevState.finished) throw new Error('The game is over.');
   if (prevState.phase === 'deploy') throw new Error('Players are still deploying.');
   if (mustDraw(prevState)) throw new Error('The player must draw their event card first.'); // #176
+  if (mustPlay(prevState)) throw new Error('The player must play an event card first.'); // #199, #226
   const state = structuredClone(prevState);
   const active = currentPlayer(state);
   const before = new Set(alive(state).map((u) => u.owner));

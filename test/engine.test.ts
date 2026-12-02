@@ -6,7 +6,7 @@ import { SCENARIOS, HILL_TARGET, HOLD_FLAG_POINTS, objectiveCosts, unfairness, F
 import { resolvePlayerTurn, concede, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, PUSHBACK_SHARE, killPoints, SUPPORT_MAX, HEIGHT_CAP, MIN_HITS, HIT_DIVISOR, hitsFor, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody, moveReach, moveRoutes, threatsTo, threatHits, threatTogether } from '../src/shared/engine.js';
 import { riversOf } from '../src/shared/world.js';
 import { sha256hex, commitmentOf, codeFor, checkCode, handRoot } from '../src/shared/keys.js';
-import { drawEvent, playEvent, handOf, mustDraw, canPlay, HAND_MAX, turnOrder, FIRST_DRAW, HAND_SIZE, DECKS, FOG_MAX_RANGE, weatherOf, inLastPlace } from '../src/shared/events.js';
+import { drawEvent, playEvent, handOf, mustDraw, mustPlay, canPlay, HAND_MAX, turnOrder, FIRST_DRAW, HAND_SIZE, DECKS, FOG_MAX_RANGE, weatherOf, inLastPlace } from '../src/shared/events.js';
 import type { CardPlay, GameEvent, AttackEvent, MoraleEvent, Datasheet, GameState, GridMap, WorldMap, HexKey, PlayerOrders, Unit } from '../src/shared/types.js';
 
 /** Simple unit types for rule tests (the eras' own units are tested separately). */
@@ -1057,7 +1057,8 @@ test('events: cards are drawn hidden into the hand, three at first, then one; on
   assert.ok(a.state.events!.hands[0].every((h) => !('card' in h)), 'the link holds where each card was drawn, not what it is');
   assert.equal(a.state.events!.last, codeFor(secrets[0], s.turn));
   assert.throws(() => drawEvent(a.state, codeFor(secrets[0], s.turn)), /No card/, 'one draw a turn');
-  assert.doesNotThrow(() => resolvePlayerTurn(a.state, {}), 'playing a card is up to the player (#217)');
+  assert.throws(() => resolvePlayerTurn(a.state, {}), /must play/, 'a card must be played every turn (#226)');
+  assert.ok(mustPlay(a.state));
   // The player works out their hand from their secret; nobody else can.
   const hand = handOf(a.state, 0, secrets[0]);
   assert.equal(hand.length, FIRST_DRAW);
@@ -1080,18 +1081,14 @@ test('events: cards are drawn hidden into the hand, three at first, then one; on
   const again = drawEvent(after, codeFor(secrets[0], after.turn));
   assert.equal((again.events[0] as { count: number }).count, 1, 'then one a turn');
   assert.equal(again.state.events!.hands[0].length, HAND_SIZE + 1);
-  // A full hand draws nothing (#217): playing no card, the player holds HAND_MAX and skips the next draw.
-  const full = resolvePlayerTurn(again.state, {}).state;
-  assert.equal(full.events!.hands[0].length, HAND_MAX);
-  const p1b = drawEvent(full, codeFor(secrets[1], full.turn)).state;
-  const back = resolvePlayerTurn(p1b, {}).state;
-  assert.equal(mustDraw(back), false, 'a full hand draws nothing');
-  assert.ok(canPlay(back), 'but may still play');
-  // Playing from a full hand leaves fewer than HAND_MAX, but the turn's draw is past: the turn ends as usual
-  // (#223: the preview threw "must draw" and the page went blank).
-  const fromFull = playEvent(back, handOf(back, 0, secrets[0]).find((h) => h.card !== 'last')!).state;
-  assert.equal(mustDraw(fromFull), false, 'no draw mid-turn after playing from a full hand');
-  assert.doesNotThrow(() => resolvePlayerTurn(fromFull, {}));
+  // Every turn a draw and a play (#226): the hand is HAND_MAX when choosing and HAND_SIZE between turns.
+  assert.equal(again.state.events!.hands[0].length, HAND_MAX);
+  assert.ok(mustPlay(again.state) && canPlay(again.state));
+  const second = playEvent(again.state, handOf(again.state, 0, secrets[0]).find((h) => h.card !== 'last')!).state;
+  assert.equal(mustDraw(second), false, 'no draw mid-turn after playing (#223)');
+  assert.equal(mustPlay(second), false, 'one card a turn');
+  const kept = resolvePlayerTurn(second, {}).state;
+  assert.equal(kept.events!.hands[0].length, HAND_SIZE, 'two kept between turns');
   // The cards held from before are the same cards: the hand is worked out from where each was drawn.
   assert.deepEqual(handOf(again.state, 0, secrets[0]).slice(0, HAND_SIZE).map((h) => h.card), handOf(played.state, 0, secrets[0]).map((h) => h.card));
   // Over many draws, each card comes up about as often as its share of the mild deck; none is Calm (#188).
