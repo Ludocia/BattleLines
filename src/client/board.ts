@@ -505,6 +505,15 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     }
     if (unit && canOrder() && here && !here.own && targetOptions(unit).some((o) => o.target.id === here.id)) {
       const cancel = orders[unit.id]?.target === here.id; // click again to cancel, and say so (#74)
+      // Playtest 12: a tap on the target to look at it, after ordering the attack, cancelled it unseen. The first
+      // tap on a target already attacked asks; a second within a few seconds cancels.
+      if (cancel && !(cancelAsk && cancelAsk.unit === unit.id && cancelAsk.target === here.id && Date.now() - cancelAsk.at < 6000)) {
+        cancelAsk = { unit: unit.id, target: here.id, at: Date.now() };
+        blockTerrainBox(hex);
+        say(`${unit.name} is already ordered to attack ${sideOf(here.owner)} ${here.name}. ${tapOrClick} it again to cancel the attack.`, true);
+        return render();
+      }
+      cancelAsk = null;
       const option = targetOptions(unit).find((o) => o.target.id === here.id)!;
       const auto = attackMoves.get(unit.id);
       if (cancel && auto?.target === here.id) {
@@ -828,6 +837,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
 
   /** A short message over the map (#74): what a click did, or why it did nothing. Sticky messages stay until replaced. */
   let msgTimer = 0;
+  /** A tap on a target already attacked (playtest 12): asked first, cancelled on a second tap. */
+  let cancelAsk: { unit: UnitId; target: UnitId; at: number } | null = null;
   let msgSticky = false;
   function say(text: string, sticky = false, brief = false): void {
     const box = document.getElementById('mapmsg');
