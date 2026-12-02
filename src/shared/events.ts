@@ -205,7 +205,7 @@ export function playEvent(prev: GameState, play: CardPlay): { state: GameState; 
       state.current = next;
       ev.drawn = false;
       ev.played = false;
-      // In everyone's report (#202): name the player, and the order from now on.
+      // In everyone's report (#202): name the player, and the order for this round (#217).
       played.note = `${state.players[p].id}|${after.join(',')}`;
       played.effect = true;
     }

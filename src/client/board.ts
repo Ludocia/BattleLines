@@ -1353,12 +1353,12 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     return text.replace(/\bYour\b/g, `${who}'s`).replace(/\byour\b/g, `${who}'s`).replace(/\bIf you are\b/g, `If ${who} is`).replace(/\bjoins you\b/g, `joins ${who}`).replace(/\bYou\b/g, who);
   }
 
-  /** What Hold back did (#191, #202), named for everyone: whose turn moved, and the order from now on. */
+  /** What Hold back did (#191, #202), named for everyone: whose turn moved, and the order for this round (#217). */
   function holdNote(e: CardEvent): string {
     const who = player(e.player)?.name ?? 'they';
     if (!e.effect) return `nothing changes: ${who} moves last already.`;
     const order = (e.note ?? '').split('|')[1]?.split(',').map((i) => ctx.players[Number(i)]?.name ?? '?') ?? [];
-    return `${who}'s turn comes at the end of this round, and from now on the order is ${andList(order)}, until another player plays Hold back.`;
+    return `${who}'s turn comes at the end of this round, so for this round the order is ${andList(order)}; next round the usual order returns.`;
   }
 
   function describe(e: GameEvent): string {
