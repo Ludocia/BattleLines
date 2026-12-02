@@ -1,13 +1,13 @@
 // Random events (#176, #199): each player holds a hand of cards from the era's deck, open to everyone. At the
-// start of each battle turn a player draws a card (three on their first turn) and plays one of their hand before
-// giving orders, so they keep two. Every card has a scope (the player's army, or the whole battlefield) and a
+// start of each battle turn a player draws a card (three on their first turn) and plays one of their hand, at any
+// point in the turn (it acts on the whole turn), so they keep two. Every card has a scope (the player's army, or the whole battlefield) and a
 // duration (instant, or a number of the player's turns). Once played, a card says exactly what it does, so the
 // preview stays exact: the chance is only in the draw, and the draw can't be foreseen or chosen (see keys.ts).
 import { ERAS, MAP_SIZES, CENTRE, startingZone } from './setup.js';
-import { checkCode, drawNumber, isCommitment } from './keys.js';
+import { checkCode, drawNumber, isCommitment, sha256hex, cardProof, checkProof } from './keys.js';
 import { distance, facingToward, neighbors } from './hex.js';
 import { terrainAt, RAIN_MARSH_COST } from './terrain.js';
-import type { ActiveEvent, CardEvent, Datasheet, EventsState, GameEvent, GameState, HexKey, PlayerId, ReinforceEvent, Weather } from './types.js';
+import type { ActiveEvent, CardEvent, CardPlay, HandSlot, Datasheet, EventsState, GameEvent, GameState, HexKey, PlayerId, ReinforceEvent, Weather } from './types.js';
 
 export interface EventCard {
   id: string;
@@ -36,7 +36,7 @@ export const CARDS: Record<string, EventCard> = {
   weary: { id: 'weary', name: 'Weary troops', names: { ww2: 'Fuel shortage' }, scope: 'army', turns: 1,
     text: 'Your units move 1 hex less this turn (at least 1).' },
   aim: { id: 'aim', name: 'Steady aim', scope: 'army', turns: 1,
-    text: 'Your units that fire reach 1 hex further this turn.' },
+    text: `Your units that fire reach 1 hex further this turn. Fire beyond 2 hexes is weaker (−1 a hex), and Fog still caps the range at ${FOG_MAX_RANGE}.` },
   digin: { id: 'digin', name: 'Dig in', scope: 'army', turns: 2,
     text: 'Your units have +1 defence for this turn and until the end of your next one.' },
   drums: { id: 'drums', name: 'Rousing drums', names: { ww2: 'Good news from home' }, scope: 'army', turns: 2,
@@ -66,7 +66,7 @@ const deckList = (deck: EventsState['deck']) => Object.entries(DECKS[deck]).flat
 
 /** The events state a new game starts with. */
 export const newEvents = (deck: EventsState['deck'], players: number): EventsState =>
-  ({ deck, keys: Array.from({ length: players }, () => ''), last: '', active: [], drawn: false, hands: Array.from({ length: players }, () => []), played: false, deferred: [] });
+  ({ deck, keys: Array.from({ length: players }, () => ''), roots: Array.from({ length: players }, () => ''), last: '', active: [], drawn: false, hands: Array.from({ length: players }, () => []), played: false, deferred: [] });
 
 /** The first draw deals this many cards (#199); each later one, a card. A player keeps HAND_SIZE between turns. */
 export const FIRST_DRAW = 3;
@@ -111,10 +111,24 @@ export function inLastPlace(state: GameState, player: PlayerId): boolean {
   return live.every((id) => (state.scores[id] ?? 0) >= mine) && live.some((id) => (state.scores[id] ?? 0) > mine);
 }
 
+/** The card a hand slot holds (#204), from its secret: only its player knows the secret until they play it. */
+export function cardAt(state: GameState, player: number, slot: HandSlot, s: string): string {
+  const deck = deckList(state.events!.deck);
+  return deck[drawNumber(slot.r, s, slot.t, player, slot.i) % deck.length];
+}
+
+/** A player's hand as they see it (#204): each card with the proof that plays it, worked out from their secret. */
+export function handOf(state: GameState, player: number, secret: string): CardPlay[] {
+  return (state.events?.hands[player] ?? []).map((slot, j) => {
+    const proof = cardProof(secret, slot.t, slot.i);
+    return { j, card: cardAt(state, player, slot, proof.s), ...proof };
+  });
+}
+
 /**
- * Draw the current player's card (#176, #199) into their hand, with the code their browser reveals for this
- * round: three cards on their first draw, one after that. Pure: the same state and code always give the same
- * cards. Throws if the code isn't the player's (it must fit the commitment they made when they deployed).
+ * Draw the current player's cards (#176, #199, #204) with the code their browser reveals for this round: three on
+ * their first draw, one after that. The link records only where each card was drawn; what it is stays hidden
+ * until it is played. Throws if the code isn't the player's (it must fit the commitment they made when they deployed).
  */
 export function drawEvent(prev: GameState, code: string): { state: GameState; events: GameEvent[] } {
   if (!mustDraw(prev)) throw new Error('No card to draw now.');
@@ -123,30 +137,33 @@ export function drawEvent(prev: GameState, code: string): { state: GameState; ev
   const p = state.current;
   const commitment = ev.keys[p];
   if (!isCommitment(commitment) || !checkCode(commitment, state.turn, code)) throw new Error('That key isn\'t this player\'s.');
-  const previous = ev.last || ev.keys.join('');
-  const deck = deckList(ev.deck);
+  // Drawn against the code revealed before, which nobody knew when the player's card secrets were bound (#204).
+  const r = sha256hex(ev.last || ev.keys.join('')).slice(0, 16);
   const hand = ev.hands[p];
-  const cards = Array.from({ length: hand.length ? 1 : FIRST_DRAW }, (_, i) => deck[drawNumber(previous, code, state.turn, p, i) % deck.length]);
-  hand.push(...cards);
+  const count = hand.length ? 1 : FIRST_DRAW;
+  for (let i = 0; i < count; i++) hand.push({ t: state.turn, i, r });
   ev.last = code;
   ev.drawn = true;
   ev.played = false;
-  return { state, events: [{ type: 'draw', player: state.players[p].id, cards, round: state.turn }] };
+  return { state, events: [{ type: 'draw', player: state.players[p].id, count, round: state.turn }] };
 }
 
 /**
- * Play a card from the current player's hand (#199): what it does happens now, or lasts its turns. Hold back
- * (#191) ends the player's part of the round for now: the next player moves, and their turn comes at the end.
+ * Play a card from the current player's hand (#199, #204): they reveal which card it is, with the proof that it was
+ * drawn there. What it does happens now, or lasts its turns. Hold back (#191) ends the player's part of the round for
+ * now: the next player moves, and their turn comes at the end.
  */
-export function playEvent(prev: GameState, card: string): { state: GameState; events: GameEvent[] } {
+export function playEvent(prev: GameState, play: CardPlay): { state: GameState; events: GameEvent[] } {
   if (!mustPlay(prev)) throw new Error('No card to play now.');
   const state = structuredClone(prev);
   const ev = state.events!;
   const p = state.current;
   const me = state.players[p].id;
-  const at = ev.hands[p].indexOf(card);
-  if (at < 0) throw new Error('That card isn\'t in this player\'s hand.');
-  ev.hands[p].splice(at, 1);
+  const slot = ev.hands[p][play.j];
+  const root = ev.roots?.[p] ?? '';
+  if (!slot || !CARDS[play.card] || !checkProof(root, slot.t, slot.i, play) || cardAt(state, p, slot, play.s) !== play.card) throw new Error('That card isn\'t in this player\'s hand.');
+  const card = play.card;
+  ev.hands[p].splice(play.j, 1);
   ev.played = true;
   const events: GameEvent[] = [];
   const played: CardEvent = { type: 'card', player: me, card, round: state.turn };
@@ -174,13 +191,14 @@ export function playEvent(prev: GameState, card: string): { state: GameState; ev
     const after = [...order.filter((i) => i !== p), p];
     state.order = after.every((x, i) => x === i) ? undefined : after;
     const next = after.slice(pos, -1).find((i) => hasUnits(state, i));
-    if (next === undefined) played.note = 'you move last already, so you give orders now';
+    if (next === undefined) played.note = 'already last';
     else {
       ev.deferred.push(p);
       state.current = next;
       ev.drawn = false;
       ev.played = false;
-      played.note = 'your turn comes at the end of the round';
+      // In everyone's report (#202): name the player, and the order from now on.
+      played.note = `${state.players[p].id}|${after.join(',')}`;
       played.effect = true;
     }
   }
@@ -229,3 +247,6 @@ export function endOfTurnEvents(state: GameState, player: PlayerId): void {
   ev.active = ev.active.map((a) => (a.owner === player ? { ...a, turns: a.turns - 1 } : a)).filter((a) => a.turns > 0 && live.has(a.owner));
   ev.drawn = false;
 }
+
+/** The position as if the player had played no card (#204): for the orders' preview before they choose one. */
+export const asIfPlayed = (state: GameState): GameState => (mustPlay(state) ? { ...state, events: { ...state.events!, played: true } } : state);

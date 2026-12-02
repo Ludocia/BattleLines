@@ -38,8 +38,8 @@ fog of war was dropped because it complicated play and invited players to dig in
      every player, when the last player's turn of the round ends (#77), in King of the Hill and Capture the
      Flags. Hold the Field (#127, #108) keeps a flag per objective in the state (`claims`, packed as `o` and
      left out while there are none): a unit ending its move on an objective plants its side's flag (#131;
-     passing through doesn't); the flags score at the end of every round (#149) and once more when the
-     battle ends.
+     passing through doesn't); the flags score only when the battle ends (`HOLD_FLAG_POINTS` each; #203
+     undid #149's scoring every round).
    - The battlefield (#107, #141) is redrawn from related seeds until every objective is clear and every
      side's movement to the objectives is even (`objectiveCosts`, `unfairness`, comparing all sides, #146:
      river fords count as a stop). The search stops after `MAP_TRIES` draws or `MAP_SEARCH_MS`, keeping the
@@ -70,9 +70,11 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   number of objectives (where chosen), player names in turn order,
   the changing state (phase; each player's army; each unit's type, owner, position, facing and strength;
   scores; round and whose turn it is; with random events, the players' key commitments, the code revealed
-  last, the cards in force, each player's hand (#199), whether the player to move has drawn and played, and
-  the players held back this round; the turn order `r` and the players who conceded `x`, when there are any),
-  and about two rounds of player-turns (orders, the event code revealed, the card played, and what happened),
+  last, the players' hand roots (`q`, #204), the cards in force, each player's hidden hand (`h`: where each
+  card was drawn, as round, place in the draw and the code drawn against, #199, #204), whether the player to
+  move has drawn and played, and the players held back this round; the turn order `r` and the players who conceded `x`, when there are any),
+  and the player-turns back to the oldest of each player's latest turn (orders, the event code revealed, the
+  card played with its proof, and what happened),
   used for reports and replay checks. The deck travels as `ev` (left out for none). A turn held back by
   Hold back has a card and no orders; the same player's orders come in a later record of the round.
 - **Not in the link:** the map, datasheets and unit names. They are rebuilt from the era, map size, seed, number of players and the map draw (`mt`).
@@ -83,9 +85,11 @@ Everything is after `#`, which browsers never send to the web server, so the hos
 - There are no dice. Every attack's result is fixed by a tally of modifiers, so the same position and the
   same orders always give the same result. (The seed in the link only generates the map.)
 - **Random events (#176)** are the only chance, and it comes before orders, never in an attack. Each player
-  holds an open hand (#199): at the start of each battle turn they draw (`drawEvent` in `src/shared/events.ts`:
-  `FIRST_DRAW` cards the first time, then one) and play one card of their choice (`playEvent`), keeping
-  `HAND_SIZE`. Hold back (#191) moves the player to the end of the turn order and passes the turn on; their
+  holds a hand (#199), hidden from the others (#204): at the start of each battle turn they draw (`drawEvent` in
+  `src/shared/events.ts`: `FIRST_DRAW` cards the first time, then one) and, at any point in the turn, play one
+  card of their choice (`playEvent`), keeping `HAND_SIZE`. The card acts on the whole turn: the page previews
+  the orders on the position after it (or, before one is chosen, `asIfPlayed`), and the player can change it
+  until they end the turn, keeping their orders. Hold back (#191) moves the player to the end of the turn order and passes the turn on; their
   orders come at the end of the round, without another card. The deck (`DECKS`: mild by default,
   full, or none) and the cards (`CARDS`, each with a scope and a duration in the drawing player's turns) are in
   the rules' generated table. Every card does something (#188: no Calm). A card's effects go through the rules
@@ -103,6 +107,14 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   carries its code and the card played, so replays (`verifyReplay`) re-check every draw. The SHA-256 is written out in TypeScript,
   as the engine is synchronous. A backup (`BLKEY1.<game>.<player>.<secret>`, shown by the 📱 Other device button) moves a
   key to another browser; without it, the page asks for it when the player opens their turn.
+- **Hidden hands (#204).** Each card a player could ever draw has its own secret, `cardSecret(secret, t, i)`
+  (128 bits). The deployment carries `handRoot`: the root of a Merkle tree over those secrets' hashes (128
+  leaves), binding them before any draw. A draw puts a slot in the hand (round, place, and the first 16 hex
+  digits of the code revealed before, `r`); the card is `drawNumber(r, cardSecret, t, player, i)` on the deck, so
+  only its player can work it out (`handOf`). Playing it reveals that card's secret and its 7-hash path
+  (`cardProof`); `playEvent` checks the path to the root (`checkProof`) and that the secret gives the card
+  named. The other secrets stay hidden: each card has its own. Grinding a key for good cards is no use, as
+  every card also depends on a code nobody knew when the root was made.
 - While a player plans, the page runs their orders through the rules engine and shows exactly what ending
   the turn would do: each attack and each morale check as a tally sheet listing every modifier, the units
   destroyed or disbanded, units that

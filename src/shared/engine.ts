@@ -5,7 +5,7 @@
 // The movement/combat/scoring numbers below are PLACEHOLDERS until the rules are written.
 import { neighbors, distance, line, isFacing, facingToward, arcOf } from './hex.js';
 import { terrainAt, elevationAt, onMap, neighboursOn, stepCost, stepProblem, hasRiver, hasBridge, fordsRiver, RIVER_ATTACK, BRIDGE_ATTACK } from './terrain.js';
-import { HILL_TARGET, FLAG_POINTS } from './setup.js';
+import { HILL_TARGET, FLAG_POINTS, HOLD_FLAG_POINTS } from './setup.js';
 import { withEvents, weatherOf, mustDraw, mustPlay, endOfTurnEvents, turnOrder } from './events.js';
 import type {
   AttackEvent, Datasheet, Facing, GameEvent, GameState, MoraleEvent, ScoreEvent, TallyLine, HexKey, PlayerId, PlayerOrders, PlayerView, Unit, UnitId, VisibleUnit,
@@ -294,7 +294,8 @@ export function combatTally(state: GameState, attacker: Unit, attackerHex: HexKe
   const tally: TallyLine[] = ranged
     ? [{ side: 'attack', label: `${attacker.name} fire`, value: ds.fire }]
     // Close combat (#73): the unit's full strength, falling by half the strength it has lost (rounded down).
-    : [{ side: 'attack', label: `${attacker.name} strength`, value: ds.strength }];
+    // #209: its FULL strength, as the counter shows what's left; a little lost doesn't wear it down yet.
+    : [{ side: 'attack', label: `${attacker.name} full strength${lost > 0 && lost < WEAR_STEP ? ` (lost ${lost}: not worn down yet)` : ''}`, value: ds.strength }];
   // Worn down (#73, and for fire too since #106): −1 for every WEAR_STEP points of strength lost.
   if (lost >= WEAR_STEP) tally.push({ side: 'attack', label: `worn down (lost ${lost} strength)`, value: -Math.floor(lost / WEAR_STEP) });
   if (ranged && range > FIRE_FULL_RANGE) tally.push({ side: 'attack', label: `range (${range} hexes)`, value: FIRE_FULL_RANGE - range });
@@ -524,16 +525,13 @@ const addScore = (state: GameState, events: GameEvent[], e: Omit<ScoreEvent, 'ty
 
 /**
  * Holding scores once a round (#77): when the last player's turn ends, every player scores for the
- * objectives they hold then (Hold the Field, King of the Hill) or the enemy flags they hold (Capture the Flags).
+ * objective they hold then (King of the Hill) or the enemy flags they hold (Capture the Flags). Hold the Field's
+ * flags score only when the battle ends (#203).
  */
 function scoreRound(state: GameState, events: GameEvent[]): void {
   for (const p of state.players) {
     if (state.scenario === 'hill') {
       for (const hex of state.objectives) if (holderOf(state, hex) === p.id) addScore(state, events, { player: p.id, points: 1, reason: 'hold', hex });
-    } else if (state.scenario === 'hold') {
-      // Hold the Field (#149): each flag scores 1 at the end of every round, as well as when the battle ends.
-      // A flag scores only while its side is still in the battle (#191).
-      state.objectives.forEach((hex, i) => { if (state.claims[i] === p.id && hasUnits(state, p.id)) addScore(state, events, { player: p.id, points: 1, reason: 'hold', hex }); });
     } else if (state.scenario === 'flags') {
       state.objectives.forEach((hex, i) => {
         if (state.objectiveOwners[i] !== p.id && holderOf(state, hex) === p.id) addScore(state, events, { player: p.id, points: FLAG_POINTS, reason: 'flag', hex });
@@ -660,7 +658,8 @@ function finishTurn(state: GameState, events: GameEvent[], conceded = false): vo
     if (state.scenario === 'decisive' || state.scenario === 'hold') {
       state.objectives.forEach((hex, i) => {
         const holder = objectiveHolder(state, i);
-        if (holder && ownersAlive.has(holder)) { state.scores[holder] += 1; events.push({ type: 'score', player: holder, points: 1, reason: 'final', hex }); }
+        const pts = state.scenario === 'hold' ? HOLD_FLAG_POINTS : 1;
+        if (holder && ownersAlive.has(holder)) { state.scores[holder] += pts; events.push({ type: 'score', player: holder, points: pts, reason: 'final', hex }); }
       });
     }
     // Every player who didn't concede can win (#191): one knocked out keeps the points they scored.
@@ -720,7 +719,7 @@ export function boardView(state: GameState, viewer: PlayerId | null): PlayerView
     eliminated: state.phase === 'deploy' ? [] : state.players.filter((p) => !alive(state).some((u) => u.owner === p.id)).map((p) => p.id),
     conceded: state.conceded ?? [],
     order: turnOrder(state).map((i) => state.players[i].id),
-    hands: Object.fromEntries(state.players.map((p, i) => [p.id, state.events?.hands[i] ?? []])),
+    handSizes: Object.fromEntries(state.players.map((p, i) => [p.id, state.events?.hands[i]?.length ?? 0])),
     modified: Object.fromEntries(alive(state).flatMap((u) => {
       const ds = state.datasheets[u.type];
       const x = stats(state, u);

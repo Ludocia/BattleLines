@@ -3,7 +3,7 @@
 // The eras, armies and numbers here are PLACEHOLDERS until the rules and datasheets are written.
 import { neighbors, facingToward, hexAt, hexesWithin, distance } from './hex.js';
 import { stepCost, hasRiver, hasRoad, terrainAt, terrainTypeAt, elevationAt, neighboursOn } from './terrain.js';
-import { isCommitment } from './keys.js';
+import { isCommitment, isRoot } from './keys.js';
 import type { Datasheet, DeployEvent, Facing, GameMap, GameState, HexKey, PlayerId, TerrainType, Unit, WorldMap } from './types.js';
 
 // ---------------------------------------------------------------- eras, armies, units
@@ -173,10 +173,12 @@ export interface Scenario {
 export const HILL_TARGET = 5;
 /** Capture the Flags: points for each enemy flag held at the end of your turn. */
 export const FLAG_POINTS = 2;
+/** Hold the Field (#203): what each flag scores, once, when the battle ends. A placeholder until the lead settles it. */
+export const HOLD_FLAG_POINTS = 3;
 
 export const SCENARIOS: Record<string, Scenario> = {
   hold: { id: 'hold', name: 'Hold the Field', objectives: 'choose',
-    description: `Objectives round the centre of the battle. End a unit's move on an objective to plant your flag there; it stays, even when the unit leaves, until an enemy unit ends its move there. At the end of every round each flag scores 1 for its player, and when the battle ends each scores 1 more. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one.` },
+    description: `Objectives round the centre of the battle. End a unit's move on an objective to plant your flag there; it stays, even when the unit leaves, until an enemy unit ends its move there. When the battle ends, each flag scores ${HOLD_FLAG_POINTS} for its player. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one.` },
   hill: { id: 'hill', name: 'King of the Hill', objectives: 'centre',
     description: `One objective at the centre. At the end of each round, whoever holds it scores 1: the first to ${HILL_TARGET} wins at once.` },
   annihilation: { id: 'annihilation', name: 'Annihilation', objectives: 'none',
@@ -425,7 +427,7 @@ export function createSetupState(eraId: string, sizeId: string, pointLimit: numb
     finished: false,
     result: null,
     // Random events (#176, #199): the deck, the players' key commitments (made as they deploy), the cards in force, the hands.
-    ...(opts.events && opts.events !== 'none' ? { events: { deck: opts.events, keys: players.map(() => ''), last: '', active: [], drawn: false, hands: players.map(() => []), played: false, deferred: [] } } : {}),
+    ...(opts.events && opts.events !== 'none' ? { events: { deck: opts.events, keys: players.map(() => ''), roots: players.map(() => ''), last: '', active: [], drawn: false, hands: players.map(() => []), played: false, deferred: [] } } : {}),
   };
 }
 
@@ -442,6 +444,8 @@ export interface Deployment {
   units: Placement[];
   /** The player's key commitment (#176, see keys.ts), when the game has random events. */
   key?: string;
+  /** The root binding the player's hidden cards (#204, see keys.ts), when the game has random events. */
+  root?: string;
 }
 
 export const zoneOf = (state: GameState, playerId: PlayerId): HexKey[] => {
@@ -475,7 +479,7 @@ export function validateDeployment(state: GameState, playerId: PlayerId, input: 
   }
   const cost = deploymentCost(state, { units: units.filter((u) => army.units[u?.type]) });
   if (cost > state.pointLimit) errors.push(`The army costs ${cost} points; the limit is ${state.pointLimit}.`);
-  if (state.events && !isCommitment(d?.key)) errors.push('Missing the player\'s key for random events.');
+  if (state.events && (!isCommitment(d?.key) || !isRoot(d?.root))) errors.push('Missing the player\'s key for random events.');
   return { ok: errors.length === 0, errors };
 }
 
@@ -506,7 +510,7 @@ export function resolveDeployment(prev: GameState, d: Deployment): { state: Game
     state.units.push(unit);
   }
   state.armies[me] = d.army;
-  if (state.events) state.events.keys[state.current] = d.key!; // #176
+  if (state.events) { state.events.keys[state.current] = d.key!; (state.events.roots ??= state.players.map(() => ''))[state.current] = d.root!; } // #176, #204
   const event: DeployEvent = { type: 'deploy', player: me, army: d.army, units: d.units.length, points: deploymentCost(state, d) };
   if (state.current + 1 < state.players.length) state.current += 1;
   else {

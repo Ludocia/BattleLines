@@ -70,8 +70,63 @@ export const checkCode = (commitment: string, t: number, code: string) =>
   /^[0-9a-f]{64}$/.test(code) && t >= 1 && t <= CHAIN && hashTimes(code, t) === commitment;
 
 export const isCommitment = (k: unknown): k is string => typeof k === 'string' && /^[0-9a-f]{64}$/.test(k);
+/** A hand root (#204): 32 hex digits. */
+export const isRoot = (k: unknown): k is string => typeof k === 'string' && /^[0-9a-f]{32}$/.test(k);
 
 /** The number a card is drawn with: from the code just revealed and the last code anyone else revealed. */
 export function drawNumber(previous: string, code: string, round: number, player: number, card = 0): number {
   return parseInt(sha256hex(`${previous}|${code}|${round}|${player}|${card}`).slice(0, 8), 16);
+}
+
+// ---------------------------------------------------------------- hidden hands (#204)
+// A player's cards are hidden until played. Each card a player can ever draw has its own secret, worked out from
+// their key: the secret for card i of their draw in round t. The link carries, from deployment, the root of a
+// Merkle tree over those secrets' hashes, so the player is bound to them before any draw. A card is drawn from its
+// secret and the code the player before revealed (which nobody knew when the secrets were bound), so the player
+// can work out their own cards and nobody else can; when they play one, they reveal its secret and the tree path
+// to the root, and everyone can check that the card is the one drawn.
+
+/** Cards a draw can deal (the first deals three), and the tree's leaves: one per round and card, padded. */
+export const DRAW_MAX = 3;
+const LEAVES = 128; // ≥ CHAIN × DRAW_MAX
+const leafIndex = (t: number, i: number) => (t - 1) * DRAW_MAX + i;
+
+/** The secret for card `i` of the player's draw in round `t`. */
+// 128 bits (32 hex digits) each, to keep links short: plenty for a game, where nobody can search 2^128.
+const h128 = (text: string) => sha256hex(text).slice(0, 32);
+export const cardSecret = (secret: string, t: number, i: number) => h128(`card|${secret}|${t}|${i}`);
+const leafHash = (s: string) => h128(`leaf|${s}`);
+const node = (a: string, b: string) => h128(`node|${a}|${b}`);
+
+/** Every level of the tree, leaves first. */
+function tree(secret: string): string[][] {
+  let level = Array.from({ length: LEAVES }, (_, k) => (k < CHAIN * DRAW_MAX ? leafHash(cardSecret(secret, Math.floor(k / DRAW_MAX) + 1, k % DRAW_MAX)) : h128(`pad|${k}`)));
+  const levels = [level];
+  while (level.length > 1) { level = Array.from({ length: level.length / 2 }, (_, k) => node(level[2 * k], level[2 * k + 1])); levels.push(level); }
+  return levels;
+}
+const trees = new Map<string, string[][]>();
+const treeOf = (secret: string) => { let t = trees.get(secret); if (!t) { t = tree(secret); trees.set(secret, t); } return t; };
+
+/** The root that goes in the link when the player deploys. */
+export const handRoot = (secret: string) => treeOf(secret).at(-1)![0];
+
+/** What playing a card reveals: its secret and the path of sibling hashes from its leaf to the root. */
+export interface CardProof { s: string; path: string[] }
+export function cardProof(secret: string, t: number, i: number): CardProof {
+  const levels = treeOf(secret);
+  let k = leafIndex(t, i);
+  const path: string[] = [];
+  for (let l = 0; l < levels.length - 1; l++) { path.push(levels[l][k ^ 1]); k >>= 1; }
+  return { s: cardSecret(secret, t, i), path };
+}
+
+/** Whether a revealed card secret is the one bound, at round `t` card `i`, by the root. */
+export function checkProof(root: string, t: number, i: number, p: CardProof): boolean {
+  if (!/^[0-9a-f]{32}$/.test(p.s) || !Array.isArray(p.path) || p.path.length !== Math.log2(LEAVES)) return false;
+  if (!(t >= 1 && t <= CHAIN && i >= 0 && i < DRAW_MAX)) return false;
+  let h = leafHash(p.s);
+  let k = leafIndex(t, i);
+  for (const sib of p.path) { h = k & 1 ? node(sib, h) : node(h, sib); k >>= 1; }
+  return h === root;
 }

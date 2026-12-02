@@ -6,7 +6,7 @@ battlefield, and there are no dice: the page shows exactly what your orders will
 turn. These rules describe the game as it plays on the [live site](https://ludocia.github.io/BattleLines/).
 
 <!-- generated:version -->
-These rules are version **25**, the same as the game's link version: a link from another version won't open.
+These rules are version **26**, the same as the game's link version: a link from another version won't open.
 <!-- /generated -->
 
 The numbers in these rules are placeholders while the game is being playtested, and will change.
@@ -92,8 +92,8 @@ resolves it in this order:
 5. **Advancing and falling back**: your attackers take ground from the enemies they beat (section 8,
    "After the attacks").
 6. **Scoring**: you score for the enemy units you brought down (section 9). In **Hold the
-   Field**, a unit that ends its move on an objective plants your flag there; each flag scores at the end
-   of every round and once more when the battle ends. In **King of the Hill** and **Capture the Flags**,
+   Field**, a unit that ends its move on an objective plants your flag there; the flags score only when the
+   battle ends. In **King of the Hill** and **Capture the Flags**,
    holding scores once a round: when the last player's turn of a round ends, every player scores for what
    they hold then (section 9).
 
@@ -243,7 +243,7 @@ brown high ground.
 <!-- generated:scenarios -->
 | Scenario | How to win |
 | --- | --- |
-| **Hold the Field** | Objectives round the centre of the battle. End a unit's move on an objective to plant your flag there; it stays, even when the unit leaves, until an enemy unit ends its move there. At the end of every round each flag scores 1 for its player, and when the battle ends each scores 1 more. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one. |
+| **Hold the Field** | Objectives round the centre of the battle. End a unit's move on an objective to plant your flag there; it stays, even when the unit leaves, until an enemy unit ends its move there. When the battle ends, each flag scores 3 for its player. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one. |
 | **King of the Hill** | One objective at the centre. At the end of each round, whoever holds it scores 1: the first to 5 wins at once. |
 | **Annihilation** | No objectives. Score the point value of every enemy unit you destroy, or that breaks and disbands. |
 | **Capture the Flags** | Each player has a flag in front of their starting zone. At the end of each round, every player scores 2 for each enemy flag they hold. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one. |
@@ -254,9 +254,9 @@ brown high ground.
    there, replacing any other; passing through doesn't. A unit halted on an objective (by an enemy, for
    example) has ended its move there. The flag stays when the unit moves on, until an enemy unit ends its
    move on the objective. Units standing next to an objective don't change its flag. A player with no
-   units left when the battle ends scores nothing for their flags. **Flags score every round:** at the end
-   of each round, after the last player's turn, every player scores 1 for each objective with their flag;
-   and when the battle ends, each flag scores 1 more.
+   units left when the battle ends scores nothing for their flags. **Flags score only when the battle
+   ends:** each flag scores 3 for its player then. Until the end, a flag is worth what it will be worth if
+   it's still standing.
 3. In the other scenarios you **hold** an objective when one of your units stands on it with no enemy
    next to it. **Holding scores once a round** in **King of the Hill** and **Capture the Flags**: at the
    end of each round, after the last player's turn, for every player at once, in turn order. Holding an
@@ -301,9 +301,11 @@ brown high ground.
 ## 10. Random events
 
 Most games have **random events** (the setup's choice: a mild deck by default, a full deck, or none). Each
-player holds a **hand of event cards**, open for everyone to see. At the start of each of your battle turns,
-before you give orders, you **draw** a card (on your first turn, three) and then **play** one from your hand,
-whichever you choose; you keep the other two for later turns. Every card does something, some a little and
+player holds a **hand of event cards**, hidden from the other players until played: they see only how many you
+hold. At the start of each of your battle turns you **draw** a card (on your first turn, three). Then, **at any
+point in the turn**, you **play** one from your hand, whichever you choose: it acts on all of that turn's moves
+and attacks, and you can change it until you end the turn. You keep the other two for later turns. Some cards
+are good and some are bad: the skill is in when you play them. Every card does something, some a little and
 some a lot:
 
 <!-- generated:events -->
@@ -311,7 +313,7 @@ some a lot:
 | --- | --- | --- | --- | --- | --- |
 | **Fresh orders** (Fuel arrives in the Second World War) | 2 of 18 | 2 of 18 | your army | this turn | Your units move 1 hex further this turn. |
 | **Weary troops** (Fuel shortage in the Second World War) | 2 of 18 | 1 of 18 | your army | this turn | Your units move 1 hex less this turn (at least 1). |
-| **Steady aim** | 2 of 18 | 2 of 18 | your army | this turn | Your units that fire reach 1 hex further this turn. |
+| **Steady aim** | 2 of 18 | 2 of 18 | your army | this turn | Your units that fire reach 1 hex further this turn. Fire beyond 2 hexes is weaker (−1 a hex), and Fog still caps the range at 2. |
 | **Dig in** | 2 of 18 | 1 of 18 | your army | 2 of your turns | Your units have +1 defence for this turn and until the end of your next one. |
 | **Rousing drums** (Good news from home in the Second World War) | 2 of 18 | 1 of 18 | your army | 2 of your turns | Your units have +1 morale for this turn and until the end of your next one. |
 | **Supply wagons** (Supply trucks in the Second World War) | 2 of 18 | 2 of 18 | your army | instant | Your most damaged unit regains 1 strength (never above its full strength). If none is damaged, nothing happens. |
@@ -323,11 +325,12 @@ some a lot:
 
 1. **A card says exactly what it does, and for how long, as soon as it is played.** The card you played is
    named above the map for the rest of your turn and in everyone's reports, and the cards in force are listed
-   there too; **Hands** shows every player's hand. Your orders' preview takes the cards into account, so there
-   is still no chance in an attack: the chance is only in the draw. Since you choose when to play a card, you
-   can keep Supply wagons until a unit is damaged, or Reinforcements until you are in last place.
-2. **Hold back.** Playing it, you wait: the players after you this round move first, and your turn comes at
-   the end of the round, without another card (you give orders then). From then on you move **last in every
+   there too; **Your cards** shows your hand, and warns when a card would do nothing now. Your orders'
+   preview takes the cards into account, so there is still no chance in an attack: the chance is only in the
+   draw. You must play one card each turn; since you choose which and when, you can keep Supply wagons until a
+   unit is damaged, or Reinforcements until you are in last place.
+2. **Hold back.** Playing it, you wait: any orders you have given are set aside, the players after you this
+   round move first, and your turn comes at the end of the round, without another card (you give orders then). From then on you move **last in every
    round**, until another player plays Hold back and takes the last place: the order is otherwise unchanged.
    If you already move last, you give orders at once.
 3. **Scope.** A card touches your own army (most cards) or the whole battlefield (the weather: Rain and
@@ -340,10 +343,12 @@ some a lot:
 5. **Catch-up.** Reinforcements only help the player in **last place**: nobody still in the battle has fewer
    points, and someone has more. The new unit arrives next to that player's weakest unit (least strength,
    then the cheapest), on the free hex with fewest enemies next to it, or in the starting zone if there is none. A tie for the lead or an even score is not last place.
-6. **Nobody can foresee or choose a draw.** Each player's browser holds a secret key, made when they deploy.
-   A draw is made from a code worked out from your key for this round and the code the player before you
-   revealed. Neither of you can know the other's code in advance, and every code can be checked against the
-   key's public commitment, so every player's browser re-checks every draw. Because the key lives in your
+6. **Nobody can foresee or choose a draw, and nobody can see your hand.** Each player's browser holds a secret
+   key, made when they deploy, and the link carries public commitments to it. Each card you draw is worked out
+   from a secret of your key's for that card and the code the player before you revealed: neither of you knew
+   the other's part in advance, and only your browser can work out what the card is. When you play a card, your
+   browser reveals that card's secret, which every player's browser checks against your commitment, so nobody
+   can play a card they didn't draw; your other cards stay hidden. Because the key lives in your
    browser, you play a game from that browser; the **📱 Other device** button gives a backup to paste into another
    one.
 

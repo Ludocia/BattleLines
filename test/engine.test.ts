@@ -2,12 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { neighbors, distance, line, label, facingToward, arcOf, FACING_NAMES, inBounds, hexesWithin } from '../src/shared/hex.js';
 import { TERRAIN, RAIN_MARSH_COST, edgeKey, terrainAt, terrainTypeAt, elevationAt, onMap, neighboursOn, featuresIn, stepCost, hasBridge, RIVER_CROSSING_COST, ROAD_STEP_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK } from '../src/shared/terrain.js';
-import { SCENARIOS, HILL_TARGET, objectiveCosts, unfairness, FAIR_TOLERANCE, FORD_STOP_COST, MAP_TRIES, FLAG_POINTS, flagHex, CENTRE, clearObjective, OBJECTIVE_TERRAIN, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ERAS, MAP_SIZES, eraDatasheets } from '../src/shared/setup.js';
+import { SCENARIOS, HILL_TARGET, HOLD_FLAG_POINTS, objectiveCosts, unfairness, FAIR_TOLERANCE, FORD_STOP_COST, MAP_TRIES, FLAG_POINTS, flagHex, CENTRE, clearObjective, OBJECTIVE_TERRAIN, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ERAS, MAP_SIZES, eraDatasheets } from '../src/shared/setup.js';
 import { resolvePlayerTurn, concede, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, PUSHBACK_SHARE, killPoints, SUPPORT_MAX, HEIGHT_CAP, MIN_HITS, HIT_DIVISOR, hitsFor, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody, moveReach, moveRoutes, threatsTo, threatHits, threatTogether } from '../src/shared/engine.js';
 import { riversOf } from '../src/shared/world.js';
-import { sha256hex, commitmentOf, codeFor, checkCode } from '../src/shared/keys.js';
-import { drawEvent, playEvent, mustDraw, mustPlay, turnOrder, FIRST_DRAW, HAND_SIZE, DECKS, FOG_MAX_RANGE, weatherOf, inLastPlace } from '../src/shared/events.js';
-import type { GameEvent, AttackEvent, MoraleEvent, Datasheet, GameState, GridMap, WorldMap, HexKey, PlayerOrders, Unit } from '../src/shared/types.js';
+import { sha256hex, commitmentOf, codeFor, checkCode, handRoot } from '../src/shared/keys.js';
+import { drawEvent, playEvent, handOf, mustDraw, mustPlay, turnOrder, FIRST_DRAW, HAND_SIZE, DECKS, FOG_MAX_RANGE, weatherOf, inLastPlace } from '../src/shared/events.js';
+import type { CardPlay, GameEvent, AttackEvent, MoraleEvent, Datasheet, GameState, GridMap, WorldMap, HexKey, PlayerOrders, Unit } from '../src/shared/types.js';
 
 /** Simple unit types for rule tests (the eras' own units are tested separately). */
 const TEST_UNITS: Record<string, Datasheet> = {
@@ -296,7 +296,7 @@ test('combat: no dice, hits = attack - defence, every modifier on the tally', ()
   const onB = play(s, 0, hit('a', 'b')).events.find((e): e is AttackEvent => e.type === 'attack')!;
   assert.equal(onB.arc, 'rear');
   assert.deepEqual(onB.tally.map((l) => [l.side, l.label, l.value]), [
-    ['attack', 'A strength', 6], ['attack', 'rear attack', 2], ['defence', 'B defence', BASE_DEFENCE]]);
+    ['attack', 'A full strength', 6], ['attack', 'rear attack', 2], ['defence', 'B defence', BASE_DEFENCE]]);
   assert.equal(onB.attack, 8);
   assert.equal(onB.defence, 3);
   assert.equal(onB.hits, 3, '(8 − 3) ÷ 2, rounded up (#72)');
@@ -357,7 +357,7 @@ test('combat (#73): a damaged unit\'s close-combat attack falls by half the stre
   };
   assert.equal(at(6).attack, 6, 'full strength');
   assert.equal(at(5).attack, 6, 'lost 1: rounds down to nothing');
-  assert.deepEqual(at(2).tally.filter((l) => l.side === 'attack').map((l) => [l.label, l.value]), [['A strength', 6], ['worn down (lost 4 strength)', -2]]);
+  assert.deepEqual(at(2).tally.filter((l) => l.side === 'attack').map((l) => [l.label, l.value]), [['A full strength', 6], ['worn down (lost 4 strength)', -2]]);
   assert.equal(at(2).attack, 4, 'was 2 when attack equalled strength');
 });
 
@@ -497,7 +497,7 @@ test('ranged attacks: the player picks the target; an adjacent enemy facing the 
   // Facing it again: close combat against the adjacent enemy only.
   s.units[3].facing = facingToward('4,6', '4,5');
   const close = atk({ a: { path: [], target: 'adj' } });
-  assert.deepEqual([close.target, close.ranged, close.tally[0].label], ['adj', false, 'A strength']);
+  assert.deepEqual([close.target, close.ranged, close.tally[0].label], ['adj', false, 'A full strength']);
 });
 
 test('morale: a unit at half strength or less holds only while its morale beats its losses', () => {
@@ -889,7 +889,7 @@ test('scenarios: Decisive Ground scores only when the battle ends', () => {
   assert.deepEqual(scoreEvents(last.events).map((e) => [e.player, e.reason, e.hex]), [['p0', 'final', o0], ['p1', 'final', o1]]);
 });
 
-test('scenarios: Hold the Field plants a flag where a unit ends its move (#127, #131); flags score every round (#149) and at the end (#108)', () => {
+test('scenarios: Hold the Field plants a flag where a unit ends its move (#127, #131); flags score only at the end (#203)', () => {
   const s = openState(2, 'hold');
   const [o0] = s.objectives;
   const [n1, n2] = neighbors(o0).filter((h) => inBounds(h, s.map.cols, s.map.rows));
@@ -909,20 +909,20 @@ test('scenarios: Hold the Field plants a flag where a unit ends its move (#127, 
   assert.equal(t1.state.units.find((u) => u.id === 'a')!.hex, beyond);
   assert.equal(boardView(t1.state, 'p1').objectiveHolders[0], 'p0', 'the flag counts for p0 with nobody on it');
   assert.equal(boardView(t1.state, 'p1').objectiveContested[0], false);
-  // p1's turn ends the round: each flag scores 1 for its player (#149).
+  // p1's turn ends the round: flags don't score yet (#203).
   const s2 = { ...t1.state, units: t1.state.units.map((u) => (u.id === 'b' ? { ...u, hex: n2 } : u)) };
   const t2 = play(s2, 1, { b: { path: [o0] } });
-  assert.deepEqual(scoreEvents(t2.events).map((e) => [e.player, e.reason, e.hex]), [['p1', 'hold', o0]], 'the round-end score, for the flag as it stands then');
+  assert.deepEqual(scoreEvents(t2.events), [], 'nothing at the end of a round');
   assert.equal(t2.state.claims[0], 'p1', 'an enemy moving onto it replaces the flag');
   assert.deepEqual(t2.events.filter((e) => e.type === 'claim').map((e) => (e as { from: unknown }).from), ['p0']);
   // In the last round, a turn that doesn't end the battle projects the final score if the rest give no orders (#172).
   const pvLast = previewTurn({ ...t2.state, turn: s.turnLimit, current: 0 }, {});
-  assert.deepEqual(pvLast.finalIfIdle, { p0: t2.state.scores.p0, p1: t2.state.scores.p1 + 2 }, 'p1\'s flag: the round and the end');
+  assert.deepEqual(pvLast.finalIfIdle, { p0: t2.state.scores.p0, p1: t2.state.scores.p1 + HOLD_FLAG_POINTS }, 'p1\'s flag, when the battle ends');
   assert.equal(previewTurn({ ...t2.state, current: 0 }, {}).finalIfIdle, undefined, 'not before the last round');
-  // The battle ends: each flag scores 1 for its owner.
+  // The battle ends: each flag scores HOLD_FLAG_POINTS for its owner.
   const last = play({ ...t2.state, turn: s.turnLimit }, 1, {});
   assert.equal(last.state.finished, true);
-  assert.deepEqual(scoreEvents(last.events).map((e) => [e.player, e.reason, e.hex]), [['p1', 'hold', o0], ['p1', 'final', o0]], 'the last round scores, and the end once more');
+  assert.deepEqual(scoreEvents(last.events).map((e) => [e.player, e.reason, e.hex, e.points]), [['p1', 'final', o0, HOLD_FLAG_POINTS]], 'only the end scores');
   // A turn that doesn't end the round scores nothing.
   assert.equal(scoreEvents(play(t2.state, 0, {}).events).length, 0);
 });
@@ -1026,10 +1026,12 @@ test('scenarios: Capture the Flags scores for enemy flags held, not your own', (
 // ---------------------------------------------------------------- random events (#176)
 
 /** An open test battle with random events: every player has a key, and p0 is to draw. */
+/** Each test player's secret (#176, #204). */
+const testSecret = (i: number) => sha256hex(`secret ${i}`);
 function eventsState(deck: 'mild' | 'full' = 'mild') {
   const s = openState(2);
-  const secrets = s.players.map((_, i) => sha256hex(`secret ${i}`));
-  s.events = { deck, keys: secrets.map(commitmentOf), last: '', active: [], drawn: false, hands: s.players.map(() => []), played: false, deferred: [] };
+  const secrets = s.players.map((_, i) => testSecret(i));
+  s.events = { deck, keys: secrets.map(commitmentOf), roots: secrets.map(handRoot), last: '', active: [], drawn: false, hands: s.players.map(() => []), played: false, deferred: [] };
   return { s, secrets };
 }
 
@@ -1043,69 +1045,92 @@ test('events: key chains (#176): a code fits its round and no other, and a later
   assert.equal(sha256hex(codeFor(secret, 4)), codeFor(secret, 3), 'each code hashes to the one before, so codes can be checked but not foreseen');
 });
 
-test('events: cards are drawn into the hand with the player\'s own code, three at first, then one; one is played before orders (#199)', () => {
+test('events: cards are drawn hidden into the hand, three at first, then one; one is played with its proof (#199, #204)', () => {
   const { s, secrets } = eventsState();
   assert.throws(() => resolvePlayerTurn(s, {}), /draw/);
   assert.throws(() => drawEvent(s, codeFor(secrets[1], s.turn)), /key/, 'not with another player\'s key');
   assert.throws(() => drawEvent(s, codeFor(secrets[0], s.turn + 1)), /key/, 'not with another round\'s code');
   const a = drawEvent(s, codeFor(secrets[0], s.turn));
   assert.deepEqual(drawEvent(s, codeFor(secrets[0], s.turn)), a, 'deterministic');
-  assert.equal(a.events[0].type, 'draw');
+  assert.deepEqual(a.events[0], { type: 'draw', player: 'p0', count: FIRST_DRAW, round: s.turn }, 'the report says how many, not which');
   assert.equal(a.state.events!.hands[0].length, FIRST_DRAW, 'the first draw deals three');
-  assert.equal(a.state.events!.drawn, true);
+  assert.ok(a.state.events!.hands[0].every((h) => !('card' in h)), 'the link holds where each card was drawn, not what it is');
   assert.equal(a.state.events!.last, codeFor(secrets[0], s.turn));
   assert.throws(() => drawEvent(a.state, codeFor(secrets[0], s.turn)), /No card/, 'one draw a turn');
-  assert.throws(() => resolvePlayerTurn(a.state, {}), /play/, 'a card is played before orders');
-  const notHeld = Object.keys(DECKS.mild).find((c) => !a.state.events!.hands[0].includes(c))!;
-  assert.throws(() => playEvent(a.state, notHeld), /hand/, 'only a card in the hand');
-  const card = a.state.events!.hands[0].find((c) => c !== 'last')!;
-  const played = playEvent(a.state, card);
+  assert.throws(() => resolvePlayerTurn(a.state, {}), /play/, 'a card must be played to end the turn');
+  // The player works out their hand from their secret; nobody else can.
+  const hand = handOf(a.state, 0, secrets[0]);
+  assert.equal(hand.length, FIRST_DRAW);
+  const other = handOf(a.state, 0, secrets[1]);
+  assert.ok(other.some((h, i) => h.card !== hand[i].card || h.s !== hand[i].s), 'another key gives other secrets');
+  assert.throws(() => playEvent(a.state, other[0]), /hand/, 'another key\'s proof fails');
+  const lie = Object.keys(DECKS.mild).find((c) => c !== hand[0].card)!;
+  assert.throws(() => playEvent(a.state, { ...hand[0], card: lie }), /hand/, 'a card that isn\'t the one drawn fails');
+  const pick = hand.find((h) => h.card !== 'last')!;
+  const played = playEvent(a.state, pick);
   assert.equal(played.state.events!.hands[0].length, HAND_SIZE, 'two are kept');
-  assert.equal((played.events[0] as { card: string }).card, card);
-  assert.throws(() => playEvent(played.state, played.state.events!.hands[0][0]), /No card/, 'one card a turn');
+  assert.equal((played.events[0] as { card: string }).card, pick.card);
+  assert.throws(() => playEvent(played.state, handOf(played.state, 0, secrets[0])[0]), /No card/, 'one card a turn');
+  // Playing one card doesn't give away the others: the proof reveals only that card's secret.
+  assert.ok(handOf(played.state, 0, secrets[0]).every((h) => h.s !== pick.s));
   let after = resolvePlayerTurn(played.state, {}).state;
   assert.equal(after.events!.drawn, false, 'the next player has a card to draw');
-  // The next draw is one card, into a hand of two.
   const p1 = drawEvent(after, codeFor(secrets[1], after.turn)).state;
-  after = resolvePlayerTurn(playEvent(p1, p1.events!.hands[1].find((c) => c !== 'last')!).state, {}).state;
+  after = resolvePlayerTurn(playEvent(p1, handOf(p1, 1, secrets[1]).find((h) => h.card !== 'last')!).state, {}).state;
   const again = drawEvent(after, codeFor(secrets[0], after.turn));
-  assert.equal((again.events[0] as { cards: string[] }).cards.length, 1);
+  assert.equal((again.events[0] as { count: number }).count, 1, 'then one a turn');
   assert.equal(again.state.events!.hands[0].length, HAND_SIZE + 1);
+  // The cards held from before are the same cards: the hand is worked out from where each was drawn.
+  assert.deepEqual(handOf(again.state, 0, secrets[0]).slice(0, HAND_SIZE).map((h) => h.card), handOf(played.state, 0, secrets[0]).map((h) => h.card));
   // Over many draws, each card comes up about as often as its share of the mild deck; none is Calm (#188).
   const seen: Record<string, number> = {}; let N = 0;
   for (let i = 0; i < 300; i++) {
     const x = eventsState();
     x.s.events!.last = sha256hex(`previous ${i}`);
-    for (const c of (drawEvent(x.s, codeFor(x.secrets[0], x.s.turn)).events[0] as { cards: string[] }).cards) { seen[c] = (seen[c] ?? 0) + 1; N++; }
+    const d = drawEvent(x.s, codeFor(x.secrets[0], x.s.turn));
+    for (const h of handOf(d.state, 0, x.secrets[0])) { seen[h.card] = (seen[h.card] ?? 0) + 1; N++; }
   }
   const total = Object.values(DECKS.mild).reduce((n, k) => n + k, 0);
   assert.deepEqual(Object.keys(seen).sort(), Object.keys(DECKS.mild).sort(), 'every card comes up, and nothing else');
   for (const [card, n] of Object.entries(DECKS.mild)) assert.ok(Math.abs(seen[card] / N - n / total) < 0.05, `${card}: ${seen[card]} of ${N}`);
 });
 
-/** A state where the player to move holds `card` and has drawn: ready to play it (#199). */
-function holding(st: GameState, card: string): GameState {
+/**
+ * A state where the player to move holds `card` (a slot found that deals it from their test secret) and has drawn,
+ * and the play that plays it (#199, #204).
+ */
+function holding(st: GameState, card: string): { state: GameState; play: CardPlay } {
   const x = structuredClone(st);
+  const p = x.current;
+  const secret = testSecret(p);
+  x.events!.roots = x.players.map((_, i) => handRoot(testSecret(i)));
   x.events!.drawn = true;
   x.events!.played = false;
-  x.events!.hands[x.current] = [card];
-  return x;
+  for (let k = 0; k < 2000; k++) {
+    const slot = { t: Math.max(1, x.turn), i: 0, r: sha256hex(`r ${card} ${k}`).slice(0, 16) };
+    x.events!.hands[p] = [slot];
+    const [h] = handOf(x, p, secret);
+    if (h.card === card) return { state: x, play: h };
+  }
+  throw new Error(`no ${card}`);
 }
+const playHeld = (st: GameState, card: string) => { const h = holding(st, card); return playEvent(h.state, h.play); };
 
 test('Hold back (#191): the player waits, the others move, their turn comes at the end of the round; they stay last', () => {
   const s3 = openState(3);
   s3.units = [unit('a', 'p0', 'infantry', '2,2'), unit('b', 'p1', 'infantry', '8,2'), unit('c', 'p2', 'infantry', '14,10')];
-  s3.events = { deck: 'mild', keys: ['', '', ''], last: '', active: [], drawn: false, hands: [[], [], []], played: false, deferred: [] };
+  s3.events = { deck: 'mild', keys: ['', '', ''], roots: [0, 1, 2].map((i) => handRoot(testSecret(i))), last: '', active: [], drawn: false, hands: [[], [], []], played: false, deferred: [] };
   s3.current = 0;
-  const held = playEvent(holding(s3, 'last'), 'last');
+  const held = playHeld(s3, 'last');
   assert.equal(held.state.current, 1, 'the next player moves now');
   assert.deepEqual(turnOrder(held.state), [1, 2, 0]);
   assert.deepEqual(held.state.events!.deferred, [0]);
-  assert.equal((held.events[0] as { note?: string }).note, 'your turn comes at the end of the round');
+  assert.equal((held.events[0] as { effect?: boolean }).effect, true);
+  assert.equal((held.events[0] as { note?: string }).note, 'p0|1,2,0', 'whose turn moved, and the order from now on (#202)');
   // p1 and p2 play (with a card each); then p0 gives orders without another card; then a new round, p0 last.
-  let st = resolvePlayerTurn(playEvent(holding(held.state, 'fresh'), 'fresh').state, {}).state;
+  let st = resolvePlayerTurn(playHeld(held.state, 'fresh').state, {}).state;
   assert.equal(st.current, 2);
-  st = resolvePlayerTurn(playEvent(holding(st, 'fresh'), 'fresh').state, {}).state;
+  st = resolvePlayerTurn(playHeld(st, 'fresh').state, {}).state;
   assert.equal(st.current, 0);
   assert.equal(st.turn, s3.turn, 'still the same round');
   assert.equal(mustDraw(st) || mustPlay(st), false, 'no second card on the held-back turn');
@@ -1114,9 +1139,9 @@ test('Hold back (#191): the player waits, the others move, their turn comes at t
   assert.equal(st.current, 1, 'the next round starts in the new order');
   assert.deepEqual(st.events!.deferred, []);
   // The player who moves last already gives orders at once.
-  const last = playEvent(holding({ ...s3, current: 2 }, 'last'), 'last');
+  const last = playHeld({ ...s3, current: 2 }, 'last');
   assert.equal(last.state.current, 2);
-  assert.equal((last.events[0] as { note?: string }).note, 'you move last already, so you give orders now');
+  assert.equal((last.events[0] as { note?: string }).note, 'already last');
 });
 
 test('out of the battle (#190, #191): an "out" event, points kept and counted for the win; conceding can\'t win', () => {
@@ -1169,7 +1194,7 @@ test('events: cards last their owner\'s turns; a new weather card replaces the o
   const { s, secrets } = eventsState('full');
   // Find draws (by varying the code revealed before) that give each card.
   void secrets;
-  const drawWith = (st: GameState, card: string) => playEvent(holding(st, card), card);
+  const drawWith = (st: GameState, card: string) => playHeld(st, card);
   const rain = drawWith(s, 'rain');
   assert.deepEqual(rain.state.events!.active, [{ card: 'rain', owner: 'p0', turns: 2 }]);
   let st = resolvePlayerTurn(rain.state, {}).state; // p0's first turn of rain ends
@@ -1268,6 +1293,6 @@ test('event cards (#188): weary troops, dig in, drums, steady aim and supply wag
   // Supply wagons: the most damaged unit regains 1.
   const { s: e } = eventsState();
   e.units = [unit('a', 'p0', 'rifle', '4,5', { strength: 1 }), unit('b', 'p0', 'heavy', '4,6', { strength: 5 }), unit('z', 'p1', 'infantry', '15,11')];
-  const r = playEvent(holding(e, 'supply'), 'supply');
+  const r = playHeld(e, 'supply');
   assert.equal(r.state.units.find((u) => u.id === 'a')!.strength, 2, 'the rifles had lost the most');
 });
