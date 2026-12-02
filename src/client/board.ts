@@ -734,10 +734,11 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     // #161: a unit already ordered to move attacks from where it is going, turning if it must, when that
     // does as well as anywhere (or nearly); a click doesn't throw away a move the player chose.
     const planned = pathOf(unit.id).length ? plannedEnd(unit).hex : null;
-    const there = planned ? list.find((r) => r.hex === planned && r.option.hits >= Math.max(1, top - 1)) : undefined;
+    const there = planned ? list.find((r) => r.hex === planned && r.option.hits >= Math.max(1, top - 1) && (top < enemy.strength || r.option.hits >= enemy.strength)) : undefined;
     if (there) return { reach: there, danger: null };
-    // Never trade down to an attack that does nothing when one that hurts exists (#161).
-    const near = list.filter((r) => r.option.hits >= top - 1 && (top === 0 || r.option.hits > 0));
+    // Never trade down to an attack that does nothing when one that hurts exists (#161), nor give up a kill (#225).
+    const kills = top >= enemy.strength;
+    const near = list.filter((r) => r.option.hits >= top - 1 && (top === 0 || r.option.hits > 0) && (!kills || r.option.hits >= enemy.strength));
     const byHex = threatData()?.byHex;
     const danger = (r: Reach) => (byHex?.[r.hex] ?? []).filter((t) => !(t.unit === enemy.id && r.option.hits >= enemy.strength)).length;
     // #208: a unit that can fire fires when that does as well (or nearly): it doesn't close in by default.
@@ -1774,7 +1775,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const sel = ownUnit(selected);
     if (!sel || !canOrder()) return '';
     const now = targetOptions(sel).find((o) => o.target.id === enemy.id);
-    const later = now ? null : attackReach(sel).best.get(enemy.id);
+    // #225: what a click will order, so the preview and the order agree.
+    const later = now ? null : (safestReach(sel, enemy as EnemyUnit)?.reach ?? attackReach(sel).best.get(enemy.id));
     const o = now ?? later?.option;
     if (!o) return `<div class="small"><b>${esc(sel.name)}:</b> can't attack it this turn.</div>`;
     const how = o.ranged ? 'fire at it' : 'attack it';
