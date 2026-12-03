@@ -15,7 +15,7 @@ import {
 } from '../shared/game.js';
 import { LinkError } from '../shared/link.js';
 import { newSecret, codeFor, commitmentOf, handRoot } from '../shared/keys.js';
-import { mustDraw, turnOrder, handOf, asIfPlayed, inLastPlace, HAND_MAX, CARDS as EVENT_CARDS, cardName, DECK_NAMES } from '../shared/events.js';
+import { mustDraw, turnOrder, handOf, asIfPlayed, inLastPlace, nextPlayerAfter, HAND_MAX, CARDS as EVENT_CARDS, cardName, DECK_NAMES } from '../shared/events.js';
 import { randomBattleName, randomPlayerName } from '../shared/names.js';
 import { distance } from '../shared/hex.js';
 import type { CardEvent, CardPlay, GameEvent, GameState, PlayerId, PlayerOrders } from '../shared/types.js';
@@ -220,6 +220,9 @@ function sendDialog(title: string, summaryHtml: string, hash: string, sending: S
   wireShare(dlg, hash, sending, () => {
     if (!shared) { shared = true; onShared(); }
     dlg.querySelector<HTMLButtonElement>('[data-done]')!.hidden = false;
+    // #241: once the link is copied or sent, the turn is final: no way back to change it (that would fork the game).
+    const note = dlg.querySelector<HTMLElement>('.not-sent');
+    if (note) note.textContent = 'Your turn is final: the link is copied or sent. Press Done once the next player has it.';
   });
   dlg.querySelector('[data-done]')!.addEventListener('click', () => { dlg.close(); onDone(); });
 }
@@ -311,9 +314,11 @@ function setupScreen(): void {
           <button type="button" class="secondary small-btn" id="new-name" title="Another name" aria-label="Another name">🎲</button></span></label>
         <label>Number of players <select name="count"></select></label>
         <div id="names"></div>
+        <p class="hint">Name every player, yourself among them, in any order: the game puts them in a random turn order.</p>
         <label>Era <select name="era">${eraOptions}</select></label>
         <p class="hint" id="era-about"></p>
         <label>Map size <select name="size">${sizeOptions}</select></label>
+        <p class="hint" id="size-about"></p>
         <label>Scenario <select name="scenario">${scenarioOptions}</select></label>
         <p class="hint" id="scenario-about"></p>
         <label id="objectives-row">Number of objectives <select name="objectives">${OBJECTIVE_OPTIONS.map((n) => `<option value="${n}">${n}</option>`).join('')}</select></label>
@@ -351,7 +356,7 @@ function setupScreen(): void {
       typed.push(!!keep?.dataset.typed);
     }
     namesDiv.innerHTML = names.map((n, i) =>
-      `<label>Player name ${i + 1}${i === 0 ? ' (you)' : ''}<span class="name-row">
+      `<label>Player name ${i + 1}<span class="name-row">
         <input name="player" maxlength="30" placeholder="Player ${i + 1}" value="${esc(n)}"${typed[i] ? ' data-typed="1"' : ''}>
         <button type="button" class="secondary small-btn" data-new-player="${i}" title="Another name" aria-label="Another name">🎲</button></span></label>`).join('');
   };
@@ -391,14 +396,24 @@ function setupScreen(): void {
     note.textContent = size.minRounds ? ` A ${size.name.replace(/ \(.*$/, '')} map takes at least ${size.minRounds} rounds, so the armies have time to meet.` : '';
     note.hidden = !size.minRounds;
     objSel.value = String(size.objectives);
+    sizeHint();
+  };
+  // #241: which map suits how many players.
+  const sizeHint = () => {
+    const n = Number(countSel.value) || MIN_PLAYERS;
+    const size = MAP_SIZES[sizeSel.value];
+    document.getElementById('size-about')!.textContent = n >= 4
+      ? `With ${n} players, Medium (the default) or Large gives each army room${size?.id === 'small' ? ': on a Small map the armies start close together' : ''}.`
+      : n === 3 ? 'Three players: Medium suits most battles; Small for a quick, close one.' : 'Two players: Small for a quick battle, Medium for a longer one.';
   };
   scSel.onchange = fillScenario;
   sizeSel.onchange = fillSizeDefaults;
   fillScenario();
   fillSizeDefaults();
   eraSel.onchange = fillAbout;
-  countSel.onchange = () => fillNames();
+  countSel.onchange = () => { fillNames(); sizeHint(); };
   fillAbout();
+  sizeHint();
   // A rematch (#78): the last game's settings and players, with a new name, battlefield and turn order.
   const again = store.get<Rematch>(REMATCH_KEY);
   if (again) {
@@ -409,7 +424,7 @@ function setupScreen(): void {
     set(scSel, again.scenario); fillScenario();
     set(roundsSel, again.rounds); set(objSel, again.objectives);
     set(form.elements.namedItem('points') as HTMLSelectElement, again.points);
-    set(countSel, again.players.length); fillNames();
+    set(countSel, again.players.length); fillNames(); sizeHint();
     namesDiv.querySelectorAll<HTMLInputElement>('input').forEach((input, i) => { if (again.players[i]) { input.value = again.players[i]; input.dataset.typed = '1'; } });
     document.querySelector('.hero p')!.insertAdjacentHTML('afterend', '<p class="ok">Rematch: the same settings and players. Create the game for a new battlefield and a new turn order.</p>');
   }
@@ -711,11 +726,12 @@ function cardText(id: string): string {
 interface Turn { drawn: GameState; code?: string; secret: string; play?: CardPlay }
 
 /** When playing a card now would do nothing (#204, #209), a warning to show beside it. */
-function cardHint(state: GameState, card: string): string {
+function cardHint(state: GameState, card: string, names: string[] = []): string {
+  const playerName = (_s: GameState, i: number) => names[i] ?? state.players[i]?.id ?? 'another player';
   const p = state.current;
   const me = state.players[p].id;
   // #235: every card does something now; the hints say which way it goes.
-  if (card === 'supply' && !state.units.some((u) => u.owner === me && u.strength > 0 && u.strength < state.datasheets[u.type].strength)) return 'None of your units is damaged, so your army digs in: +1 defence until your next turn ends.';
+  if (card === 'supply' && !state.units.some((u) => u.owner === me && u.strength > 0 && u.strength < state.datasheets[u.type].strength)) return 'None of your units is damaged, so your army digs in: +1 defence until your next turn ends, through the other players\' turns in between.';
   if (card === 'reinforce') return inLastPlace(state, me) ? 'You are in last place: a stronger unit joins.' : 'You are not in last place: the cheapest unit joins.';
   if (card === 'aim') {
     // Playtest 12: Steady aim with nothing to shoot at. A unit that fires could use it if an enemy is within its move,
@@ -725,10 +741,24 @@ function cardHint(state: GameState, card: string): string {
     const could = mine.some((u) => foes.some((e) => distance(u.hex, e.hex) <= state.datasheets[u.type].move + state.datasheets[u.type].range + 1));
     if (!could) return 'Does nothing now: no enemy is near enough for your units that fire, even 1 hex further.';
   }
+  if (card === 'weary') { // #241: name the player it lands on
+    const next = nextPlayerAfter(state, p);
+    return next === null ? 'No player moves after you this battle, so it would do nothing.' : `It lands on ${state.players[next].id === me ? 'you' : playerName(state, next)}: their units move 1 hex less on their next turn.`;
+  }
+  if (card === 'rain' || card === 'fog') { // #241: how long, and what it replaces
+    const w = state.events?.active.find((a) => EVENT_CARDS[a.card]?.weather);
+    const lasts = `Lasts until your ${EVENT_CARDS[card].turns === 2 ? 'next turn' : 'turn'} ends, for everyone.`;
+    if (!w) return lasts;
+    const whose = w.owner === me ? 'yours' : `${playerName(state, state.players.findIndex((x) => x.id === w.owner))}'s`;
+    return w.card === card ? `${lasts} ${cardName(card, state.era)} (${whose}) is in force already: playing it starts it again.` : `${lasts} It ends ${cardName(w.card, state.era)} (${whose}), in force now${w.owner === me ? ', which you may want to keep' : ''}.`;
+  }
   if (card === 'last') {
     const order = turnOrder(state);
-    const after = order.slice(order.indexOf(p) + 1).some((i) => state.units.some((u) => u.owner === state.players[i].id && u.strength > 0));
-    return after ? 'You would give no orders now: your turn moves to the end of this round. Next round the usual order returns.' : 'You move last already: you move first next round instead, and give orders now as usual.';
+    const rest = order.slice(order.indexOf(p) + 1).filter((i) => state.units.some((u) => u.owner === state.players[i].id && u.strength > 0));
+    // #241: where you'd end up, when someone else holds back too.
+    const held = rest.filter((i) => state.events?.deferred.includes(i));
+    const tail = held.length ? ` You would move after ${held.map((i) => playerName(state, i)).join(' and ')}, who held back already.` : '';
+    return rest.length ? `You would give no orders now: your turn moves to the end of this round.${tail} Next round the usual order returns.` : 'You move last already: you move first next round instead, and give orders now as usual.';
   }
   return '';
 }
@@ -781,7 +811,7 @@ function playScreen(game: Game, turn?: Turn, kept?: PlayerOrders): void {
     ...(base.events?.deferred.includes(me) && base.phase === 'battle' ? { heldBack: true } : {}),
     ...(turn ? {
       hand: hand.map((h) => h.card),
-      handHints: hand.map((h) => cardHint(base, h.card)),
+      handHints: hand.map((h) => cardHint(base, h.card, link.players)),
       ...(turn.play ? { playedIndex: turn.play.j } : {}),
       onPlayCard: (i: number | null, kept: PlayerOrders, discard?: boolean) => {
         const play = i === null ? undefined : discard ? { ...hand[i], x: 1 as const } : hand[i];

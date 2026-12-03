@@ -45,11 +45,11 @@ export const CARDS: Record<string, EventCard> = {
   drums: { id: 'drums', name: 'Rousing drums', names: { ww2: 'Good news from home' }, scope: 'army', turns: 2,
     text: 'Your units have +2 morale from now until your next turn ends: through the other players\' turns in between.' },
   supply: { id: 'supply', name: 'Supply wagons', names: { ww2: 'Supply trucks' }, scope: 'army', turns: 0,
-    text: 'Each of your damaged units regains 1 strength (never above its full strength). If none is damaged, your units dig in instead: +1 defence until your next turn ends.' },
+    text: 'Each of your damaged units regains 1 strength (never above its full strength). If none is damaged, your units dig in instead: +1 defence from now until your next turn ends, through the other players\' turns in between.' },
   rain: { id: 'rain', name: 'Rain', scope: 'battlefield', turns: 2, weather: 'rain',
-    text: `Rivers are in flood: no unit can ford one (bridges still cross). Marsh costs ${RAIN_MARSH_COST} more to enter. Replaces any weather in force.` },
+    text: `Rivers are in flood: no unit can ford one (bridges still cross). Marsh costs ${RAIN_MARSH_COST} more to enter. Lasts until your next turn ends, for everyone. Replaces any weather in force, whoever played it.` },
   fog: { id: 'fog', name: 'Fog', scope: 'battlefield', turns: 2, weather: 'fog',
-    text: `No unit can fire further than ${FOG_MAX_RANGE} hexes. Replaces any weather in force.` },
+    text: `No unit can fire further than ${FOG_MAX_RANGE} hexes. Lasts until your next turn ends, for everyone. Replaces any weather in force, whoever played it.` },
   reinforce: { id: 'reinforce', name: 'Reinforcements', scope: 'army', turns: 0,
     text: `The cheapest unit of your army joins you, next to your weakest unit. In last place (no player has fewer points; a tie for last counts, unless everyone is level), the dearest unit of up to ${REINFORCE_LAST_POINTS} points joins instead. Points already scored count, not flags still to score.` },
   last: { id: 'last', name: 'Hold back', scope: 'none', turns: 0,
@@ -212,7 +212,7 @@ export function playEvent(prev: GameState, play: CardPlay): { state: GameState; 
     if (hurt.length) played.note = hurt.length === 1 ? `${hurt[0].name} regains 1 strength (${hurt[0].strength} of ${state.datasheets[hurt[0].type].strength})` : `${hurt.length} units regain 1 strength each`;
     else {
       ev.active.push({ card: 'digin', owner: me, turns: CARDS.digin.turns } satisfies ActiveEvent);
-      played.note = 'no unit is damaged, so the army digs in: +1 defence until your next turn ends';
+      played.note = 'no unit is damaged, so the army digs in: +1 defence until your next turn ends, through the other players\' turns in between';
     }
     played.effect = true;
   }
@@ -277,7 +277,7 @@ function reinforce(state: GameState, player: PlayerId): ReinforceEvent | null {
 }
 
 /** The next player after `p` this round, or the first of the next (seating order), with units and turns still to come. */
-function nextPlayerAfter(state: GameState, p: number): number | null {
+export function nextPlayerAfter(state: GameState, p: number): number | null {
   const order = turnOrder(state);
   const rest = order.slice(order.indexOf(p) + 1).filter((i) => hasUnits(state, i));
   if (rest.length) return rest[0];
