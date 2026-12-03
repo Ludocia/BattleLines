@@ -454,8 +454,12 @@ test('ranged attacks: fire at an enemy in range, in the front arc and in sight',
   s.units = [shooter, unit('b', 'p1', 'infantry', '7,5')];
   const shot = play(s, 0, hit('a', 'b')).events.find((e): e is AttackEvent => e.type === 'attack')!;
   assert.equal(shot.ranged, true);
-  assert.deepEqual(shot.tally.filter((l) => l.side === 'attack').slice(0, 2).map((l) => [l.label, l.value]), [['A fire', 4], ['range (3 hexes)', -1]]);
-  assert.equal(shot.attack, 4 - 1 + ARC_BONUS[shot.arc]);
+  // #255: fire falls off only beyond 3 hexes, so a shot at 3 hexes is at full fire.
+  assert.deepEqual(shot.tally.filter((l) => l.side === 'attack').slice(0, 1).map((l) => [l.label, l.value]), [['A fire', 4]]);
+  assert.equal(shot.tally.some((l) => l.label.startsWith('range')), false);
+  assert.equal(shot.attack, 4 + ARC_BONUS[shot.arc]);
+  const far = combatTally(s, shooter, '3,5', s.units[1]);
+  assert.deepEqual(far.tally.filter((l) => l.label.startsWith('range')).map((l) => [l.label, l.value]), [['range (4 hexes)', -1]]);
   assert.deepEqual(shot.tally.filter((l) => l.side === 'defence').map((l) => [l.label, l.value]), [['B defence against fire', FIRE_DEFENCE]]);
   assert.equal(shot.hits, hitsFor(shot.attack, shot.defence, true));
   // Fire must beat the defence (#148): no minimum hit, unlike close combat.
@@ -1000,13 +1004,15 @@ test('objectives stand on clear ground (#107): no cliff, two ways in, open groun
 test('scenarios: King of the Hill is won at once by the first to hold the hill long enough', () => {
   const s = openState(2, 'hill');
   s.units = [unit('a', 'p0', 'infantry', s.objectives[0]), unit('z', 'p1', 'infantry', '15,11')];
-  s.scores.p0 = HILL_TARGET - 1;
-  assert.equal(play(s, 0, {}).state.finished, false, 'p0\'s turn: the round goes on, nobody scores yet');
+  // #255: holding scores at the end of the holder's own turn.
   s.scores.p0 = HILL_TARGET - 2;
-  assert.equal(resolvePlayerTurn({ ...s, current: 1 }, {}).state.finished, false, 'end of round: p0 scores, but not enough');
+  const once = play(s, 0, {});
+  assert.equal(once.state.finished, false, 'p0 scores, but not enough');
+  assert.equal(once.state.scores.p0, HILL_TARGET - 1);
+  assert.equal(resolvePlayerTurn({ ...s, current: 1 }, {}).state.scores.p0, HILL_TARGET - 2, 'nothing on p1\'s turn');
   s.scores.p0 = HILL_TARGET - 1;
-  const r = resolvePlayerTurn({ ...s, current: 1 }, {});
-  assert.equal(r.state.finished, true, 'the round ends with p0 on the hill');
+  const r = play(s, 0, {});
+  assert.equal(r.state.finished, true, 'p0 ends a turn on the hill');
   assert.deepEqual(r.state.result!.winners, ['p0']);
   assert.match(r.state.result!.reason, /hill/);
 });
@@ -1026,8 +1032,9 @@ test('scenarios: Capture the Flags scores for enemy flags held, not your own', (
   const s = openState(2, 'flags');
   const [own, theirs] = s.objectives;
   s.units = [unit('a', 'p0', 'infantry', theirs), unit('b', 'p0', 'infantry', own), unit('z', 'p1', 'infantry', '8,11')];
-  const r = resolvePlayerTurn({ ...s, current: 1 }, {}); // the end of the round (#77)
+  const r = play(s, 0, {}); // #255: the end of p0's own turn
   assert.deepEqual(scoreEvents(r.events).map((e) => [e.player, e.points, e.reason, e.hex]), [['p0', FLAG_POINTS, 'flag', theirs]]);
+  assert.deepEqual(scoreEvents(resolvePlayerTurn({ ...s, current: 1 }, {}).events), [], 'nothing for p0 on p1\'s turn');
 });
 
 // ---------------------------------------------------------------- random events (#176)
@@ -1188,17 +1195,19 @@ test('Hold back by the last player in a reordered round (playtest 15, #253): no 
   assert.equal(after.current, 0);
 });
 
-test('out of the battle (#190, #191): an "out" event, points kept and counted for the win; conceding can\'t win', () => {
+test('nobody is knocked out (#249): a player with no units keeps their turns and can win; conceding can\'t win', () => {
   const s = openState(3);
   s.units = [unit('a', 'p0', 'heavy', '5,5', { facing: facingToward('5,5', '6,5') }), unit('z', 'p1', 'infantry', '6,5', { strength: 1, facing: 3 }), unit('c', 'p2', 'infantry', '15,11')];
   s.scores = { p0: 0, p1: 9, p2: 1 };
   s.turn = s.turnLimit;
   const r = play(s, 0, { a: { path: [], target: 'z' } });
-  const out = r.events.find((e) => e.type === 'out') as { player: string; points: number };
-  assert.deepEqual([out.player, out.points], ['p1', 9]);
+  assert.equal(r.events.some((e) => e.type === 'out'), false, 'no "out" event');
+  assert.equal(r.state.finished, false);
+  assert.equal(r.state.current, 1, 'p1, with no units, still takes their turn');
+  assert.deepEqual(boardView(r.state, null).eliminated, []);
   let st = r.state;
   while (!st.finished) st = resolvePlayerTurn(st, {}).state;
-  assert.deepEqual(st.result!.winners, ['p1'], 'the knocked-out player keeps their points and can still win');
+  assert.deepEqual(st.result!.winners, ['p1'], 'p1 can still win on points');
   const c = { ...openState(2), scores: { p0: 9, p1: 0 } };
   c.units = [unit('a', 'p0', 'infantry', '2,2'), unit('b', 'p1', 'infantry', '14,10')];
   const conceded = concede(c).state;
@@ -1254,16 +1263,25 @@ test('events: cards last their owner\'s turns; a new weather card replaces the o
   const behind: GameState = { ...real, phase: 'battle', turn: 1, events: { ...s.events! }, units: [unit('x', 'p0', 'infantry', zoneOf(real, 'p0')[0]), unit('y', 'p1', 'infantry', zoneOf(real, 'p1')[0])],
     datasheets: { ...real.datasheets, ...TEST_UNITS }, armies: { p0: 'us', p1: 'german' }, scores: { p0: 0, p1: 2 } };
   const r = drawWith(behind, 'reinforce');
-  const arrived = r.events.find((e) => e.type === 'reinforce') as { unit: string; hex: string; unitType: string };
-  assert.ok(arrived, 'the last player gets a unit');
+  const both = r.events.filter((e) => e.type === 'reinforce') as { unit: string; hex: string; unitType: string }[];
+  assert.equal(both.length, 2, 'two units (#249)');
+  const arrived = both[0];
   const usUnits = Object.entries(ERAS.ww2.armies.find((a) => a.id === 'us')!.units).sort((a, b) => a[1].points - b[1].points);
   const dearest = [...usUnits].reverse().find(([, u]) => u.points <= REINFORCE_LAST_POINTS)![0];
   assert.equal(arrived.unitType, dearest, 'in last place, the dearest that fits');
   assert.equal(distance(arrived.hex, behind.units[0].hex), 1, 'next to its weakest unit (#188)');
-  assert.equal(r.state.units.length, behind.units.length + 1);
+  assert.equal(both[1].unitType, usUnits[0][0], 'and the cheapest');
+  assert.equal(r.state.units.length, behind.units.length + 2);
   const ahead = drawWith({ ...behind, scores: { p0: 2, p1: 0 } }, 'reinforce');
-  const came = ahead.events.find((e) => e.type === 'reinforce') as { unitType: string } | undefined;
-  assert.equal(came?.unitType, usUnits[0][0], 'the leader gets the cheapest unit');
+  const came = ahead.events.filter((e) => e.type === 'reinforce') as { unitType: string }[];
+  assert.deepEqual(came.map((e) => e.unitType), [usUnits[0][0], usUnits[0][0]], 'the leader gets the two cheapest');
+  // A discard (#249) cashes the card in for the cheapest unit, in the middle of the starting zone.
+  const h = holding(behind, 'fresh');
+  const dropped = playEvent(h.state, { ...h.play, x: 1 });
+  const fresh = dropped.events.find((e) => e.type === 'reinforce') as { unitType: string; hex: string };
+  assert.equal(fresh.unitType, usUnits[0][0]);
+  assert.ok(zoneOf(real, 'p0').includes(fresh.hex), 'in the starting zone');
+  assert.equal(dropped.state.units.length, behind.units.length + 1);
   assert.equal(inLastPlace({ ...behind, scores: { p0: 1, p1: 1 } }, 'p0'), false, 'not when tied');
 });
 

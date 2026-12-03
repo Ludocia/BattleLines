@@ -34,12 +34,12 @@ fog of war was dropped because it complicated play and invited players to dig in
      rounded, at least 1 (`killPoints`, #174, #175). After the attacks and morale, `resolveAdvances` moves the
      strongest adjacent attacker into each hex its target left, and pushes back a target that lost more than
      `PUSHBACK_SHARE` (¾) of its strength, away from its strongest attacker (#173); the preview's `endHex` is
-     taken from before the advances, so attacks are planned from where moves end. holding objectives and flags scores once a round, for
-     every player, when the last player's turn of the round ends (#77), in King of the Hill and Capture the
+     taken from before the advances, so attacks are planned from where moves end. holding objectives and flags scores at the end of each
+     player's own turn, for that player (#255; once a round before, #77), in King of the Hill and Capture the
      Flags. Hold the Field (#127, #108) keeps a flag per objective in the state (`claims`, packed as `o` and
      left out while there are none): a unit ending its move on an objective plants its side's flag (#131;
-     passing through doesn't); each flag scores at the end of every round (#217, as
-     #149 had it before #203 moved it to the end), rising through the battle (#242, `holdFlagPoints`: 1, 2,
+     passing through doesn't); each flag scores for its army at the end of that
+     army's turn (#255; at the end of every round before, #217), rising through the battle (#242, `holdFlagPoints`: 1, 2,
      then 3 in each third of the rounds, `FLAG_STAGES`).
    - The battlefield (#107, #141) is redrawn from related seeds until every objective is clear and every
      side's movement to the objectives is even (`objectiveCosts`, `unfairness`, comparing all sides, #146:
@@ -284,6 +284,14 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   player who moves last already, it has no effect. When a round ends, `nextRoundOrder` gives the next round the
   seating order, but if the player who ended the round would lead the next, they swap with the next player. (The
   review's **Play your next turn now**, from #228, stays as a guard for a turn that is the same player's again.)
+- Cards bring units back (#249, version 31): a discard calls `reinforceAtZone`, putting the army's cheapest unit
+  on the free hex of the player's starting zone nearest its middle; Reinforcements brings two (`reinforce`): the
+  cheapest, and if the player is last in points one of up to `REINFORCE_LAST_POINTS` instead of a second cheap
+  one. Nobody is knocked out: only a concession takes a player out of the battle (`inBattle`, `inPlay`), and a
+  player with no units still draws, plays and discards cards.
+- Holding scores at the end of each player's own turn (#255, version 31): `scoreHolding` runs for the active
+  player in `resolvePlayerTurn`, in King of the Hill, Capture the Flags and Hold the Field. Fire falls off only
+  beyond `FIRE_FULL_RANGE` (3) hexes, −1 a hex.
 - The site root is a landing page (#68): what the game is, how a game goes, and the games this browser
   remembers. It is plain HTML in `public/index.html`, so it shows before the script loads and link previews
   and search engines can read it; `main.ts` keeps a copy to show again whenever there is no game link. The

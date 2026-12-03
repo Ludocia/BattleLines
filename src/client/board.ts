@@ -932,7 +932,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const climbable = ins.filter((h) => Math.abs(elevationAt(hex) - elevationAt(h)) <= u.climb);
     if (ins.length && !climbable.length) return `too steep: every way in is a climb of more than ${u.climb === 1 ? '1 level' : `${u.climb} levels`} (a cliff).`;
     const costs = climbable.map((h) => (h === u.hex ? 0 : routes.get(h)!.cost) + stepCost(view.map, h, hex, view.weather)).filter(Number.isFinite);
-    if (costs.length) { const need = Math.min(...costs); if (need > u.move) return `too far over this ground: it would need ${need} movement, and it has ${u.move}.`; }
+    if (costs.length) { const need = Math.min(...costs); if (need > u.move) return `too far over this ground: it would need ${need} movement, and it has ${u.move}${Number.isInteger(need) ? '' : ' (a step along a road costs ½)'}.`; }
     if (others().some((e) => distance(e.hex, hex) === 1 || [...routes.keys()].some((h) => distance(h, e.hex) === 1))) return 'the way is blocked by an enemy: a unit that comes next to one must stop there.';
     return 'the way is blocked: steep ground, or an enemy it must stop next to.';
   }
@@ -1072,7 +1072,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const rest = ctx.players.filter((p) => p.id !== ctx.me && !eliminated.has(p.id));
     const what = rest.length === 1
       ? `Your army leaves the field and the battle ends. You can't win: a player who concedes doesn't keep their points.`
-      : 'Your army leaves the field and the battle goes on without you. You can\'t win: a player who concedes doesn\'t keep their points (one knocked out does).';
+      : 'Your army leaves the field and the battle goes on without you. You can\'t win: a player who concedes doesn\'t keep their points.';
     const dlg = openDialog('Concede the battle?', `<p>${what}</p><p class="small">Nothing is sent yet: the concession is final once you send the link, as with any turn.</p>
       <p class="cta"><button data-concede-yes>Concede</button> <button class="secondary" data-dialog-close>Keep fighting</button></p>`);
     dlg.querySelector('[data-concede-yes]')!.addEventListener('click', async () => {
@@ -1661,7 +1661,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       }
       case 'card': { // random events (#176), played from the hand (#199)
         const who = player(e.player)?.name ?? 'Someone';
-        if (e.discard) return e.card ? `${e.player === ctx.me ? 'You' : who} discarded ${cardName(e.card, view.era)}: it has no effect.` : `${who} discarded a card, unseen: it has no effect.`; // #242
+        if (e.discard) return e.card ? `${e.player === ctx.me ? 'You' : who} discarded ${cardName(e.card, view.era)}, for a new unit.` : `${who} discarded a card, unseen, for a new unit.`; // #242
         if (e.card === 'last') return `${who} played ${cardName(e.card, view.era)}: ${e.note?.startsWith('already last') ? `${who} moves last already, so it has no effect` : holdNote(e)}`; // #202, #249
         // #235: Weary troops lands on the next player.
         if (e.card === 'weary' && e.effect && e.note?.endsWith('|weary')) return `${who} played ${cardName(e.card, view.era)}: ${player(e.note.split('|')[0])?.name ?? 'the next player'}'s units move 1 hex less on their next turn.`;
@@ -1714,7 +1714,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const holds = !view.objectives.length ? '' : view.scenario === 'hold'
       ? ''
       : ' You <b>hold</b> an objective when one of your units stands on it with no enemy next to it.';
-    const end = view.scenario === 'hill' ? '' : ` The battle ends after round ${ctx.turnLimit}, or as soon as only one army is left. The most points wins, even for a player knocked out of the battle (they keep their points); a player who concedes can't win.`;
+    const end = view.scenario === 'hill' ? '' : ` The battle ends after round ${ctx.turnLimit}. Nobody is knocked out: a player with no units left still draws cards, and a discard or Reinforcements brings new units. The most points wins; a player who concedes can't win.`;
     return `<p><b>${esc(sc.name)}:</b> ${esc(sc.description)}${holds}${end}</p>`;
   }
   function openHowToWin(): void {
@@ -2036,8 +2036,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   function statsLine(unit: VisibleUnit, ds: Datasheet): string {
     const m = view.modified?.[unit.id];
     const x = { ...ds, ...(m ?? {}) };
+    // #253: the fire line changes with the range or the fire (Steady aim changes both).
     const v = (k: 'move' | 'range' | 'defence' | 'morale', text: (d: Datasheet) => string | number) =>
-      (x[k] !== ds[k] ? `<b>${text(x)}</b> <span class="mod">(${text(ds)} on its datasheet)</span>` : `<b>${text(ds)}</b>`);
+      (x[k] !== ds[k] || (k === 'range' && x.fire !== ds.fire) ? `<b>${text(x)}</b> <span class="mod">(${text(ds)} on its datasheet)</span>` : `<b>${text(ds)}</b>`);
     const cards = m ? view.active.filter((a) => (a.owner === unit.owner && CARDS[a.card]?.scope === 'army') || a.card === 'fog').map((a) => cardName(a.card, view.era)) : [];
     // #241: movement points, not hexes: a road step costs less, so it can go further along a road.
     return `Movement ${v('move', (d) => d.move)} · climbs <b>${ds.climb}</b> ${ds.climb === 1 ? 'level' : 'levels'} a step · defence ${v('defence', (d) => d.defence)} (${x.defence + FIRE_DEFENCE_OFFSET} against fire) · fire ${v('range', (d) => fireText(d))} · morale ${v('morale', (d) => d.morale)}${ds.rally ? ` (rallies nearby units +${ds.rally})` : ''}${cards.length ? `<div class="small mod">With ${esc(andList([...new Set(cards)]))} in force.</div>` : ''}`;
@@ -2146,14 +2147,14 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     return ctx.mode === 'deploy' ? renderDeploy() : '';
   }
 
-  /** What a flag scores at the end of this round, and when that rises (#242). */
+  /** What a flag scores at the end of a turn this round, and when that rises (#242, #255). */
   function flagWorth(): string {
     const n = holdFlagPoints(ctx.round, ctx.turnLimit);
     const next = flagStageStarts(ctx.turnLimit)[n];
-    return next ? `${n} at the end of this round, ${n + 1} a round from round ${next}` : `${n} at the end of every round from here`;
+    return next ? `${n} this round, ${n + 1} from round ${next}` : `${n} a turn from here`;
   }
 
-  /** Hold the Field (#216): a player's planted flags beside their score, each scoring at the end of every round. */
+  /** Hold the Field (#216): a player's planted flags beside their score, each scoring at the end of its army's turn. */
   function flagsOf(id: PlayerId): string {
     if (view.scenario !== 'hold') return '';
     const n = view.objectives.filter((_, i) => view.objectiveHolders[i] === id).length;
@@ -2404,30 +2405,25 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   }
 
   /**
-   * When holding scores (#92): on a turn that doesn't end the round, say that objectives and flags score when
-   * the round ends, and what this player will hold when their turn is over. Empty on the round's last turn
-   * (its scores are in the list) and in scenarios that don't score for holding.
+   * When holding scores (#92, #255): objectives and flags score at the end of each player's own turn, so say
+   * what this player will hold when their turn is over. Empty once the game is over and in scenarios that don't
+   * score for holding.
    */
   function roundScoring(): string {
-    // Hold the Field (#127, #217): flags, scored at the end of every round.
-    if (view.scenario === 'hold' && pv && ctx.me && !pv.events.some((e) => e.type === 'gameover')) {
-      const eliminatedNow = new Set(view.eliminated);
-      const order = inOrder().filter((p) => !eliminatedNow.has(p.id));
-      const lastName = order[order.length - 1]?.name ?? '';
+    if (!['hold', 'hill', 'flags'].includes(view.scenario) || !pv || !ctx.me || pv.events.some((e) => e.type === 'gameover')) return '';
+    // Hold the Field (#127, #217): each army's flags score at the end of that army's turn.
+    if (view.scenario === 'hold') {
       const mine = view.objectives.filter((_, i) => pv!.holders[i] === ctx.me).map((h) => objectiveName(h));
       const theirs = view.objectives.map((h, i) => [h, pv!.holders[i]] as const).filter(([, p]) => p && p !== ctx.me).map(([h, p]) => `${objectiveName(h)} (${player(p!)?.name ?? 'the enemy'})`);
-      return `<p class="small round-scoring">Each flag scores ${flagWorth()} (after ${esc(lastName)}'s turn). When your turn ends your flag will be on ${esc(mine.length ? andList(mine) : 'no objective')}${theirs.length ? `; the enemy's on ${esc(andList(theirs))}` : ''}.</p>`;
+      return `<p class="small round-scoring">Each flag scores ${flagWorth()} for its army at the end of that army's turn. When your turn ends your flag will be on ${esc(mine.length ? andList(mine) : 'no objective')}${theirs.length ? `; the enemy's on ${esc(andList(theirs))}` : ''}.</p>`;
     }
-    if (!['hold', 'hill', 'flags'].includes(view.scenario) || !pv || !ctx.me || pv.events.some((e) => e.type === 'gameover')) return ''; // no round end to come
-    const eliminated = new Set(view.eliminated);
-    const left = inOrder().filter((p) => !eliminated.has(p.id));
-    const last = left[left.length - 1];
-    if (!last || last.id === ctx.me) return '';
     const heldIdx = pv.holders.map((h, i) => (h === ctx.me && (view.scenario !== 'flags' || view.objectiveOwners[i] !== ctx.me) ? i : -1)).filter((i) => i >= 0);
     const mine = heldIdx.length;
     const names = andList(heldIdx.map((i) => (view.scenario === 'flags' ? `${player(view.objectiveOwners[i] ?? '')?.name ?? 'an enemy'}'s flag` : objectiveName(view.objectives[i]))));
-    const what = mine ? names : 'nothing';
-    return `<p class="small round-scoring">Holding scores at the end of the round, after ${esc(last.name)}'s turn. When your turn ends you'll hold ${esc(what)}${mine ? `: you score for ${mine === 1 ? 'it' : 'them'} if you still hold ${mine === 1 ? 'it' : 'them'} then` : ''}.</p>`;
+    const what = mine ? names : view.scenario === 'flags' ? 'no enemy flag' : 'no objective';
+    // #254: a unit on its own flag holds it, but only enemy flags score.
+    const onOwn = view.scenario === 'flags' && pv.holders.some((h, i) => h === ctx.me && view.objectiveOwners[i] === ctx.me) ? ' (your own flag never scores for you)' : '';
+    return `<p class="small round-scoring">Holding scores at the end of each player's own turn. When yours ends you'll hold ${esc(what)}${onOwn}${mine ? `, and score for ${mine === 1 ? 'it' : 'them'}` : ''}.</p>`;
   }
 
   /**
@@ -2519,10 +2515,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (!scored.length || pv?.events.some((e) => e.type === 'gameover')) return '';
     const after: Record<PlayerId, number> = { ...view.scores };
     for (const e of scored) after[e.player] = (after[e.player] ?? 0) + e.points;
-    // #241: in the scenarios that score at the end of the round, say when this turn doesn't end it.
-    const roundEnds = scored.some((e) => e.reason === 'hold' || e.reason === 'flag');
-    const later = !roundEnds && ['hold', 'hill', 'flags'].includes(view.scenario) ? ' (before the round-end scoring, still to come this round)' : '';
-    return `<p class="small"><b>Score after this turn${later}:</b> ${ctx.players.map((p) => `${esc(p.name)} ${after[p.id] ?? 0}${esc(outMark(p.id))}`).join(', ')}.</p>`;
+    return `<p class="small"><b>Score after this turn:</b> ${ctx.players.map((p) => `${esc(p.name)} ${after[p.id] ?? 0}${esc(outMark(p.id))}`).join(', ')}.</p>`;
   }
 
   /** The final round (#172): the final score if nobody still to move changes anything. */
@@ -2608,14 +2601,14 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const on = ctx.playedIndex === i;
       const gone = on && ctx.played?.discard;
       return `<div class="hand-slot"><button class="hand-card${on ? ' new' : ''}" ${canPlay && !on ? `data-play-card="${i}"` : 'disabled'}><b>${esc(cardName(c, view.era))}</b>${on ? ` <span class="small">(${gone ? 'discarded' : 'played'} this turn)</span>` : ''}
-        <span class="small">${esc(CARDS[c]?.text ?? '')}</span>${hint && !gone ? `<span class="small warn">${esc(hint)}</span>` : ''}</button>${canPlay && !gone ? `<button class="link small" data-discard-card="${i}" title="The card leaves your hand unseen and does nothing. It counts as this turn's card.">Discard instead</button>` : ''}</div>`;
+        <span class="small">${esc(CARDS[c]?.text ?? '')}</span>${hint && !gone ? `<span class="small warn">${esc(hint)}</span>` : ''}</button>${canPlay && !gone ? `<button class="link small" data-discard-card="${i}" title="The card leaves your hand unseen, and the cheapest unit of your army arrives in the middle of your starting zone. It counts as this turn's card.">Discard instead</button>` : ''}</div>`;
     }).join('')}</div>` : ctx.hand === undefined && ctx.me && view.handSizes?.[ctx.me]
       // #239: not this player's turn (after sending, say): their cards are kept, shown on their turn.
       ? `<p class="small">You hold ${plural(view.handSizes[ctx.me], 'card')}, kept for your next turn: they show when it starts.</p>`
       : '<p class="small">You hold no cards yet.</p>';
     const others = inOrder().filter((p) => p.id !== ctx.me).map((p) => `<li><span class="swatch" style="background:${SIDE_COLORS[p.side]}"></span> ${esc(p.name)}${esc(outMark(p.id))}: ${view.handSizes?.[p.id] ? `${plural(view.handSizes[p.id], 'card')}, hidden until played` : 'no cards yet'}</li>`).join('');
     const dlg = openDialog(ctx.me ? 'Your event cards' : 'Event cards', `${lead ? `<p class="warn">${esc(lead)}</p>` : ''}${ctx.me ? `<p class="small">${canPlay ? (ctx.playedIndex === undefined
-      ? `Play one card this turn, at any point before you end it: it acts on all of this turn\'s moves and attacks, and the preview takes it into account. Or discard one you don't want: it goes unseen and does nothing. You keep the others.`
+      ? `Play one card this turn, at any point before you end it: it acts on all of this turn\'s moves and attacks, and the preview takes it into account. Or discard one you don't want: it goes unseen, and the cheapest unit of your army arrives in the middle of your starting zone. You keep the others.`
       : 'You can change the card you play until you end your turn. Your orders stay as they are.') : 'Your cards, hidden from the other players until you play them.'}</p>${own}` : ''}
       <p class="small"><b>The other players' hands:</b></p><ul class="hand">${others}</ul>
       <div class="row dlg-buttons"><button class="secondary" data-dialog-close>Close</button></div>`);
@@ -2657,7 +2650,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const held = ctx.heldBack ? '<span class="event-card"><b>Held-back turn:</b> no card this turn.</span> ' : '';
       const compact = smallScreen() || view.active.length > 1 || (!!p && view.active.length > 0);
       const note = p && (p.card !== 'last' || p.discard) ? cardNote(p) : ''; // #246: a discarded Hold back says so
-      const mine = held + (p ? `<span class="event-card played" title="${esc(`${CARDS[p.card]?.text ?? ''}${note ? ` (${note})` : ''}`)}"><b>${compact && smallScreen() ? '🂠' : 'Your card:'}</b> ${esc(cardName(p.card, view.era))}${note && !compact ? ` (${esc(note)})` : p.discard ? ' (discarded)' : ''}</span> ${ctx.onPlayCard ? '<button class="link small" data-hands>Change</button> ' : ''}`
+      const mine = held + (p ? `<span class="event-card played" title="${esc(`${CARDS[p.card]?.text ?? ''}${note ? ` (${note})` : ''}`)}"><b>${compact && smallScreen() ? '🂠' : 'Your card:'}</b> ${esc(cardName(p.card, view.era))}${note && !compact ? ` (${esc(note)})` : p.discard ? ' (discarded: +1 unit)' : ''}</span> ${ctx.onPlayCard ? '<button class="link small" data-hands>Change</button> ' : ''}`
         : ctx.onPlayCard && n ? `<button class="small-btn hand-btn" data-hands>🂠 Your cards (${n})</button> ` : '');
       parts.push(`<div class="banner events">${mine}${view.active.length ? eventsInForce(compact) : '<b>In force:</b> no cards.'}${p || (ctx.onPlayCard && n) ? '' : ' <button class="link small" data-hands>Hands</button>'}</div>`); // #176
     }
@@ -2685,7 +2678,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <button class="secondary small-btn" data-zoom="fit">Fit map</button>
       <label class="focus-label small">Show: <select class="focus-pick small-btn" data-focus aria-label="What Fit map frames" title="What Fit map frames: a player's units, the objectives or the whole battle">${focusOptions()}</select></label>
       ${ctx.mode === 'orders' ? `<button class="secondary small-btn" data-reach-all aria-pressed="${reachAllOn}" title="Outline every hex your units could move to this turn">Reach: ${reachAllOn ? 'on' : 'off'}</button>` : ''}${ctx.threats && !view.finished ? `<button class="secondary small-btn threat-toggle" data-threats aria-pressed="${threatsOn}" title="Shade the hexes enemy units could strike before your next turn">⚠ Threats: ${threatLabel()}</button>` : ''}
-      ${ctx.mode === 'orders' ? /* #195 */ `<span class="turn-btns"><button class="secondary small-btn" data-turn="left" title="Turn the selected unit one hexside anticlockwise" ${ownUnit(selected) ? '' : 'disabled'}>⟲</button><button class="secondary small-btn" data-turn="right" title="Turn the selected unit one hexside clockwise" ${ownUnit(selected) ? '' : 'disabled'}>⟳</button><button class="secondary small-btn" data-face-enemy title="Turn the selected unit to face the nearest enemy" ${ownUnit(selected) ? '' : 'disabled'}>⇥ Face</button><button class="secondary small-btn" data-deselect title="Deselect the unit" ${ownUnit(selected) ? '' : 'disabled'}>✕</button><button class="secondary small-btn" data-hold title="After its attack: advance into the hex the enemy leaves, or hold this one. Tap to switch." hidden>Then: <b>advance</b> · hold</button></span>` : ''}${ctx.mode === 'orders' ? /* #74 */ '<span class="undo"><button class="secondary small-btn" data-undo title="Undo the last change to your orders">↶ Undo</button><button class="secondary small-btn" data-redo title="Redo: put back what Undo took back" hidden>↷</button></span>' : ''}<button class="secondary small-btn more-toggle" data-more aria-expanded="false" title="More controls">⋯</button><span class="extra">${ctx.mode === 'orders' ? '<button class="secondary small-btn" data-clear title="Clear all your orders this turn">Clear all</button>' : ''}<button class="secondary small-btn" data-legend title="What the marks on the map mean">Key</button>${ctx.mode === 'orders' ? `<button class="secondary small-btn coach-toggle" data-coach aria-pressed="${coachOn}" title="Tips for a first battle, at the moment they matter">Coach: ${coachOn ? 'on' : 'off'}</button>` : ''}${ctx.onConcede ? '<button class="secondary small-btn concede" data-concede title="Give up the battle">Concede</button>' : ''}${ctx.keyBackup ? '<button class="secondary small-btn" data-key title="To play this game on another phone or computer: a backup of what this browser keeps for your event cards">📱 Other device</button>' : ''}</span>
+      ${ctx.mode === 'orders' ? /* #195 */ `<span class="turn-btns"><button class="secondary small-btn" data-turn="left" title="Turn the selected unit one hexside anticlockwise" ${ownUnit(selected) ? '' : 'disabled'}>⟲</button><button class="secondary small-btn" data-turn="right" title="Turn the selected unit one hexside clockwise" ${ownUnit(selected) ? '' : 'disabled'}>⟳</button><button class="secondary small-btn" data-face-enemy title="Turn the selected unit to face the nearest enemy" ${ownUnit(selected) ? '' : 'disabled'}>⇥ Face</button><button class="secondary small-btn" data-deselect title="Deselect the unit" ${ownUnit(selected) ? '' : 'disabled'}>✕</button><button class="secondary small-btn" data-hold title="After its attack: advance into the hex the enemy leaves, or hold this one. Tap to switch." hidden>Then: <b>✓ advance</b> · hold</button></span>` : ''}${ctx.mode === 'orders' ? /* #74 */ '<span class="undo"><button class="secondary small-btn" data-undo title="Undo the last change to your orders">↶ Undo</button><button class="secondary small-btn" data-redo title="Redo: put back what Undo took back" hidden>↷</button></span>' : ''}<button class="secondary small-btn more-toggle" data-more aria-expanded="false" title="More controls">⋯</button><span class="extra">${ctx.mode === 'orders' ? '<button class="secondary small-btn" data-clear title="Clear all your orders this turn">Clear all</button>' : ''}<button class="secondary small-btn" data-legend title="What the marks on the map mean">Key</button>${ctx.mode === 'orders' ? `<button class="secondary small-btn coach-toggle" data-coach aria-pressed="${coachOn}" title="Tips for a first battle, at the moment they matter">Coach: ${coachOn ? 'on' : 'off'}</button>` : ''}${ctx.onConcede ? '<button class="secondary small-btn concede" data-concede title="Give up the battle">Concede</button>' : ''}${ctx.keyBackup ? '<button class="secondary small-btn" data-key title="To play this game on another phone or computer: a backup of what this browser keeps for your event cards">📱 Other device</button>' : ''}</span>
       ${!setup && !viewOnly ? /* no use during deployment (#62), once the battle is over (#82) or the turn is sent (#83) */ `<span class="cycle"><button class="secondary small-btn" data-cycle="-1" aria-label="Previous unit" title="Previous unit">◀</button><span class="small">your units</span><button class="secondary small-btn" data-cycle="1" aria-label="Next unit" title="Next unit">▶</button></span>` : ''}
       ${setup /* deployment has its own hint (#63) */ ? `<span class="small hint-inline hint-hover">Hover over a unit or terrain for details${ctx.mode === 'deploy' ? ' · press Place, then click a hex in your starting zone · click a placed unit to take it off' : ''}</span>
       <span class="small hint-inline hint-touch">Tap a unit for its details, hold on terrain for its effects${ctx.mode === 'deploy' ? ' · tap Place, then a hex in your starting zone · tap a placed unit to take it off' : ''}</span>`
@@ -3140,7 +3133,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     app.querySelectorAll<HTMLButtonElement>('[data-turn], [data-face-enemy]').forEach((b) => { b.disabled = !ownUnit(selected) || !canOrder(); });
     app.querySelectorAll<HTMLButtonElement>('[data-deselect]').forEach((b) => { b.disabled = !ownUnit(selected); });
     const holdBtn = app.querySelector<HTMLButtonElement>('[data-hold]');
-    if (holdBtn) { const o = ownUnit(selected) ? orders[selected!] : undefined; holdBtn.hidden = !o?.target || !canOrder(); holdBtn.innerHTML = o?.hold ? 'Then: advance · <b>hold</b>' : 'Then: <b>advance</b> · hold'; holdBtn.setAttribute('aria-pressed', String(!!o?.hold)); }
+    if (holdBtn) { const o = ownUnit(selected) ? orders[selected!] : undefined; holdBtn.hidden = !o?.target || !canOrder(); holdBtn.innerHTML = o?.hold ? 'Then: advance · <b>✓ hold</b>' : 'Then: <b>✓ advance</b> · hold'; /* #254: show which is on */ holdBtn.setAttribute('aria-pressed', String(!!o?.hold)); }
     const undoBtn = app.querySelector<HTMLButtonElement>('[data-undo]');
     if (undoBtn) {
       // Say what it takes back (#218): the unit whose orders it changes.

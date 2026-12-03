@@ -75,8 +75,8 @@ named on the map, and in games of three or more the bar numbers the players in t
    enemy's front warns of the free attack it draws as you order it.
 4. **End your turn.** Your units move, then attack or fire at the enemies you picked; badly damaged enemies check
    their morale. In Hold the Field, a unit that ends its move on an objective plants your flag there, and each
-   flag scores at the end of every round, 1 at first, then 2, then 3 in the last third of the battle; in King of the Hill and Capture the Flags, every player scores for what they hold
-   at the end of each round (after the last player's turn). Every close-combat attack does at least 1 hit; fire must beat the defence to do any. A player can **Concede** on their turn instead: their army leaves the
+   flag scores for its army at the end of that army's turns, 1 at first, then 2, then 3 in the last third of the battle; in King of the Hill and Capture the Flags, each player scores for what they hold
+   at the end of their own turn. Every close-combat attack does at least 1 hit; fire must beat the defence to do any. A player can **Concede** on their turn instead: their army leaves the
    field and they can't win; with one other army left, the battle ends. **End turn** opens a box, **Review and send your
    turn**, showing first which of your units the enemy could strike, then what each unit was ordered to do (warning of
    one that would be isolated), exactly what your turn will do, and the link for the next player, with buttons to copy, email or share it. It also
@@ -124,11 +124,11 @@ named on the map, and in games of three or more the bar numbers the players in t
 - **Random events**: each player holds a hand of event cards, hidden from the others until played. You start
   with three; each battle turn you draw one and, at any point in the turn, play one of your hand, whichever you
   choose (it acts on the whole turn, and you can change it until you end the turn), or discard one unseen
-  instead, keeping two for later:
+  instead, which brings the cheapest unit of your army into the middle of your starting zone:
   Fresh orders or Weary troops (move further or less), Steady aim, Dig in, Rousing drums, Supply wagons (a
-  damaged unit recovers), Rain (no fording, slow marsh), Fog (no fire beyond 2 hexes), Reinforcements beside your
-  weakest unit if you're in last place, or **Hold back**: you wait, the others move first, and you move last (never twice in a row)
-  that round. A card says exactly what it does before you give orders, so attacks stay
+  damaged unit recovers), Rain (no fording, slow marsh), Fog (no fire beyond 2 hexes), Reinforcements (two units beside your
+  weakest unit, one of them stronger if you're in last place), or **Hold back**: you wait, the others move first, and you move last (never twice in a row)
+  that round. Nobody is knocked out: a player with no units left still draws cards and can discard them for new units. A card says exactly what it does before you give orders, so attacks stay
   exact; the line above the map has **Your cards**, and names the card you played. Cards
   are drawn with a key your browser holds, so nobody can foresee or choose them; the **📱 Other device** button backs it
   up, to play the game from another device.

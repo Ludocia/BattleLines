@@ -22,10 +22,17 @@ export function openDialog(title: string, bodyHtml: string, onClose?: () => void
   dlg.innerHTML = `<div class="dlg-head"><h2>${esc(title)}</h2><button type="button" class="dlg-x" data-dialog-close aria-label="Close">×</button></div>
     <div class="dlg-body">${bodyHtml}</div>`;
   document.body.append(dlg);
-  const close = () => { if (dlg.open) dlg.close(); };
   // #230: closing gives focus back to what had it, and the browser scrolls that into view (on a phone, the page
-  // jumped to the top): the page goes back to where it was when the dialog opened.
-  const x = window.scrollX, y = window.scrollY;
+  // jumped to the top): the page goes back to where it was. #253: where it was just before closing, not when the
+  // dialog opened: the page can move behind an open dialog (the map scrolling into place at the start of a turn),
+  // and going back to the older place jumped it.
+  let x = window.scrollX, y = window.scrollY;
+  const keep = () => { x = window.scrollX; y = window.scrollY; };
+  // Every way of closing it: the × and Close buttons, Escape, and the screens' own buttons that call close().
+  const shut = dlg.close.bind(dlg);
+  dlg.close = (value?: string) => { keep(); shut(value); };
+  const close = () => { if (dlg.open) dlg.close(); };
+  dlg.addEventListener('cancel', keep);
   // #239: unless the screen behind was replaced meanwhile (a card played from the dialog): the new screen has put
   // the page where it should be, and the close event comes after it, so going back would move the map.
   const behind = document.getElementById('mapwrap') ?? document.getElementById('app')?.firstElementChild ?? null;

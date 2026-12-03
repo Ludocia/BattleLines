@@ -176,9 +176,9 @@ export interface Scenario {
 export const HILL_TARGET = 5;
 /** Capture the Flags: points for each enemy flag held at the end of your turn. */
 export const FLAG_POINTS = 2;
-/** Hold the Field (#217): what each flag scores at the end of every round. A placeholder until the lead settles it. */
+/** Hold the Field (#217): what each flag scores at the end of its army's turn (#255). A placeholder until the lead settles it. */
 export const HOLD_FLAG_POINTS = 1;
-/** Hold the Field's flags rise in value toward the end (#242): the battle in thirds, scoring 1, 2, then 3 a round. */
+/** Hold the Field's flags rise in value toward the end (#242): the battle in thirds, scoring 1, 2, then 3 a turn. */
 export const FLAG_STAGES = 3;
 export function holdFlagPoints(round: number, turnLimit: number): number {
   return HOLD_FLAG_POINTS + Math.min(FLAG_STAGES - 1, Math.floor(((Math.max(1, round) - 1) * FLAG_STAGES) / Math.max(1, turnLimit)));
@@ -192,13 +192,13 @@ export function flagStageStarts(turnLimit: number): number[] {
 
 export const SCENARIOS: Record<string, Scenario> = {
   hold: { id: 'hold', name: 'Hold the Field', objectives: 'choose',
-    description: `Objectives round the centre of the battle. End a unit's move on an objective to plant your flag there; it stays, even when the unit leaves, until an enemy unit ends its move there. At the end of every round each flag scores for its player: ${HOLD_FLAG_POINTS} a round in the first third of the battle, ${HOLD_FLAG_POINTS + 1} in the second, ${HOLD_FLAG_POINTS + 2} in the last. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one.` },
+    description: `Objectives round the centre of the battle. End a unit's move on an objective to plant your flag there; it stays, even when the unit leaves, until an enemy unit ends its move there. At the end of each of your turns, each of your flags scores for you: ${HOLD_FLAG_POINTS} a round in the first third of the battle, ${HOLD_FLAG_POINTS + 1} in the second, ${HOLD_FLAG_POINTS + 2} in the last. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one.` },
   hill: { id: 'hill', name: 'King of the Hill', objectives: 'centre',
-    description: `One objective at the centre. At the end of each round, whoever holds it scores 1: the first to ${HILL_TARGET} wins at once.` },
+    description: `One objective at the centre. At the end of your turn, if you hold it, you score 1: the first to ${HILL_TARGET} wins at once.` },
   annihilation: { id: 'annihilation', name: 'Annihilation', objectives: 'none',
     description: 'No objectives. Score the point value of every enemy unit you destroy, or that breaks and disbands.' },
   flags: { id: 'flags', name: 'Capture the Flags', objectives: 'flags',
-    description: `Each player has a flag in front of their starting zone. At the end of each round, every player scores ${FLAG_POINTS} for each enemy flag they hold. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one.` },
+    description: `Each player has a flag in front of their starting zone. At the end of your turn, you score ${FLAG_POINTS} for each enemy flag you hold. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one.` },
   decisive: { id: 'decisive', name: 'Decisive Ground', objectives: 'choose',
     description: 'Objectives round the centre of the battle, scored only when the battle ends: each player scores 1 for each objective they hold. Bringing down an enemy unit scores at once: more for a weaker unit beating a stronger one.' },
 };

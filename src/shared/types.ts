@@ -380,7 +380,7 @@ export interface PlayerView {
   /** How many event cards each player holds (#199); what they are is hidden (#204). */
   handSizes: Record<PlayerId, number>;
   /** Each unit's move, fire range, defence and morale with the event cards in force (#193), where they differ from its datasheet. */
-  modified: Record<UnitId, Pick<Datasheet, 'move' | 'range' | 'defence' | 'morale'>>;
+  modified: Record<UnitId, Pick<Datasheet, 'move' | 'range' | 'defence' | 'morale' | 'fire'>>;
   /** Random events (#176): whether the game has them, the cards in force, and the weather they make; the era, for the cards' names. */
   era: string;
   events: boolean;

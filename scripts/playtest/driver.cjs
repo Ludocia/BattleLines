@@ -62,7 +62,7 @@ let n = 0;
         else { await page.mouse.move(a.x ?? 640, a.y ?? 400); await page.mouse.wheel(a.dx ?? 0, a.dy ?? 0); }
         break;
       case 'fill': await page.locator(`[name="${a.name}"]`).nth(a.index ?? 0).fill(a.value); break;
-      case 'select': await page.locator(a.selector ?? `select[name="${a.name}"]`).first().selectOption({ label: a.label }); break;
+      case 'select': await page.locator(a.selector ?? `select[name="${a.name}"], select[aria-label="${a.name}"]`).first().selectOption({ label: a.label }); break; // #254: unnamed selects by aria-label
       case 'key': await page.keyboard.press(a.key); break;
       case 'wait': await page.waitForTimeout(a.ms ?? 500); break;
       default: throw new Error('unknown action ' + a.do);

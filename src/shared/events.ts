@@ -39,7 +39,7 @@ export const CARDS: Record<string, EventCard> = {
   weary: { id: 'weary', name: 'Weary troops', names: { ww2: 'Fuel shortage' }, scope: 'army', turns: 1,
     text: 'The next player\'s units move 1 hex less on their next turn (at least 1).' },
   aim: { id: 'aim', name: 'Steady aim', scope: 'army', turns: 1,
-    text: `Your units that fire have +1 fire and reach 1 hex further this turn. Fire beyond 2 hexes is weaker (−1 a hex), and Fog still caps the range at ${FOG_MAX_RANGE}.` },
+    text: `Your units that fire have +1 fire and reach 1 hex further this turn. Fire beyond 3 hexes is weaker (−1 a hex), and Fog still caps the range at ${FOG_MAX_RANGE}.` },
   digin: { id: 'digin', name: 'Dig in', scope: 'army', turns: 2,
     text: 'Your units have +1 defence until your next turn ends.' },
   drums: { id: 'drums', name: 'Rousing drums', names: { ww2: 'Good news from home' }, scope: 'army', turns: 2,
@@ -51,7 +51,7 @@ export const CARDS: Record<string, EventCard> = {
   fog: { id: 'fog', name: 'Fog', scope: 'battlefield', turns: 2, weather: 'fog',
     text: `No unit can fire further than ${FOG_MAX_RANGE} hexes. For everyone, until your next turn ends; it replaces other weather.` },
   reinforce: { id: 'reinforce', name: 'Reinforcements', scope: 'army', turns: 0,
-    text: `The cheapest unit of your army joins you, next to your weakest unit. If you are last in points of the players still in the battle (a tie counts, unless everyone is level), the dearest unit of up to ${REINFORCE_LAST_POINTS} points joins instead.` },
+    text: `Two units join you, next to your weakest unit: the two cheapest of your army. If you are last in points (a tie counts, unless everyone is level), one is the dearest unit of up to ${REINFORCE_LAST_POINTS} points instead.` },
   last: { id: 'last', name: 'Hold back', scope: 'none', turns: 0,
     text: 'You wait: the others move first, and your turn comes at the end of this round. If you move last already, it has no effect. You never move twice in a row: if you would lead the next round, the next player goes first.' },
 };
@@ -112,11 +112,13 @@ export const canPlay = (state: GameState) => !!state.events && state.phase === '
 export const mustPlay = canPlay;
 /** The seating order, or the order Hold back cards have made (#191). */
 export const turnOrder = (state: GameState) => state.order ?? state.players.map((_, i) => i);
-const hasUnits = (state: GameState, p: number) => state.units.some((u) => u.owner === state.players[p].id && u.strength > 0);
+/** Whether a player is still in the battle (#249): everyone but a player who conceded, with units or without. */
+export const inBattle = (state: GameState, p: number) => !(state.conceded ?? []).includes(state.players[p].id);
+const hasUnits = inBattle;
 
 /** Whether a player is in last place (#176): nobody still in the battle has fewer points, and someone has more. */
 export function inLastPlace(state: GameState, player: PlayerId): boolean {
-  const live = state.players.filter((p) => state.units.some((u) => u.owner === p.id && u.strength > 0)).map((p) => p.id);
+  const live = state.players.filter((_, i) => inBattle(state, i)).map((p) => p.id); // #249: with units or without
   const mine = state.scores[player] ?? 0;
   return live.every((id) => (state.scores[id] ?? 0) >= mine) && live.some((id) => (state.scores[id] ?? 0) > mine);
 }
@@ -176,7 +178,11 @@ export function playEvent(prev: GameState, play: CardPlay): { state: GameState; 
     ev.hands[p].splice(play.j, 1);
     ev.played = true;
     ev.drawn = true;
-    return { state, events: [{ type: 'card', player: me, card: '', round: state.turn, discard: true } satisfies CardEvent] };
+    const events: GameEvent[] = [{ type: 'card', player: me, card: '', round: state.turn, discard: true } satisfies CardEvent];
+    // #249: a discard cashes the card in for the cheapest unit of the army, in the middle of the starting zone.
+    const arrived = reinforceAtZone(state, me);
+    if (arrived) events.push(arrived);
+    return { state, events };
   }
   const root = ev.roots?.[p] ?? '';
   if (!slot || !CARDS[play.card] || !checkProof(root, slot.t, slot.i, play) || cardAt(state, p, slot, play.s) !== play.card) throw new Error('That card isn\'t in this player\'s hand.');
@@ -200,9 +206,11 @@ export function playEvent(prev: GameState, play: CardPlay): { state: GameState; 
     } else played.note = 'no player moves after you this battle';
   } else if (c.turns > 0) ev.active.push({ card, owner: me, turns: c.turns } satisfies ActiveEvent);
   if (card === 'reinforce') {
-    const arrived = reinforce(state, me);
-    if (arrived) events.push(arrived);
-    else played.note = 'no free hex for it';
+    // #249: two units, so the card is worth more than a discard's one.
+    const first = reinforce(state, me, true);
+    const second = reinforce(state, me, false);
+    for (const a of [first, second]) if (a) events.push(a);
+    if (!first && !second) played.note = 'no free hex for them';
   }
   if (card === 'supply') {
     // Every damaged unit regains 1 (#235); with none damaged, the army digs in instead (as Dig in).
@@ -240,13 +248,46 @@ export function playEvent(prev: GameState, play: CardPlay): { state: GameState; 
   return { state, events };
 }
 
-/** Reinforcements: the cheapest unit of the player's army, on the free zone hex nearest the centre. */
-function reinforce(state: GameState, player: PlayerId): ReinforceEvent | null {
-  const army = ERAS[state.era]?.armies.find((a) => a.id === state.armies[player]);
-  if (!army) return null;
+/** The units of a player's army, cheapest first. */
+const armyByCost = (state: GameState, player: PlayerId) =>
+  Object.entries(ERAS[state.era]?.armies.find((a) => a.id === state.armies[player])?.units ?? {})
+    .sort(([a, x], [b, y]) => x.points - y.points || a.localeCompare(b));
+
+/** A new unit of `type` for `player` at `hex`. */
+function addUnit(state: GameState, player: PlayerId, type: string, hex: HexKey): ReinforceEvent {
+  const ds = state.datasheets[type];
+  const count = state.units.filter((u) => u.owner === player && u.type === type).length;
+  const id = `u${state.units.length + 1}`;
+  state.units.push({ id, owner: player, type, name: `${ds.name} ${count + 1}`, hex, facing: facingToward(hex, CENTRE), strength: ds.strength });
+  return { type: 'reinforce', unit: id, owner: player, unitType: type, hex };
+}
+
+/**
+ * A discard's unit (#249): the cheapest of the player's army, on the free hex nearest the middle of their starting
+ * zone (the zone hex with the least total distance to the rest).
+ */
+export function reinforceAtZone(state: GameState, player: PlayerId): ReinforceEvent | null {
+  const type = armyByCost(state, player)[0]?.[0];
+  if (!type) return null;
+  const side = state.players.find((p) => p.id === player)!.side;
+  const zone = startingZone(MAP_SIZES[state.size], side, state.players.length);
+  if (!zone.length) return null;
+  const middle = [...zone].sort((a, b) => zone.reduce((n, h) => n + distance(a, h), 0) - zone.reduce((n, h) => n + distance(b, h), 0) || a.localeCompare(b))[0];
+  const taken = new Set(state.units.filter((u) => u.strength > 0).map((u) => u.hex));
+  const hex = zone.filter((h) => !taken.has(h) && !terrainAt(state.map, h).impassable)
+    .sort((a, b) => distance(a, middle) - distance(b, middle) || a.localeCompare(b))[0];
+  return hex ? addUnit(state, player, type, hex) : null;
+}
+
+/**
+ * Reinforcements: a unit of the player's army next to their weakest unit, on the free hex fewest enemies are next to.
+ * The cheapest, or with `best` for a player in last place, the dearest of up to REINFORCE_LAST_POINTS.
+ */
+function reinforce(state: GameState, player: PlayerId, best: boolean): ReinforceEvent | null {
   // #235: everyone gets the cheapest unit; the player in last place, the dearest up to REINFORCE_LAST_POINTS.
-  const byCost = Object.entries(army.units).sort(([a, x], [b, y]) => x.points - y.points || a.localeCompare(b));
-  const last = inLastPlace(state, player);
+  const byCost = armyByCost(state, player);
+  if (!byCost.length) return null;
+  const last = best && inLastPlace(state, player);
   const type = (last ? [...byCost].reverse().find(([, u]) => u.points <= REINFORCE_LAST_POINTS) : byCost[0])?.[0] ?? byCost[0]?.[0];
   if (!type) return null;
   const side = state.players.find((p) => p.id === player)!.side;
@@ -266,11 +307,7 @@ function reinforce(state: GameState, player: PlayerId): ReinforceEvent | null {
     ?? startingZone(MAP_SIZES[state.size], side, state.players.length).filter(free)
       .sort((a, b) => distance(a, CENTRE) - distance(b, CENTRE) || a.localeCompare(b))[0];
   if (!hex) return null;
-  const ds = state.datasheets[type];
-  const count = state.units.filter((u) => u.owner === player && u.type === type).length;
-  const id = `u${state.units.length + 1}`;
-  state.units.push({ id, owner: player, type, name: `${ds.name} ${count + 1}`, hex, facing: facingToward(hex, CENTRE), strength: ds.strength });
-  return { type: 'reinforce', unit: id, owner: player, unitType: type, hex };
+  return addUnit(state, player, type, hex);
 }
 
 /**
@@ -304,8 +341,8 @@ export function endOfTurnEvents(state: GameState, player: PlayerId): void {
   if (!ev) return;
   ev.deferred = ev.deferred.filter((i) => state.players[i].id !== player);
   ev.played = false;
-  // A card whose owner is out of the battle would never count down: it ends now.
-  const live = new Set(state.units.filter((u) => u.strength > 0).map((u) => u.owner));
+  // A card whose owner is out of the battle (conceded) would never count down: it ends now.
+  const live = new Set(state.players.filter((_, i) => inBattle(state, i)).map((p) => p.id));
   ev.active = ev.active.map((a) => (a.owner === player ? { ...a, turns: a.turns - 1 } : a)).filter((a) => a.turns > 0 && live.has(a.owner));
   ev.drawn = false;
 }

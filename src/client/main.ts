@@ -235,7 +235,7 @@ function sendText(state: GameState, link: GameLink, events: GameEvent[]): Sendin
   const subject = finished ? `Battle Lines: ${link.name} — the battle is over`
     : `Battle Lines: ${link.name} — ${deploying ? 'your turn to deploy' : 'your move'}, ${next}`;
   // Players out of the battle (#191) follow it by link: they're sent each turn's link too.
-  const out = state.players.filter((p) => !state.units.some((u) => u.owner === p.id && u.strength > 0)).map((p) => link.players[playerIndex(p.id)]);
+  const out = state.players.filter((p) => (state.conceded ?? []).includes(p.id)).map((p) => link.players[playerIndex(p.id)]); // #249: only by conceding
   const watchers = deploying || finished ? '' : out.join(' and ');
   const watch = watchers ? ` Send it to ${watchers} too: out of the battle, they follow it by link.` : '';
   const held = events.some((e) => e.type === 'card' && e.card === 'last' && e.effect); // #249: a last player's Hold back has no effect
@@ -468,12 +468,13 @@ function createdScreen(game: Game, hash: string): void {
   document.getElementById('deploy-now')!.onclick = () => deployScreen(game);
 }
 
-/** Players out of the battle (#190, #191): they keep their points and follow the battle by link. */
+/** A player with no units left (#249): how to get more. */
 function outLine(game: Game): string {
+  // #249: nobody is knocked out; a player with no units left is told how to get more.
   const { state, link } = game;
   if (state.phase !== 'battle') return '';
-  const out = state.players.filter((p) => !state.units.some((u) => u.owner === p.id && u.strength > 0) && !(state.conceded ?? []).includes(p.id));
-  return out.map((p) => `${link.players[playerIndex(p.id)]} is out of the battle, keeping ${state.scores[p.id]} point${state.scores[p.id] === 1 ? '' : 's'}: if that's you, this link lets you follow the battle to the end. `).join('');
+  const me = state.players[state.current];
+  return state.units.some((u) => u.owner === me.id && u.strength > 0) ? '' : `${link.players[state.current]} has no units left: discarding a card, or playing Reinforcements, brings new ones. `;
 }
 
 /** Someone opened a game link: show the battlefield and whose turn it is. */
@@ -484,7 +485,7 @@ function gameScreen(game: Game, hash: string): void {
   const who = link.players[state.current];
   // #247: a player out of the battle follows it by link; their browser holds their own hand's secret but not this
   // player's, so it's theirs watching: no "Play X's turn" button (a shared browser holds every player's).
-  const outIds = state.phase === 'battle' ? state.players.filter((p) => !state.units.some((u) => u.owner === p.id && u.strength > 0)).map((p) => playerIndex(p.id)) : [];
+  const outIds = state.phase === 'battle' ? state.players.filter((p) => (state.conceded ?? []).includes(p.id)).map((p) => playerIndex(p.id)) : [];
   const watcher = !!link.ev && !secretFor(link, state.current) ? outIds.find((i) => i !== state.current && secretFor(link, i)) : undefined;
   mountBoard(app, {
     gameName: link.name,
@@ -544,7 +545,7 @@ function threatsFor(state: GameState, viewer: PlayerId): NonNullable<BoardContex
     const twice: PlayerId[] = [];
     let movers: Set<PlayerId> | null = null; // #239: only players who move before the viewer's next turn threaten
     if (resolved && !after.finished && !again) {
-      const live = (i: number) => after.units.some((u) => u.owner === after.players[i].id && u.strength > 0);
+      const live = (i: number) => !(after.conceded ?? []).includes(after.players[i].id); // #249: with units or without
       const order = turnOrder(after);
       const rest = order.slice(order.indexOf(after.current));
       // The seating order returns next round (#217), but nobody moves twice in a row (#249).
@@ -724,7 +725,7 @@ function startTurn(game: Game): void {
   const fresh = hand.slice(hand.length - count).map((h) => `<b>${esc(cardName(h.card, game.state.era))}</b>`);
   openDialog(count > 1 ? 'Your first event cards' : 'You drew an event card', `<p>${count > 1 ? `Your first hand: ${fresh.join(', ')}.` : `You drew ${fresh[0] ?? 'a card'}.`}
       You hold ${hand.length} cards, hidden from the other players. <b>Every turn you play one or discard one</b> (a discarded card
-      does nothing), at any point in the turn, from the line above the map: a card played acts on all of this turn's moves and attacks, and
+      brings the cheapest unit of your army, in the middle of your starting zone), at any point in the turn, from the line above the map: a card played acts on all of this turn's moves and attacks, and
       you can change it until you end the turn. You keep the other ${HAND_MAX - 1}, and draw one at the start of each turn.</p>${wearyLine(drawn.state)}
     <p class="small">Nobody could see your cards coming or change them; the others see only how many you hold.</p>
     <div class="row dlg-buttons"><button data-dialog-close>Look at the map</button></div>`);
@@ -747,7 +748,7 @@ function cardHint(state: GameState, card: string, names: string[] = []): string 
   const me = state.players[p].id;
   // #235: every card does something now; the hints say which way it goes.
   if (card === 'supply' && !state.units.some((u) => u.owner === me && u.strength > 0 && u.strength < state.datasheets[u.type].strength)) return 'None of your units is damaged, so your army digs in.';
-  if (card === 'reinforce') return inLastPlace(state, me) ? 'You are in last place of the players still in the battle: a stronger unit joins.' : 'You are not in last place of the players still in the battle: the cheapest unit joins.';
+  if (card === 'reinforce') return inLastPlace(state, me) ? 'You are in last place: the cheapest unit and a stronger one join.' : 'You are not in last place: the two cheapest units join.';
   if (card === 'aim') {
     // Playtest 12: Steady aim with nothing to shoot at. A unit that fires could use it if an enemy is within its move,
     // its range and the extra hex.
@@ -807,7 +808,7 @@ function playScreen(game: Game, turn?: Turn, kept?: PlayerOrders): void {
   const hand = turn ? handOf(turn.drawn, me, turn.secret) : [];
   // A discard (#242) is unseen by the others, but its player knows which card went.
   const found = played?.events.find((e) => e.type === 'card') as CardEvent | undefined;
-  const ev = found?.discard && turn?.play ? { ...found, card: turn.play.card, note: 'discarded: it has no effect', effect: true } : found;
+  const ev = found?.discard && turn?.play ? { ...found, card: turn.play.card, note: 'discarded, for a new unit', effect: true } : found;
   // A card changed mid-turn (#212): check the orders kept against the new position, and say which no longer stand.
   let orders = kept;
   let message: string | undefined;

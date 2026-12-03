@@ -32,7 +32,7 @@
 
    1. <a id="4.1"></a>Statistics should cover only battles played under the current combat rules ([DV-03-M2](DV-03-M2%20Machine%20instructions%20for%20evaluating%20unit%20point%20values.md) §3.1). Record here each link version that changes combat or the datasheets (other than points).
 
-   2. <a id="4.2"></a>Version 29 (#235): units priced by strength, holding after combat. Version 30 (#242) changed cards and flag values, not combat. Use `--from-version 29`.
+   2. <a id="4.2"></a>Version 29 (#235): units priced by strength, holding after combat. Version 30 (#242) changed cards and flag values, not combat. Version 31 (#249, #255) changed combat: fire falls off only beyond 3 hexes, and discards bring units. Use `--from-version 31`.
 
 5. <a id="5"></a>Unit points
 

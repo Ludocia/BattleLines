@@ -6,7 +6,7 @@
 import { neighbors, distance, line, isFacing, facingToward, arcOf } from './hex.js';
 import { terrainAt, elevationAt, onMap, neighboursOn, stepCost, stepProblem, hasRiver, hasBridge, fordsRiver, RIVER_ATTACK, BRIDGE_ATTACK } from './terrain.js';
 import { HILL_TARGET, FLAG_POINTS, holdFlagPoints } from './setup.js';
-import { withEvents, weatherOf, mustDraw, mustPlay, endOfTurnEvents, turnOrder, nextRoundOrder } from './events.js';
+import { withEvents, weatherOf, mustDraw, mustPlay, endOfTurnEvents, turnOrder, nextRoundOrder, inBattle } from './events.js';
 import type {
   AttackEvent, Datasheet, Facing, GameEvent, GameState, MoraleEvent, ScoreEvent, TallyLine, HexKey, PlayerId, PlayerOrders, PlayerView, Unit, UnitId, VisibleUnit,
 } from './types.js';
@@ -276,7 +276,7 @@ export const hitsFor = (attack: number, defence: number, ranged = false) =>
 /** Worn down (#73, #106): attack, close or fire, falls by 1 for every this many points of strength lost. */
 export const WEAR_STEP = 2;
 /** Fire at this many hexes or fewer is at full strength; −1 for each hex beyond. */
-export const FIRE_FULL_RANGE = 2;
+export const FIRE_FULL_RANGE = 3; // #255: fire falls off only beyond 3 hexes (2 until version 31)
 
 type AttackResult = Pick<AttackEvent, 'ranged' | 'arc' | 'tally' | 'attack' | 'defence' | 'hits'>;
 
@@ -526,28 +526,27 @@ export function holderOf(state: GameState, hex: HexKey): PlayerId | null {
 const addScore = (state: GameState, events: GameEvent[], e: Omit<ScoreEvent, 'type'>) => { state.scores[e.player] += e.points; events.push({ type: 'score', ...e }); };
 
 /**
- * Holding scores once a round (#77): when the last player's turn ends, every player scores for the
- * objective they hold then (King of the Hill), the flags they have planted (Hold the Field, #217), or the enemy
- * flags they hold (Capture the Flags).
+ * Holding scores at the end of each player's own turn (#255; once a round for everyone at its end before version
+ * 31): the player scores for the objective they hold then (King of the Hill), the flags they have planted (Hold the
+ * Field, #217), or the enemy flags they hold (Capture the Flags). Each player scores once a round, as before, but
+ * nobody's holding depends on who moves last in the round.
  */
-function scoreRound(state: GameState, events: GameEvent[]): void {
-  for (const p of state.players) {
-    if (state.scenario === 'hill') {
-      for (const hex of state.objectives) if (holderOf(state, hex) === p.id) addScore(state, events, { player: p.id, points: 1, reason: 'hold', hex });
-    } else if (state.scenario === 'hold') {
-      // Hold the Field (#217): each flag scores at the end of every round, while its side is in the battle (#191).
-      // Each flag is worth more as the battle goes on (#242).
-      const points = holdFlagPoints(state.turn, state.turnLimit);
-      state.objectives.forEach((hex, i) => { if (state.claims[i] === p.id && hasUnits(state, p.id)) addScore(state, events, { player: p.id, points, reason: 'hold', hex }); });
-    } else if (state.scenario === 'flags') {
-      state.objectives.forEach((hex, i) => {
-        if (state.objectiveOwners[i] !== p.id && holderOf(state, hex) === p.id) addScore(state, events, { player: p.id, points: FLAG_POINTS, reason: 'flag', hex });
-      });
-    }
+function scoreHolding(state: GameState, p: PlayerId, events: GameEvent[]): void {
+  if (state.scenario === 'hill') {
+    for (const hex of state.objectives) if (holderOf(state, hex) === p) addScore(state, events, { player: p, points: 1, reason: 'hold', hex });
+  } else if (state.scenario === 'hold') {
+    // Hold the Field (#217): each flag scores while its player is in the battle. Each flag is worth more as the
+    // battle goes on (#242).
+    const points = holdFlagPoints(state.turn, state.turnLimit);
+    state.objectives.forEach((hex, i) => { if (state.claims[i] === p) addScore(state, events, { player: p, points, reason: 'hold', hex }); });
+  } else if (state.scenario === 'flags') {
+    state.objectives.forEach((hex, i) => {
+      if (state.objectiveOwners[i] !== p && holderOf(state, hex) === p) addScore(state, events, { player: p, points: FLAG_POINTS, reason: 'flag', hex });
+    });
   }
 }
 
-/** Scoring at the end of a turn: Annihilation's points for units brought down. Holding scores once a round (scoreRound). */
+/** Scoring at the end of a turn: points for units brought down. Holding scores in scoreHolding. */
 function resolveScoring(state: GameState, scorer: PlayerId, events: GameEvent[]): void {
   const score = (e: Omit<ScoreEvent, 'type'>) => addScore(state, events, e);
   if (state.scenario === 'annihilation') {
@@ -597,7 +596,8 @@ export interface TurnResolution {
 }
 
 export const currentPlayer = (state: GameState): PlayerId => state.players[state.current].id;
-const hasUnits = (state: GameState, id: PlayerId) => state.units.some((u) => u.owner === id && u.strength > 0);
+/** The players still in the battle (#249): every player who hasn't conceded, with units or without. */
+const inPlay = (state: GameState) => new Set(state.players.map((p) => p.id).filter((id) => !(state.conceded ?? []).includes(id)));
 
 /**
  * Resolve the current player's turn: their units move (and turn), then attack, then score.
@@ -610,7 +610,6 @@ export function resolvePlayerTurn(prevState: GameState, orders: PlayerOrders): T
   if (mustPlay(prevState)) throw new Error('The player must play an event card first.'); // #199, #226
   const state = structuredClone(prevState);
   const active = currentPlayer(state);
-  const before = new Set(alive(state).map((u) => u.owner));
   const events: GameEvent[] = [];
   const valid = validateOrders(state, active, orders).orders;
   const struck = new Set<UnitId>(); // units hit by free attacks while moving (#33), for morale
@@ -618,8 +617,9 @@ export function resolvePlayerTurn(prevState: GameState, orders: PlayerOrders): T
   resolveCombat(state, active, valid, events, struck);
   resolveScoring(state, active, events);
   endOfTurnEvents(state, active);
-  // A player whose last unit is gone is out of the battle (#190), and keeps their points (#191).
-  for (const p of state.players) if (before.has(p.id) && !hasUnits(state, p.id)) events.push({ type: 'out', player: p.id, points: state.scores[p.id] });
+  // #255: the player scores for what they hold at the end of their own turn.
+  if (inPlay(state).size > 1) scoreHolding(state, active, events);
+  // #249: a player whose last unit is gone stays in the battle: cards bring them new units.
   finishTurn(state, events);
   return { state, events };
 }
@@ -653,7 +653,7 @@ function finishTurn(state: GameState, events: GameEvent[], conceded = false): vo
   for (let i = 1; i <= n; i++) {
     if (pos + i >= n) wrapped = true;
     const idx = order[(pos + i) % n];
-    if (hasUnits(state, state.players[idx].id)) { next = idx; break; }
+    if (inBattle(state, idx)) { next = idx; break; }
   }
   if (wrapped && state.events) state.events.deferred = [];
   // Hold back lasts the round it's played in (#217): a new round starts in the seating order again, except that
@@ -661,11 +661,9 @@ function finishTurn(state: GameState, events: GameEvent[], conceded = false): vo
   if (wrapped) {
     const order = nextRoundOrder(state, state.current);
     state.order = order.every((x, i) => x === i) ? undefined : order;
-    next = order.find((i) => hasUnits(state, state.players[i].id)) ?? next;
+    next = order.find((i) => inBattle(state, i)) ?? next;
   }
-  const ownersAlive = new Set(alive(state).map((u) => u.owner));
-  // The round is over (#77): holding scores now, for every player.
-  if (wrapped && ownersAlive.size > 1) scoreRound(state, events);
+  const ownersAlive = inPlay(state);
   const hillWon = state.scenario === 'hill' && state.players.some((p) => state.scores[p.id] >= HILL_TARGET);
   if (ownersAlive.size <= 1 || hillWon || (wrapped && state.turn >= state.turnLimit)) {
     // Decisive Ground: the objectives count once, when the battle ends. (Hold the Field's flags score every round, #217.)
@@ -676,7 +674,7 @@ function finishTurn(state: GameState, events: GameEvent[], conceded = false): vo
         if (holder && ownersAlive.has(holder)) { state.scores[holder] += pts; events.push({ type: 'score', player: holder, points: pts, reason: 'final', hex }); }
       });
     }
-    // Every player who didn't concede can win (#191): one knocked out keeps the points they scored.
+    // Every player who didn't concede can win (#191).
     const can = (id: PlayerId) => !(state.conceded ?? []).includes(id);
     const best = Math.max(...state.players.map((p) => (can(p.id) ? state.scores[p.id] : -Infinity)));
     // The most points wins, ties share the victory; in King of the Hill, the most points once someone reaches the target.
@@ -684,7 +682,7 @@ function finishTurn(state: GameState, events: GameEvent[], conceded = false): vo
     state.finished = true;
     state.result = {
       winners,
-      reason: hillWon ? `Held the hill for ${HILL_TARGET} rounds.` : ownersAlive.size <= 1 ? (conceded ? 'The other side conceded.' : 'Only one army remains.') : 'Turn limit reached.',
+      reason: hillWon ? `Held the hill for ${HILL_TARGET} rounds.` : ownersAlive.size <= 1 ? 'The other side conceded.' : 'Turn limit reached.',
     };
     events.push({ type: 'gameover', ...state.result });
   }
@@ -730,14 +728,15 @@ export function boardView(state: GameState, viewer: PlayerId | null): PlayerView
     events: !!state.events,
     active: state.events?.active ?? [],
     weather: weatherOf(state),
-    eliminated: state.phase === 'deploy' ? [] : state.players.filter((p) => !alive(state).some((u) => u.owner === p.id)).map((p) => p.id),
+    // #249: nobody is knocked out; only a player who conceded is out of the battle.
+    eliminated: state.phase === 'deploy' ? [] : state.conceded ?? [],
     conceded: state.conceded ?? [],
     order: turnOrder(state).map((i) => state.players[i].id),
     handSizes: Object.fromEntries(state.players.map((p, i) => [p.id, state.events?.hands[i]?.length ?? 0])),
     modified: Object.fromEntries(alive(state).flatMap((u) => {
       const ds = state.datasheets[u.type];
       const x = stats(state, u);
-      return x === ds ? [] : [[u.id, { move: x.move, range: x.range, defence: x.defence, morale: x.morale }]];
+      return x === ds ? [] : [[u.id, { move: x.move, range: x.range, defence: x.defence, morale: x.morale, fire: x.fire }]]; // #253: fire too
     })),
   };
 }
