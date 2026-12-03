@@ -6,20 +6,39 @@ battlefield, and there are no dice: the page shows exactly what your orders will
 turn. These rules describe the game as it plays on the [live site](https://ludocia.github.io/BattleLines/).
 
 <!-- generated:version -->
-These rules are version **30**, the same as the game's link version: a link from another version won't open.
+These rules are version **30**, the same as the game's link version: a link from another version won't open. If one doesn't, reload the page first, in case your browser kept an older copy of the game; if it still won't, the game was started before the rules changed and can't be continued, so start a new one.
 <!-- /generated -->
 
 The numbers in these rules are placeholders while the game is being playtested, and will change.
 
+## Your first game in two minutes
+
+1. **Open the link** you were sent, read what has happened since your last turn, and press **Play**.
+2. **Play or discard a card.** You hold up to three event cards; every turn you play one (it acts on the
+   whole turn) or discard one (it does nothing).
+3. **Move.** Click one of your units, then a hex it can reach. Turn it with ⟲ ⟳ so it faces the enemy.
+4. **Attack.** With a unit selected, click an enemy: the page moves your unit to a good hex for it (ringed on
+   the map) and says how many hits it will do. Hits from the side or behind do more. Keep your units
+   near each other: one that strays from the main body breaks more easily.
+5. **Hold objectives.** End a move on an objective (a circle on the map) to plant your flag. Flags score
+   points every round, and more late in the battle.
+6. **End the turn.** The review shows exactly what will happen, starting with the units in danger. Press
+   **Copy link** and send it to the next player.
+
+The seven ideas below win most battles; the numbered sections are the full rules, to look things up in.
+
 ## How to fight
 
-New to wargames? These six ideas win most battles. The rest of the rules give the details.
+New to wargames? These seven ideas win most battles. The rest of the rules give the details.
 
 - **Facing, flanks and the rear.** Every unit faces one hexside, shown by the point on its counter. Hit
   it from the side (its **flank**) for +1, or from behind (its **rear**) for +2. Turning is free, so
   face your units toward the enemy at the end of each move (section 5).
 - **Gang up.** Each of your other units attacking the same enemy in the same turn adds +1, up to +2
   (**support**). Two units attacking together often destroy what one alone can't scratch.
+- **Beat the defence by a lot.** An attack does half the margin of its attack over the defence, rounded up:
+  attack 6 against defence 2 is 4, so 2 hits. Close combat always does at least 1 hit; fire that doesn't
+  beat the defence does none (sections 6 and 7). The page works it out for you before you order it.
 - **Ground is armour.** Woods, villages and ruins add their **cover** to a defender, and higher ground
   adds up to +2 to an attacker. Attacking across a river costs −2, so cross by a bridge or fire instead
   (sections 6 and 7).
@@ -282,18 +301,12 @@ brown high ground.
    battle, chosen at setup. **King of the Hill** has one, at the centre. **Capture the Flags** gives each
    player a flag, drawn in their colour, a little in front of their starting zone; holding your own
    flag scores nothing. **Annihilation** has none.
-5. **Objectives are placed fairly.** When the objectives can be shared out evenly, one goes at the centre
-   if need be, and the rest are spread through the gaps between the players, each the same number of hexes
-   from the two zones beside it. With two or three players every starting zone is then the same distances
-   from the objectives; with four, the nearer objectives are (a hex grid isn't square, so the furthest can
-   differ). Three objectives among four players, or five among three, can't be shared evenly: they are
-   spread round the centre as well as they can be. Each flag is the same distance in front of its zone.
-   Every objective stands on clear ground: open ground, a hill or a village, with no cliff on any of its
-   edges, and at least two sides a unit can come in by without fording a river.
-   The battlefield is also fair by **movement**, not just distance: every player needs about the same
-   movement to reach their nearest objective, and all of them, counting slow ground, climbs, roads and
-   bridges, and a stop at the bank for every river forded. The game draws battlefields until one is fair
-   (within 3 movement points), and keeps the fairest if none is.
+5. **Objectives are placed fairly.** They are spread round the centre in the gaps between the players, so every
+   player is about as far from them as the others: by movement, not just distance, counting slow ground, climbs,
+   roads and rivers. (Three objectives among four players, or five among three, can't be shared out exactly,
+   so they are spread as evenly as they can be.) Every objective stands on clear ground (open ground, a hill or
+   a village) that units can reach from at least two sides without fording a river or climbing a cliff. Each
+   flag in Capture the Flags is the same distance in front of its zone.
 6. **Units brought down.** A unit counts when it is destroyed or breaks. Units lost on your turn score for
    you; one of your units destroyed by a free attack as it disengages scores for that enemy.
    - In **Annihilation** each scores its full point value.
@@ -332,13 +345,13 @@ and some a lot:
 | **Fresh orders** (Fuel arrives in the Second World War) | 2 of 18 | 2 of 18 | your army | this turn | Your units move 1 hex further this turn. |
 | **Weary troops** (Fuel shortage in the Second World War) | 2 of 18 | 1 of 18 | the next player's army | their next turn | The next player's units move 1 hex less on their next turn (at least 1). |
 | **Steady aim** | 2 of 18 | 2 of 18 | your army | this turn | Your units that fire have +1 fire and reach 1 hex further this turn. Fire beyond 2 hexes is weaker (−1 a hex), and Fog still caps the range at 2. |
-| **Dig in** | 2 of 18 | 1 of 18 | your army | 2 of your turns | Your units have +1 defence from now until your next turn ends: through the other players' turns in between. |
-| **Rousing drums** (Good news from home in the Second World War) | 2 of 18 | 1 of 18 | your army | 2 of your turns | Your units have +2 morale from now until your next turn ends: through the other players' turns in between. |
-| **Supply wagons** (Supply trucks in the Second World War) | 2 of 18 | 2 of 18 | your army | instant | Each of your damaged units regains 1 strength (never above its full strength). If none is damaged, your units dig in instead: +1 defence from now until your next turn ends, through the other players' turns in between. |
-| **Rain** | 1 of 18 | 2 of 18 | the battlefield | 2 of your turns | Rivers are in flood: no unit can ford one (bridges still cross). Marsh costs 1 more to enter. Lasts until your next turn ends, for everyone. Replaces any weather in force, whoever played it. |
-| **Fog** | 1 of 18 | 2 of 18 | the battlefield | 2 of your turns | No unit can fire further than 2 hexes. Lasts until your next turn ends, for everyone. Replaces any weather in force, whoever played it. |
-| **Reinforcements** | 2 of 18 | 3 of 18 | your army | instant | The cheapest unit of your army joins you, next to your weakest unit. In last place (no player has fewer points; a tie for last counts, unless everyone is level), the dearest unit of up to 30 points joins instead. Points already scored count, not flags still to score. |
-| **Hold back** | 2 of 18 | 2 of 18 | the turn order | this round | You wait: the others move first, and your turn comes at the end of this round. Next round the usual order returns. If you move last already, you move first next round instead. |
+| **Dig in** | 2 of 18 | 1 of 18 | your army | 2 of your turns | Your units have +1 defence until your next turn ends. |
+| **Rousing drums** (Good news from home in the Second World War) | 2 of 18 | 1 of 18 | your army | 2 of your turns | Your units have +2 morale until your next turn ends. |
+| **Supply wagons** (Supply trucks in the Second World War) | 2 of 18 | 2 of 18 | your army | instant | Each of your damaged units regains 1 strength. If none is damaged, your units dig in instead: +1 defence until your next turn ends. |
+| **Rain** | 1 of 18 | 2 of 18 | the battlefield | 2 of your turns | Rivers flood, so no unit can ford one (bridges still cross), and marsh costs 1 more to enter. For everyone, until your next turn ends; it replaces other weather. |
+| **Fog** | 1 of 18 | 2 of 18 | the battlefield | 2 of your turns | No unit can fire further than 2 hexes. For everyone, until your next turn ends; it replaces other weather. |
+| **Reinforcements** | 2 of 18 | 3 of 18 | your army | instant | The cheapest unit of your army joins you, next to your weakest unit. If you are last in points of the players still in the battle (a tie counts, unless everyone is level), the dearest unit of up to 30 points joins instead. |
+| **Hold back** | 2 of 18 | 2 of 18 | the turn order | this round | You wait: the others move first, and your turn comes at the end of this round. If you move last already, you move first next round instead. |
 <!-- /generated -->
 
 1. **A card says exactly what it does, and for how long, as soon as it is played.** The card you played is
@@ -351,7 +364,8 @@ and some a lot:
    round move first, and your turn comes at the end of the round, without another card (you give orders then).
    It lasts **that round only**: next round the usual order returns. If two players hold back in one round,
    the first to play it moves second-last and the other last. If you already move last, you give orders at once, and you **move first next round** (the others
-   after you in the usual order).
+   after you in the usual order). Either way, if you lead the next round you get **two turns in a row**. A Weary
+   troops played on you still counts on your delayed turn.
 3. **Scope.** A card touches your own army (most cards) or the whole battlefield (the weather: Rain and
    Fog). Only one weather card is in force at a time: a new one replaces it.
 4. **Duration** counts the turns of the player who played it, including the one it is played in: a card that

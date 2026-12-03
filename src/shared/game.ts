@@ -183,7 +183,9 @@ export async function readGame(hashOrUrl: string): Promise<Game> {
   const fragment = hashOrUrl.includes('#') ? hashOrUrl.slice(hashOrUrl.indexOf('#') + 1) : hashOrUrl;
   // Skip the readable label (base64url data never contains "/"). Links without a label still work.
   const link = await decodeFragment<GameLink>(fragment.slice(fragment.lastIndexOf('/') + 1));
-  if (link?.v !== LINK_VERSION) throw new LinkError(`This link is from a different version of Battle Lines (v${link?.v ?? '?'}).`);
+  if (link?.v !== LINK_VERSION) throw new LinkError(`This link is from a different version of Battle Lines (v${link?.v ?? '?'}; this page plays v${LINK_VERSION}). ${
+    typeof link?.v === 'number' && link.v > LINK_VERSION ? 'Reload the page to get the newest version, then open the link again.'
+      : 'The game was started before the rules changed, so it can\'t be continued: start a new game from the home page.'}`);
   return { link, state: unpackState(link, link.s) };
 }
 

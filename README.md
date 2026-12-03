@@ -38,7 +38,7 @@ named on the map, and in games of three or more the bar numbers the players in t
      always optional, and moving or turning the unit cancels its attack, so pick the target last. An enemy it could
      attack only after moving has a dotted mark, and a crosshair marks each hex it could attack from: clicking that
      enemy moves the unit to the best hex for the attack, turned to face it.
-   The Rules page opens with **How to fight**, six ideas for a first battle, and the box that opens each of the
+   The Rules page opens with **Your first game in two minutes** and **How to fight**, seven ideas for a first battle, and the box that opens each of the
    first three rounds gives one of them as a tip. Until you have seen a battle through to the end, the **Coach**
    adds a tip to an order when it could go better (a unit left next to an enemy it isn't attacking, one that
    several enemies could gang up on, a flank attack in reach, a friend that could join in); the Coach button
@@ -78,7 +78,8 @@ named on the map, and in games of three or more the bar numbers the players in t
    flag scores at the end of every round, 1 at first, then 2, then 3 in the last third of the battle; in King of the Hill and Capture the Flags, every player scores for what they hold
    at the end of each round (after the last player's turn). Every close-combat attack does at least 1 hit; fire must beat the defence to do any. A player can **Concede** on their turn instead: their army leaves the
    field and they can't win; with one other army left, the battle ends. **End turn** opens a box, **Review and send your
-   turn**, showing exactly what your turn will do and the link for the next player, with buttons to copy, email or share it. It also
+   turn**, showing first which of your units the enemy could strike, then what each unit was ordered to do (warning of
+   one that would be isolated), exactly what your turn will do, and the link for the next player, with buttons to copy, email or share it. It also
    shows an **email card**: one of several battle pictures with a call to action ("Click here for your next
    turn"), and a short message you can edit, which starts as "Player 2, it's your turn." **Copy card** copies
    both: paste into an email (Gmail and others) and the picture opens the game. **Share…** and **Email…** send
