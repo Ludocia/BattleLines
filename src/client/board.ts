@@ -2262,7 +2262,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   function previewHtml(): string {
     const moving = myUnits().filter((u) => hasOrders(u.id)).length;
     // #218: the card played this turn, named in the review.
-    const card = ctx.played ? `<p class="small"><b>Your card:</b> ${esc(cardName(ctx.played.card, view.era))}${ctx.played.card === 'last' || !cardNote(ctx.played) ? '' : ` (${esc(cardNote(ctx.played))})`}.</p>`
+    const card = ctx.played ? `<p class="small"><b>Your card:</b> ${esc(cardName(ctx.played.card, view.era))}${(ctx.played.card === 'last' && !ctx.played.discard) || !cardNote(ctx.played) ? '' : ` (${esc(cardNote(ctx.played))})`}.</p>`
       : '';
     // #231: attacks that do more than destroying a target needs: one of them could go elsewhere.
     const spent = new Map<UnitId, AttackEvent[]>();
@@ -2577,7 +2577,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       // #218: a held-back turn has no card; say so.
       const held = ctx.heldBack ? '<span class="event-card"><b>Held-back turn:</b> no card this turn.</span> ' : '';
       const compact = smallScreen() || view.active.length > 1 || (!!p && view.active.length > 0);
-      const note = p && p.card !== 'last' ? cardNote(p) : '';
+      const note = p && (p.card !== 'last' || p.discard) ? cardNote(p) : ''; // #246: a discarded Hold back says so
       const mine = held + (p ? `<span class="event-card played" title="${esc(`${CARDS[p.card]?.text ?? ''}${note ? ` (${note})` : ''}`)}"><b>${compact && smallScreen() ? '🂠' : 'Your card:'}</b> ${esc(cardName(p.card, view.era))}${note && !compact ? ` (${esc(note)})` : p.discard ? ' (discarded)' : ''}</span> ${ctx.onPlayCard ? '<button class="link small" data-hands>Change</button> ' : ''}`
         : ctx.onPlayCard && n ? `<button class="small-btn hand-btn" data-hands>🂠 Your cards (${n})</button> ` : '');
       parts.push(`<div class="banner events">${mine}${view.active.length ? eventsInForce(compact) : '<b>In force:</b> no cards.'}${p || (ctx.onPlayCard && n) ? '' : ' <button class="link small" data-hands>Hands</button>'}</div>`); // #176
@@ -2835,7 +2835,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if ((ev.target as Element).closest('[data-hands]')) openHands();
     // The cards in force in full (playtest 12), when the line names them briefly.
     if ((ev.target as Element).closest('[data-in-force]')) {
-      const played = ctx.played ? `<p><b>Your card:</b> ${esc(cardName(ctx.played.card, view.era))}${ctx.played.card !== 'last' && cardNote(ctx.played) ? ` (${esc(cardNote(ctx.played))})` : ''}</p>` : '';
+      const played = ctx.played ? `<p><b>Your card:</b> ${esc(cardName(ctx.played.card, view.era))}${(ctx.played.card !== 'last' || ctx.played.discard) && cardNote(ctx.played) ? ` (${esc(cardNote(ctx.played))})` : ''}</p>` : '';
       openDialog('Cards in force', `${played}<div class="in-force-list">${eventsInForce().replace('<b>In force:</b> ', '')}</div><div class="row dlg-buttons"><button class="secondary" data-dialog-close>Close</button></div>`);
     }
   });
