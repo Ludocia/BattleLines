@@ -2501,7 +2501,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       if (!list.length) return '<button class="link small" data-in-force>details</button>';
       // On a phone, a count: the names are in details (#235: a card on another player made the line run over again).
       if (smallScreen()) return `<b>In force:</b> <button class="link small" data-in-force>${plural(view.active.length, 'card')}</button>`;
-      return `<b>In force:</b> ${list.map((a) => `<span class="event-card ${esc(a.card)}" title="${esc(`${player(a.owner)?.name ?? ''}: ${CARDS[a.card]?.text ?? ''}`)}"><b>${esc(cardName(a.card, view.era))}</b> (${esc(player(a.owner)?.name ?? '')})</span>`).join(', ')} <button class="link small" data-in-force>details</button>`;
+      return `<b>In force:</b> ${list.map((a) => `<span class="event-card ${esc(a.card)}" title="${esc(`${player(a.owner)?.name ?? ''}: ${CARDS[a.card]?.text ?? ''}`)}"><b>${esc(cardName(a.card, view.era))}</b> (${a.card === 'weary' ? 'on ' : ''}${esc(player(a.owner)?.name ?? '')})</span>`).join(', ')} <button class="link small" data-in-force>details</button>`;
     }
     return `<b>In force:</b> ${view.active.map((a) => {
       const c = CARDS[a.card];
