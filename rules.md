@@ -6,7 +6,7 @@ battlefield, and there are no dice: the page shows exactly what your orders will
 turn. These rules describe the game as it plays on the [live site](https://ludocia.github.io/BattleLines/).
 
 <!-- generated:version -->
-These rules are version **30**, the same as the game's link version: a link from another version won't open. If one doesn't, reload the page first, in case your browser kept an older copy of the game; if it still won't, the game was started before the rules changed and can't be continued, so start a new one.
+These rules are version **31**, the same as the game's link version: a link from another version won't open. If one doesn't, reload the page first, in case your browser kept an older copy of the game; if it still won't, the game was started before the rules changed and can't be continued, so start a new one.
 <!-- /generated -->
 
 The numbers in these rules are placeholders while the game is being playtested, and will change.
@@ -351,7 +351,7 @@ and some a lot:
 | **Rain** | 1 of 18 | 2 of 18 | the battlefield | 2 of your turns | Rivers flood, so no unit can ford one (bridges still cross), and marsh costs 1 more to enter. For everyone, until your next turn ends; it replaces other weather. |
 | **Fog** | 1 of 18 | 2 of 18 | the battlefield | 2 of your turns | No unit can fire further than 2 hexes. For everyone, until your next turn ends; it replaces other weather. |
 | **Reinforcements** | 2 of 18 | 3 of 18 | your army | instant | The cheapest unit of your army joins you, next to your weakest unit. If you are last in points of the players still in the battle (a tie counts, unless everyone is level), the dearest unit of up to 30 points joins instead. |
-| **Hold back** | 2 of 18 | 2 of 18 | the turn order | this round | You wait: the others move first, and your turn comes at the end of this round. If you move last already, you move first next round instead. |
+| **Hold back** | 2 of 18 | 2 of 18 | the turn order | this round | You wait: the others move first, and your turn comes at the end of this round. If you move last already, it has no effect. You never move twice in a row: if you would lead the next round, the next player goes first. |
 <!-- /generated -->
 
 1. **A card says exactly what it does, and for how long, as soon as it is played.** The card you played is
@@ -362,10 +362,11 @@ and some a lot:
    units are damaged, Reinforcements most in last place, Weary troops when the next player has far to go.
 2. **Hold back.** Playing it, you wait: any orders you have given are set aside, the players after you this
    round move first, and your turn comes at the end of the round, without another card (you give orders then).
-   It lasts **that round only**: next round the usual order returns. If two players hold back in one round,
-   the first to play it moves second-last and the other last. If you already move last, you give orders at once, and you **move first next round** (the others
-   after you in the usual order). Either way, if you lead the next round you get **two turns in a row**. A Weary
-   troops played on you still counts on your delayed turn.
+   It lasts **that round only**: next round the usual order returns, but **nobody moves twice in a row**: if you
+   held back to the end of the round and would lead the next one, the next player in the usual order goes first
+   and you move second. If two players hold back in one round, the first to play it moves second-last and the
+   other last. If you already move last, Hold back has **no effect**: you give orders at once, and you might
+   discard it instead or keep it for a later round. A Weary troops played on you still counts on your delayed turn.
 3. **Scope.** A card touches your own army (most cards) or the whole battlefield (the weather: Rain and
    Fog). Only one weather card is in force at a time: a new one replaces it.
 4. **Duration** counts the turns of the player who played it, including the one it is played in: a card that
@@ -380,8 +381,8 @@ and some a lot:
    are in last place), but an even score, everyone level, is not. Only points already scored count, not flags still
    to score at the end of the round.
 6. **Every card does something.** Weary troops lands on the **next player**, not on you: their units move 1 less on
-   their next turn. Supply wagons mends every damaged unit, or, with none damaged, digs your army in. Hold back by
-   the player who moves last already leads off the next round instead.
+   their next turn. Supply wagons mends every damaged unit, or, with none damaged, digs your army in. Hold back is the
+   exception: played by the player who moves last already, it does nothing (#249).
 7. **Nobody can foresee or choose a draw, and nobody can see your hand.** Each player's browser holds a secret
    key, made when they deploy, and the link carries public commitments to it. Each card you draw is worked out
    from a secret of your key's for that card and the code the player before you revealed: neither of you knew

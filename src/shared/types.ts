@@ -160,8 +160,6 @@ export interface EventsState {
   played: boolean;
   /** Players who played Hold back this round (#191): their turn comes at the end of the round, without another card. */
   deferred: number[];
-  /** A player who played Hold back while moving last already (#235): they move first next round. */
-  lead?: number;
 }
 
 /** A card in a hand (#204): drawn in round `t`, the `i`th of that draw, against the code `r` (16 hex digits). */

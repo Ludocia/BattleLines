@@ -15,7 +15,7 @@ import {
 } from '../shared/game.js';
 import { LinkError } from '../shared/link.js';
 import { newSecret, codeFor, commitmentOf, handRoot } from '../shared/keys.js';
-import { mustDraw, turnOrder, handOf, asIfPlayed, inLastPlace, nextPlayerAfter, HAND_MAX, CARDS as EVENT_CARDS, cardName, DECK_NAMES } from '../shared/events.js';
+import { mustDraw, turnOrder, handOf, asIfPlayed, inLastPlace, nextPlayerAfter, nextRoundOrder, HAND_MAX, CARDS as EVENT_CARDS, cardName, DECK_NAMES } from '../shared/events.js';
 import { randomBattleName, randomPlayerName } from '../shared/names.js';
 import { distance } from '../shared/hex.js';
 import type { CardEvent, CardPlay, GameEvent, GameState, PlayerId, PlayerOrders } from '../shared/types.js';
@@ -238,7 +238,7 @@ function sendText(state: GameState, link: GameLink, events: GameEvent[]): Sendin
   const out = state.players.filter((p) => !state.units.some((u) => u.owner === p.id && u.strength > 0)).map((p) => link.players[playerIndex(p.id)]);
   const watchers = deploying || finished ? '' : out.join(' and ');
   const watch = watchers ? ` Send it to ${watchers} too: out of the battle, they follow it by link.` : '';
-  const held = events.some((e) => e.type === 'card' && e.card === 'last' && e.effect && !e.note?.startsWith('already last')); // #235: a last player's Hold back leads off next round instead
+  const held = events.some((e) => e.type === 'card' && e.card === 'last' && e.effect); // #249: a last player's Hold back has no effect
   if (finished) return { title: 'Send the final link to everyone', text: 'The battle is over. This link shows the final position.', subject, kind: 'final', message: 'The battle is over. See how it ended!',
     pending: 'Once you send this link, your last turn is done and everyone can see how the battle ended.' };
   return { title: `Send this link to ${next}${watchers ? ` (and ${watchers}, to watch)` : ''}`, subject, kind: deploying ? 'deploy' : 'turn',
@@ -538,7 +538,7 @@ function threatsFor(state: GameState, viewer: PlayerId): NonNullable<BoardContex
     let after = state;
     let resolved = false;
     if (orders && !state.finished && state.phase === 'battle') { try { after = resolvePlayerTurn(state, orders).state; resolved = true; } catch { /* keep the board */ } }
-    // #228: when the viewer's turn is next again (they held back, then move first next round), nobody moves in between.
+    // #228: when the viewer's turn is next again, nobody moves in between (no longer happens since #249, kept as a guard).
     const again = resolved && !after.finished && after.players[after.current]?.id === viewer;
     // Playtest 12: who moves before the viewer's next turn, in order; a player in it twice (a Hold back) moves twice.
     const twice: PlayerId[] = [];
@@ -547,9 +547,8 @@ function threatsFor(state: GameState, viewer: PlayerId): NonNullable<BoardContex
       const live = (i: number) => after.units.some((u) => u.owner === after.players[i].id && u.strength > 0);
       const order = turnOrder(after);
       const rest = order.slice(order.indexOf(after.current));
-      // The seating order returns next round (#217), led by a player who held back while last (#235).
-      const lead = after.events?.lead;
-      const next = lead === undefined ? after.players.map((_, i) => i) : [lead, ...after.players.map((_, i) => i).filter((i) => i !== lead)];
+      // The seating order returns next round (#217), but nobody moves twice in a row (#249).
+      const next = nextRoundOrder(after, rest.filter(live).at(-1) ?? after.current);
       const lastRound = !!after.turnLimit && after.turn >= after.turnLimit; // no next round to count
       const seq = [...rest, ...(lastRound ? [] : next)].filter(live);
       const until = seq.findIndex((i) => after.players[i].id === viewer);
@@ -773,22 +772,24 @@ function cardHint(state: GameState, card: string, names: string[] = []): string 
     // #241: where you'd end up, when someone else holds back too.
     const held = rest.filter((i) => state.events?.deferred.includes(i));
     const tail = held.length ? ` You would move after ${held.map((i) => playerName(state, i)).join(' and ')}, who held back already.` : '';
-    return rest.length ? `You would give no orders now: your turn moves to the end of this round, so you move last.${tail}${holdBackNote(state)}` : 'You move last already: you move first next round instead, so that makes two turns in a row; give orders now as usual.';
+    return rest.length ? `You would give no orders now: your turn moves to the end of this round, so you move last.${tail}${holdBackNote(state, names)}` : 'You move last already, so Hold back would have no effect: give orders now as usual. You could discard it instead, or keep it for a later round.';
   }
   return '';
 }
 
 /**
- * After Hold back moves a turn to the end of the round (#248): in plain words, whether the player then leads the next
- * round (two turns in a row), and that a Weary troops on them still counts on the delayed turn.
+ * After Hold back moves a turn to the end of the round (#248): in plain words, where the player moves next round
+ * (never twice in a row, #249), and that a Weary troops on them still counts on the delayed turn.
  */
-function holdBackNote(state: GameState): string {
+function holdBackNote(state: GameState, names: string[] = []): string {
+  const playerName = (i: number) => names[i] ?? state.players[i]?.id ?? 'another player';
   const p = state.current;
   const me = state.players[p].id;
   const lastRound = !!state.turnLimit && state.turn >= state.turnLimit;
   const alive = (i: number) => state.units.some((u) => u.owner === state.players[i].id && u.strength > 0);
-  const leadNext = state.events?.lead ?? state.players.map((_, i) => i).find(alive);
-  const next = lastRound ? '' : leadNext === p ? ' You lead next round, so that makes two turns in a row.' : ' Next round the usual order returns.';
+  // #249: nobody moves twice in a row, so a player who would lead next round moves second instead.
+  const seat = state.players.map((_, i) => i).filter(alive);
+  const next = lastRound ? '' : seat[0] === p && seat.length > 1 ? ` Next round you move second, after ${playerName(seat[1])}, so you don't move twice in a row.` : ' Next round the usual order returns.';
   const weary = state.events?.active.some((a) => a.card === 'weary' && a.owner === me) ? ' Weary troops is on you, and it still counts on your delayed turn.' : '';
   return next + weary;
 }
@@ -883,7 +884,7 @@ function holdBack(game: Game, turn: Turn, play: CardPlay, kept: PlayerOrders): v
     const t = sendText(ended.state, ended.link, ended.events);
     const after = turnOrder(ended.state).map((i) => game.link.players[i]);
     sendDialog('Hold back: send the link on', `<p>You play <b>${esc(cardName('last', game.state.era))}</b>: ${esc(game.link.players[ended.state.current])} moves now, and your turn comes at the end of the round, without another card.
-      ${Object.keys(kept).length ? 'The orders you have given are set aside: you give your orders then. ' : ''}For this round the order is ${esc(after.join(', '))}.${esc(holdBackNote(game.state))}</p>`,
+      ${Object.keys(kept).length ? 'The orders you have given are set aside: you give your orders then. ' : ''}For this round the order is ${esc(after.join(', '))}.${esc(holdBackNote(game.state, game.link.players))}</p>`,
     hash, t, () => commitTurn(ended, hash, p), () => sentScreen(ended, hash, p, ended.events), 'Back to orders');
     document.querySelector('dialog.bl-dialog')?.addEventListener('close', () => {
       if (location.hash.slice(1) !== hash) playScreen(game, { ...turn, play: undefined }, kept);

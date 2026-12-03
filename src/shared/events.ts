@@ -53,7 +53,7 @@ export const CARDS: Record<string, EventCard> = {
   reinforce: { id: 'reinforce', name: 'Reinforcements', scope: 'army', turns: 0,
     text: `The cheapest unit of your army joins you, next to your weakest unit. If you are last in points of the players still in the battle (a tie counts, unless everyone is level), the dearest unit of up to ${REINFORCE_LAST_POINTS} points joins instead.` },
   last: { id: 'last', name: 'Hold back', scope: 'none', turns: 0,
-    text: 'You wait: the others move first, and your turn comes at the end of this round. If you move last already, you move first next round instead.' },
+    text: 'You wait: the others move first, and your turn comes at the end of this round. If you move last already, it has no effect. You never move twice in a row: if you would lead the next round, the next player goes first.' },
 };
 /** The decks (#176, #188): how many of each card. The mild deck is the default; the full one has more weather and catch-up. */
 export const DECKS: Record<EventsState['deck'], Record<string, number>> = {
@@ -218,19 +218,16 @@ export function playEvent(prev: GameState, play: CardPlay): { state: GameState; 
   }
   if (card === 'last') {
     // Move to the end of the order (#191). If someone still to move this round has units, they go now, and
-    // this player's turn waits for the end of the round; otherwise the player moves now, last as it is.
+    // this player's turn waits for the end of the round. A player who moves last already gains nothing (#249): no
+    // double turn, so this round's order stays as it is.
     const order = turnOrder(state);
     const pos = order.indexOf(p);
     const after = [...order.filter((i) => i !== p), p];
-    state.order = after.every((x, i) => x === i) ? undefined : after;
     const next = after.slice(pos, -1).find((i) => hasUnits(state, i));
     if (next === undefined) {
-      // #235: already last, so the player leads off next round instead.
-      state.order = undefined;
-      ev.lead = p;
-      played.note = 'already last: moves first next round';
-      played.effect = true;
+      played.note = 'already last: no effect';
     } else {
+      state.order = after.every((x, i) => x === i) ? undefined : after;
       ev.deferred.push(p);
       state.current = next;
       ev.drawn = false;
@@ -276,13 +273,28 @@ function reinforce(state: GameState, player: PlayerId): ReinforceEvent | null {
   return { type: 'reinforce', unit: id, owner: player, unitType: type, hex };
 }
 
-/** The next player after `p` this round, or the first of the next (seating order), with units and turns still to come. */
+/**
+ * The order of the round after one that ended with `last` moving (#249): the seating order, except that nobody moves
+ * twice in a row. A player who ended the round (having held back) and would lead the next swaps with the next player.
+ */
+export function nextRoundOrder(state: GameState, last: number): number[] {
+  const order = state.players.map((_, i) => i);
+  const live = order.filter((i) => hasUnits(state, i));
+  if (live.length > 1 && live[0] === last) {
+    const a = order.indexOf(live[0]);
+    const b = order.indexOf(live[1]);
+    [order[a], order[b]] = [order[b], order[a]];
+  }
+  return order;
+}
+
+/** The next player after `p` this round, or the first of the next, with units and turns still to come. */
 export function nextPlayerAfter(state: GameState, p: number): number | null {
   const order = turnOrder(state);
   const rest = order.slice(order.indexOf(p) + 1).filter((i) => hasUnits(state, i));
   if (rest.length) return rest[0];
   if (state.turnLimit && state.turn >= state.turnLimit) return null; // no next round
-  const first = state.players.map((_, i) => i).find((i) => i !== p && hasUnits(state, i));
+  const first = nextRoundOrder(state, p).find((i) => i !== p && hasUnits(state, i));
   return first ?? null;
 }
 

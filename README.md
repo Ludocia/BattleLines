@@ -127,7 +127,7 @@ named on the map, and in games of three or more the bar numbers the players in t
   instead, keeping two for later:
   Fresh orders or Weary troops (move further or less), Steady aim, Dig in, Rousing drums, Supply wagons (a
   damaged unit recovers), Rain (no fording, slow marsh), Fog (no fire beyond 2 hexes), Reinforcements beside your
-  weakest unit if you're in last place, or **Hold back**: you wait, the others move first, and you move last
+  weakest unit if you're in last place, or **Hold back**: you wait, the others move first, and you move last (never twice in a row)
   that round. A card says exactly what it does before you give orders, so attacks stay
   exact; the line above the map has **Your cards**, and names the card you played. Cards
   are drawn with a key your browser holds, so nobody can foresee or choose them; the **📱 Other device** button backs it

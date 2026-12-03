@@ -1152,19 +1152,40 @@ test('Hold back (#191): the player waits, the others move, their turn comes at t
   assert.equal(mustDraw(st) || canPlay(st), false, 'no second card on the held-back turn');
   st = resolvePlayerTurn(st, {}).state;
   assert.equal(st.turn, s3.turn + 1, 'the round ends with the held-back player');
-  assert.equal(st.current, 0, 'the next round starts in the seating order again (#217)');
-  assert.equal(st.order, undefined);
+  assert.equal(st.current, 1, 'the seating order returns (#217), but p0 moved last, so p1 leads (#249)');
+  assert.deepEqual(st.order, [1, 0, 2], 'p0 moves second: never two turns in a row');
   assert.deepEqual(st.events!.deferred, []);
-  // The player who moves last already gives orders at once, and leads off the next round (#235).
+  // A round later the plain seating order returns.
+  st = resolvePlayerTurn(playHeld(st, 'fresh').state, {}).state;
+  st = resolvePlayerTurn(playHeld(st, 'fresh').state, {}).state;
+  st = resolvePlayerTurn(playHeld(st, 'fresh').state, {}).state;
+  assert.equal(st.turn, s3.turn + 2);
+  assert.equal(st.order, undefined);
+  assert.equal(st.current, 0);
+  // The player who moves last already gains nothing (#249): they give orders at once, and the order stays.
   const last = playHeld({ ...s3, current: 2 }, 'last');
   assert.equal(last.state.current, 2);
-  assert.equal((last.events[0] as { note?: string }).note, 'already last: moves first next round');
-  assert.equal(last.state.events!.lead, 2);
+  assert.equal((last.events[0] as { note?: string }).note, 'already last: no effect');
+  assert.notEqual((last.events[0] as { effect?: boolean }).effect, true);
   const led = resolvePlayerTurn(last.state, {}).state;
   assert.equal(led.turn, s3.turn + 1, 'the round ends');
-  assert.equal(led.current, 2, 'the last player moves first next round');
-  assert.deepEqual(led.order, [2, 0, 1], 'then the others in seating order');
-  assert.equal(led.events!.lead, undefined);
+  assert.equal(led.current, 0, 'the next round starts in the seating order');
+  assert.equal(led.order, undefined);
+});
+
+test('Hold back by the last player in a reordered round (playtest 15, #253): no one moves twice in the round', () => {
+  // Round order p2, p0, p1 (p2 held back at the end of the round before); p2 and p0 have moved; p1, last, holds back.
+  const s3 = openState(3);
+  s3.units = [unit('a', 'p0', 'infantry', '2,2'), unit('b', 'p1', 'infantry', '8,2'), unit('c', 'p2', 'infantry', '14,10')];
+  s3.events = { deck: 'mild', keys: ['', '', ''], roots: [0, 1, 2].map((i) => handRoot(testSecret(i))), last: '', active: [], drawn: false, hands: [[], [], []], played: false, deferred: [] };
+  s3.order = [2, 0, 1];
+  s3.current = 1;
+  const held = playHeld(s3, 'last');
+  assert.deepEqual(held.state.order, [2, 0, 1], 'the round\'s order is kept');
+  assert.equal(held.state.current, 1, 'p1 gives orders now');
+  const after = resolvePlayerTurn(held.state, {}).state;
+  assert.equal(after.turn, s3.turn + 1, 'the round ends with p1, not with another turn for p2');
+  assert.equal(after.current, 0);
 });
 
 test('out of the battle (#190, #191): an "out" event, points kept and counted for the win; conceding can\'t win', () => {

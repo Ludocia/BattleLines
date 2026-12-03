@@ -6,7 +6,7 @@
 import { neighbors, distance, line, isFacing, facingToward, arcOf } from './hex.js';
 import { terrainAt, elevationAt, onMap, neighboursOn, stepCost, stepProblem, hasRiver, hasBridge, fordsRiver, RIVER_ATTACK, BRIDGE_ATTACK } from './terrain.js';
 import { HILL_TARGET, FLAG_POINTS, holdFlagPoints } from './setup.js';
-import { withEvents, weatherOf, mustDraw, mustPlay, endOfTurnEvents, turnOrder } from './events.js';
+import { withEvents, weatherOf, mustDraw, mustPlay, endOfTurnEvents, turnOrder, nextRoundOrder } from './events.js';
 import type {
   AttackEvent, Datasheet, Facing, GameEvent, GameState, MoraleEvent, ScoreEvent, TallyLine, HexKey, PlayerId, PlayerOrders, PlayerView, Unit, UnitId, VisibleUnit,
 } from './types.js';
@@ -656,20 +656,12 @@ function finishTurn(state: GameState, events: GameEvent[], conceded = false): vo
     if (hasUnits(state, state.players[idx].id)) { next = idx; break; }
   }
   if (wrapped && state.events) state.events.deferred = [];
-  // Hold back lasts the round it's played in (#217): a new round starts in the seating order again.
-  if (wrapped && state.order) {
-    state.order = undefined;
-    next = state.players.findIndex((p) => hasUnits(state, p.id));
-  }
-  // Hold back by the last player (#235): they lead off the new round, the others after them in seating order.
-  if (wrapped && state.events?.lead !== undefined) {
-    const lead = state.events.lead;
-    state.events.lead = undefined;
-    if (hasUnits(state, state.players[lead].id)) {
-      const after = [lead, ...state.players.map((_, i) => i).filter((i) => i !== lead)];
-      state.order = after.every((x, i) => x === i) ? undefined : after;
-      next = lead;
-    }
+  // Hold back lasts the round it's played in (#217): a new round starts in the seating order again, except that
+  // nobody moves twice in a row (#249): a player who ended the round after holding back doesn't lead the next.
+  if (wrapped) {
+    const order = nextRoundOrder(state, state.current);
+    state.order = order.every((x, i) => x === i) ? undefined : order;
+    next = order.find((i) => hasUnits(state, state.players[i].id)) ?? next;
   }
   const ownersAlive = new Set(alive(state).map((u) => u.owner));
   // The round is over (#77): holding scores now, for every player.

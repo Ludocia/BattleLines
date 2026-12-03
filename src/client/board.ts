@@ -1662,7 +1662,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       case 'card': { // random events (#176), played from the hand (#199)
         const who = player(e.player)?.name ?? 'Someone';
         if (e.discard) return e.card ? `${e.player === ctx.me ? 'You' : who} discarded ${cardName(e.card, view.era)}: it has no effect.` : `${who} discarded a card, unseen: it has no effect.`; // #242
-        if (e.card === 'last') return `${who} played ${cardName(e.card, view.era)}: ${e.note?.startsWith('already last') ? `${who} moves last already, so ${who} moves first next round` : holdNote(e)}`; // #202, #235
+        if (e.card === 'last') return `${who} played ${cardName(e.card, view.era)}: ${e.note?.startsWith('already last') ? `${who} moves last already, so it has no effect` : holdNote(e)}`; // #202, #249
         // #235: Weary troops lands on the next player.
         if (e.card === 'weary' && e.effect && e.note?.endsWith('|weary')) return `${who} played ${cardName(e.card, view.era)}: ${player(e.note.split('|')[0])?.name ?? 'the next player'}'s units move 1 hex less on their next turn.`;
         if (e.note && e.effect) return `${who} played ${cardName(e.card, view.era)}: ${e.note}.`;
