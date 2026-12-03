@@ -482,6 +482,10 @@ function gameScreen(game: Game, hash: string): void {
   remember(link, hash, statusOf(game));
   if (state.finished) return finalScreen(game);
   const who = link.players[state.current];
+  // #247: a player out of the battle follows it by link; their browser holds their own hand's secret but not this
+  // player's, so it's theirs watching: no "Play X's turn" button (a shared browser holds every player's).
+  const outIds = state.phase === 'battle' ? state.players.filter((p) => !state.units.some((u) => u.owner === p.id && u.strength > 0)).map((p) => playerIndex(p.id)) : [];
+  const watcher = !!link.ev && !secretFor(link, state.current) ? outIds.find((i) => i !== state.current && secretFor(link, i)) : undefined;
   mountBoard(app, {
     gameName: link.name,
     round: state.turn,
@@ -498,6 +502,8 @@ function gameScreen(game: Game, hash: string): void {
     intro: state.phase === 'deploy'
       ? { title: `Turn 0 · ${who} deploys`, play: `Deploy ${who}'s army`,
         text: `${who} picks an army from the ${ERAS[state.era].name} and places units in their starting zone, up to ${state.pointLimit} points.` }
+      : watcher !== undefined ? { title: `Round ${state.turn} · ${who}'s turn`, play: '',
+        text: `${link.players[watcher]}, you're out of the battle and watching it: this is ${who}'s turn to play, on ${who}'s own phone or computer. You keep your ${state.scores[state.players[watcher].id]} point${state.scores[state.players[watcher].id] === 1 ? '' : 's'}. What has happened since ${who} last moved:` }
       : { title: `Round ${state.turn} · ${who}'s turn`, play: `Play ${who}'s turn`,
         text: `${outLine(game)}${mustDraw(state) ? `${who} draws an event card, and plays one during the turn. ` : state.events?.deferred.includes(state.current) ? `${who} held back earlier this round: no card this time. ` : ''}What has happened since ${who} last moved:` },
     afterRender: (root) => {

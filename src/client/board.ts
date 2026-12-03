@@ -92,6 +92,7 @@ export interface BoardContext {
   /** A notice above the board (HTML). */
   notice?: { kind: 'ok' | 'warn'; html: string };
   /** Opening a link (#44): a dialog with whose turn it is and the reports, with a button to start. */
+  /** The play button's label; empty for a player out of the battle watching (#247), who has no button. */
   intro?: { title: string; text: string; play: string };
   /** Main buttons the page adds to the header (#40), each pressed through `afterRender` wiring by id. */
   actions?: { id: string; label: string }[];
@@ -181,6 +182,7 @@ const AREA_MARGIN = 8;
 /** The best attack a unit could make on an enemy this turn, and from where (#113). */
 type Reach = { option: AttackOption; hex: HexKey; facing: Facing | undefined; steps: number };
 
+let headerWatched = false; // #247: one observer for the page's header
 export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   document.querySelectorAll('dialog.bl-dialog').forEach((d) => d.remove()); // a new screen closes any dialog (#44)
   if (!ctx.keepView) { threatsOn = false; threatsFrom = null; reachAllOn = false; } // #171: a new turn starts with the Threats shading off
@@ -487,6 +489,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         autoPlaced = false;
         dirty = true;
         // #185: a river through the zone; say when a unit goes on the far side of it from the zone's middle.
+        // #247: say where it went, so a click that lands on the next hex is seen at once (playtest 14).
+        deployNote = `${view.datasheets[placing]?.name} placed on ${terrainAt(hex).name.toLowerCase()}. ${tapOrClick} it to take it off again.`;
         if (boxed().has(hex)) deployNote = `${view.datasheets[placing]?.name} is boxed in: a river or a cliff stands between that hex and the objectives, so its first move ends at the bank.`;
         else if (acrossRiver(hex)) deployNote = `${view.datasheets[placing]?.name} is across a river from the middle of your starting zone: it must stop at the bank to cross it on its first move.`;
         if (spent() + (view.datasheets[placing]?.points ?? 0) > (ctx.deploy?.pointLimit ?? 0)) placing = null; // can't afford another
@@ -594,7 +598,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const name = enemy ? `${sideOf(enemy.owner)} ${enemy.name}` : 'its target';
     if ((ctx.attackOptions?.(u.id, end.hex, end.facing, {}) ?? []).some((o) => o.target.id === prev)) {
       orders[u.id] = { ...orders[u.id], target: prev };
-      return ` It keeps its attack on ${name}.`;
+      return ` It keeps its attack on ${name}: to cancel only the attack, ${tapOrClick.toLowerCase()} ${enemy ? enemy.name : 'the target'} twice.`; // #247
     }
     return ` Its attack on ${name} is dropped: out of reach from there.`;
   }
@@ -1410,8 +1414,16 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         const hits = Math.max(...list.map((o) => o.hits));
         const p = px(hex);
         // #240: front, flank or rear, the best this hex offers, so a flank attack is found at a glance.
-        const arc = list.some((o) => o.arc === 'rear') ? 'rear' : list.some((o) => o.arc === 'flank') ? 'flank' : 'front';
-        out.push(`<g class="attack-from${hits >= 3 ? ' strong' : ''} ${arc}"><title>Attack from here: ${arc}${arc === 'front' ? '' : ` (+${arc === 'rear' ? 2 : 1})`}</title><circle cx="${p.x}" cy="${p.y}" r="${SIZE * 0.32}"/><path d="M${p.x - SIZE * 0.45},${p.y}h${SIZE * 0.9}M${p.x},${p.y - SIZE * 0.45}v${SIZE * 0.9}"/><text class="arc-label" x="${p.x}" y="${(p.y - SIZE * 0.52).toFixed(1)}">${arc}</text></g>`);
+        const bestArc = (l: AttackOption[]) => l.some((o) => o.arc === 'rear') ? 'rear' : l.some((o) => o.arc === 'flank') ? 'flank' : 'front';
+        const arc = bestArc(list);
+        // #247: a hex next to two enemies said "rear" for one of them, and was taken for the other. Each crosshair
+        // carries its arc against each enemy; pointing at an enemy shows only its own (aimAt), and a hex that reaches
+        // several names the enemy its label is for.
+        const targets = [...new Set(list.map((o) => o.target.id))];
+        const arcs = targets.map((t) => `${t}:${bestArc(list.filter((o) => o.target.id === t))}`).join(' ');
+        const forWhom = targets.length > 1 ? list.find((o) => o.arc === arc)?.target : undefined;
+        const label = forWhom ? `${arc}: ${forWhom.name}` : arc;
+        out.push(`<g class="attack-from${hits >= 3 ? ' strong' : ''} ${arc}" data-arcs="${esc(arcs)}" data-label="${esc(label)}"><title>Attack from here: ${esc(label)}${arc === 'front' ? '' : ` (+${arc === 'rear' ? 2 : 1})`}</title><circle cx="${p.x}" cy="${p.y}" r="${SIZE * 0.32}"/><path d="M${p.x - SIZE * 0.45},${p.y}h${SIZE * 0.9}M${p.x},${p.y - SIZE * 0.45}v${SIZE * 0.9}"/><text class="arc-label" x="${p.x}" y="${(p.y - SIZE * 0.52).toFixed(1)}">${esc(label)}</text></g>`);
       }
     }
     if (showReplay) {
@@ -2138,7 +2150,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const last = ctx.round >= ctx.turnLimit ? ' (the last)' : ctx.round === ctx.turnLimit - 1 ? ' (next is the last)' : '';
     const round = view.finished ? 'Final position' : ctx.round === 0 ? 'Turn 0: deployment' : `Round ${ctx.round} of ${ctx.turnLimit}${last}`;
     const majors = [
-      ...(ctx.intro ? [`<button data-play data-major>${esc(ctx.intro.play)}</button>`] : []),
+      ...(ctx.intro?.play ? [`<button data-play data-major>${esc(ctx.intro.play)}</button>`] : []),
       ...(canOrder() ? ['<button data-action="end-turn" data-major>End turn</button>'] : []),
       ...(ctx.actions ?? []).map((a) => `<button data-action-id="${esc(a.id)}" data-major>${esc(a.label)}</button>`),
       ...(view.finished ? ['<button class="secondary" data-result data-major>Result</button>'] : []), // #78
@@ -2169,7 +2181,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         return `<h3>${esc(r.title)}</h3>${items.length ? `<ol class="log">${items.join('')}</ol>` : '<p class="small">No orders: no unit moved, turned or attacked.</p>'}`; }).join('')
         : `<p class="small">${ctx.round > 1 ? 'Nothing: no other player has moved since your last turn.' : 'No turns have been played yet.'}</p>`}
       ${reports.length ? `<label class="small replay-toggle"><input type="checkbox" data-replay ${showReplay ? 'checked' : ''}> Show these moves on the map</label>` : ''}
-      <div class="row dlg-buttons">${intro ? `<button data-dialog-play>${esc(intro.play)}</button>` : ''}<button class="secondary" data-dialog-close>Close</button></div>`;
+      <div class="row dlg-buttons">${intro?.play ? `<button data-dialog-play>${esc(intro.play)}</button>` : ''}<button class="secondary" data-dialog-close>Close</button></div>`;
     const dlg = openDialog(intro?.title ?? 'Reports', body);
     dlg.querySelector<HTMLInputElement>('[data-replay]')?.addEventListener('change', (ev) => { showReplay = (ev.target as HTMLInputElement).checked; renderMap(); });
     dlg.querySelector('[data-dialog-play]')?.addEventListener('click', () => { dlg.close(); app.querySelector<HTMLButtonElement>('[data-play]')?.click(); });
@@ -2287,7 +2299,18 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       return `${esc(sideOf(t.owner))} ${esc(t.name)} is destroyed even without ${spare.length === 1 ? esc(names[0]) : `any one of ${esc(`${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`)} (but not ${spare.length === 2 ? 'both' : 'all'})`}`;
     }).filter(Boolean) : [];
     const overkill = over.length ? `<p class="small">Hits to spare: ${over.join('; ')}, with the same flags and points. That unit could attack something else.</p>` : '';
-    return `<p class="small">${plural(moving, 'unit')} with orders, ${myUnits().length - moving} staying put (no orders).</p>` + card + renderPreview() + overkill + atRiskHtml();
+    // #247: orders a card change dropped, still not given again, are listed here too: on a phone the message over
+    // the map was missed (playtest 14), and the turn went with a unit doing nothing.
+    const dropped = Object.entries(ctx.droppedFrom ?? {}).flatMap(([id, was]) => {
+      const now = orders[id];
+      const parts: string[] = [];
+      if (was.path?.length && !now?.path?.length) parts.push('its move');
+      if (was.target && !now?.target) { const t = others().find((e) => e.id === was.target); parts.push(`its attack${t ? ` on ${sideOf(t.owner)} ${t.name}` : ''}`); }
+      const u = ownUnit(id);
+      return u && parts.length ? [`${u.name} (${andList(parts)})`] : [];
+    });
+    const droppedHtml = dropped.length ? `<p class="small warn">⚠ Dropped when you changed the card, and not given again: ${esc(andList(dropped))}. ${dropped.length === 1 ? 'That unit does' : 'Those units do'} nothing about it this turn.</p>` : '';
+    return `<p class="small">${plural(moving, 'unit')} with orders, ${myUnits().length - moving} staying put (no orders).</p>` + droppedHtml + card + renderPreview() + overkill + atRiskHtml();
   }
 
   /**
@@ -2314,7 +2337,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     // Playtest 12: a held-back enemy moves twice before your next turn, and the threats count one move of theirs.
     const twice = (th.twice ?? []).map((id) => player(id)?.name).filter(Boolean);
     const twiceNote = twice.length ? `<p class="small warn">⚠ ${esc(andList(twice as string[]))} ${twice.length === 1 ? 'moves' : 'move'} twice before your next turn (Hold back): these threats count one move, so ${twice.length === 1 ? 'that army' : 'those armies'} could reach further.</p>` : '';
-    if (!rows.length) return `<p class="small"><b>Safe:</b> no enemy can strike any of your units ${untilNext()}.</p>${twiceNote}`;
+    // #247: "Safe" over "moves twice" read as a contradiction: with a double move to come, say what is known.
+    if (!rows.length) return twice.length
+      ? `<p class="small warn"><b>Safe from one move of each enemy:</b> none can strike any of your units with one move. But ${esc(andList(twice as string[]))} ${twice.length === 1 ? 'moves' : 'move'} twice before your next turn (Hold back), and two moves could reach further: not counted here.</p>`
+      : `<p class="small"><b>Safe:</b> no enemy can strike any of your units ${untilNext()}.</p>`;
     rows.sort((a, b) => b.alone - a.alone || b.low - a.low || b.high - a.high);
     // #235: toned down. Only a unit one enemy alone could destroy is marked; for the rest, the range of what could
     // happen, from the strongest enemy alone to all of those in reach together.
@@ -2692,8 +2718,23 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       if (bare) hexTimer = window.setTimeout(() => { hoveredHex = bare; if (!hovered) showInfo(); }, 350);
     }
     if (id !== hovered || id || hoveredHex) { hovered = id; showInfo(); }
+    aimAt(id);
   });
-  wrap.addEventListener('mouseleave', () => { hovered = null; hoveredHex = null; clearTimeout(hexTimer); showInfo(); });
+  wrap.addEventListener('mouseleave', () => { hovered = null; hoveredHex = null; clearTimeout(hexTimer); showInfo(); aimAt(null); });
+  /** #247: pointing at an enemy, only the crosshairs for attacking it show, each labelled with its arc against it. */
+  function aimAt(id: UnitId | null): void {
+    const marks = [...wrap.querySelectorAll<SVGGElement>('g.attack-from')];
+    const arcsOf = (g: SVGGElement) => new Map((g.dataset.arcs ?? '').split(' ').map((x) => x.split(':') as [string, string]));
+    // Only an enemy the selected unit can reach by moving; pointing at anything else leaves every crosshair up.
+    const aiming = !!id && marks.some((g) => arcsOf(g).has(id));
+    for (const g of marks) {
+      const arc = aiming ? arcsOf(g).get(id!) : undefined;
+      g.classList.toggle('off', aiming && !arc);
+      const text = g.querySelector('text');
+      if (text) text.textContent = aiming && arc ? arc : g.dataset.label ?? '';
+      for (const a of ['front', 'flank', 'rear']) g.classList.toggle(a, (aiming && arc ? arc : g.dataset.label?.split(':')[0]) === a);
+    }
+  }
 
   // Turning (#39): press on the selected unit's planned position and drag left or right; every
   // ROTATE_STEP pixels turns it one hexside (right = clockwise). Works with a mouse or a finger.
@@ -2944,6 +2985,11 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   const unsent = () => ctx.mode === 'orders' && (dirty || Object.keys(toOrders()).length > 0 || ctx.playedIndex !== undefined);
   window.onbeforeunload = (e) => { if (unsent()) e.preventDefault(); };
   const header = document.querySelector<HTMLElement>('header.top');
+  // #247: the map toolbar sticks just below the header, so a scrolled page never puts the header over its buttons.
+  if (header && !headerWatched) {
+    headerWatched = true;
+    new ResizeObserver(() => document.documentElement.style.setProperty('--head-h', `${header.offsetHeight}px`)).observe(header);
+  }
   if (header) header.onclick = (ev) => {
     const a = (ev.target as Element).closest<HTMLAnchorElement>('a[href]');
     if (!a || a.target === '_blank' || !unsent()) return;
