@@ -348,6 +348,9 @@ svg .target-mark.far { stroke-width: 1.8; stroke-dasharray: 2 4; }
 svg .attack-from { pointer-events: none; fill: none; stroke: #b3261e; stroke-width: 1.6; stroke-opacity: .7; }
 svg .attack-from.strong { stroke-width: 2.4; stroke-opacity: 1; }
 svg .attack-from .arc-label { font: bold 9px sans-serif; fill: #b3261e; stroke: #fffdf8; stroke-width: 2.5; paint-order: stroke; text-anchor: middle; dominant-baseline: central; } /* #240 */
+svg .attack-pick { pointer-events: none; fill: rgba(179,38,30,.12); stroke: #b3261e; stroke-width: 3; stroke-dasharray: 5 3; } /* #248: the hex a hovered attack would move to */
+.orders-list { margin: 2px 0 6px; padding-left: 18px; }
+.orders-list .warn { color: var(--err); }
 svg .attack-from.front .arc-label { fill: #6b5a4a; }
 svg .attack-from.off { display: none; } /* #247: pointing at another enemy */
 svg .preview-attack .hold-mark { font: bold 9px sans-serif; fill: #1f3b57; stroke: #fffdf8; stroke-width: 2.5; paint-order: stroke; } /* #240 */

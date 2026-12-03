@@ -57,7 +57,7 @@ function scenariosTable(): string {
 /** Every generated section of rules.md, by the name in its markers. */
 export function generatedSections(): Record<string, string> {
   return {
-    version: `These rules are version **${LINK_VERSION}**, the same as the game's link version: a link from another version won't open.`,
+    version: `These rules are version **${LINK_VERSION}**, the same as the game's link version: a link from another version won't open. If one doesn't, reload the page first, in case your browser kept an older copy of the game; if it still won't, the game was started before the rules changed and can't be continued, so start a new one.`,
     terrain: terrainTable(),
     sizes: sizesTable(),
     scenarios: scenariosTable(),

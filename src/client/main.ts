@@ -505,7 +505,7 @@ function gameScreen(game: Game, hash: string): void {
       : watcher !== undefined ? { title: `Round ${state.turn} · ${who}'s turn`, play: '',
         text: `${link.players[watcher]}, you're out of the battle and watching it: this is ${who}'s turn to play, on ${who}'s own phone or computer. You keep your ${state.scores[state.players[watcher].id]} point${state.scores[state.players[watcher].id] === 1 ? '' : 's'}. What has happened since ${who} last moved:` }
       : { title: `Round ${state.turn} · ${who}'s turn`, play: `Play ${who}'s turn`,
-        text: `${outLine(game)}${mustDraw(state) ? `${who} draws an event card, and plays one during the turn. ` : state.events?.deferred.includes(state.current) ? `${who} held back earlier this round: no card this time. ` : ''}What has happened since ${who} last moved:` },
+        text: `${outLine(game)}${mustDraw(state) ? `${who} draws an event card, and plays one during the turn. ` : state.events?.deferred.includes(state.current) ? `${who} held back earlier this round: no card this time. ` : ''}${wearyLine(state, who)}What has happened since ${who} last moved:` },
     afterRender: (root) => {
       const btn = root.querySelector<HTMLButtonElement>('[data-play]');
       if (btn) btn.onclick = () => (state.phase === 'deploy' ? deployScreen(game) : startTurn(game));
@@ -692,6 +692,16 @@ function restoreKeyDialog(game: Game, p: number, then: () => void, why = ''): vo
  * Start a battle turn (#176, #199, #204): draw into the player's hidden hand with their key, then give orders; the
  * player plays a card from their hand at any point before ending the turn. A held-back turn (#191) has no card.
  */
+/** #248: Weary troops on the player whose turn it is, said when the turn opens (it was easy to miss). */
+function wearyLine(state: GameState, who?: string): string {
+  const me = state.players[state.current]?.id;
+  if (!state.events?.active.some((a) => a.card === 'weary' && a.owner === me)) return '';
+  const name = cardName('weary', state.era);
+  // HTML for the draw dialog; plain text (escaped where it's shown) for the opening message.
+  return who === undefined ? `<p><b>${esc(name)} is on you:</b> your units move 1 hex less this turn (at least 1).</p>`
+    : `${name} is on ${who}: their units move 1 hex less this turn. `;
+}
+
 function startTurn(game: Game): void {
   const p = game.state.current;
   const ev = game.state.events;
@@ -714,9 +724,9 @@ function startTurn(game: Game): void {
   const count = (drawn.events.find((e) => e.type === 'draw') as { count: number } | undefined)?.count ?? 0;
   const fresh = hand.slice(hand.length - count).map((h) => `<b>${esc(cardName(h.card, game.state.era))}</b>`);
   openDialog(count > 1 ? 'Your first event cards' : 'You drew an event card', `<p>${count > 1 ? `Your first hand: ${fresh.join(', ')}.` : `You drew ${fresh[0] ?? 'a card'}.`}
-      You hold ${hand.length} cards, hidden from the other players. <b>Play one at any point in this turn</b>, from the line above
-      the map: it acts on all of this turn's moves and attacks, and you can change it until you end the turn. You keep the other ${HAND_MAX - 1},
-      and draw one at the start of each turn.</p>
+      You hold ${hand.length} cards, hidden from the other players. <b>Every turn you play one or discard one</b> (a discarded card
+      does nothing), at any point in the turn, from the line above the map: a card played acts on all of this turn's moves and attacks, and
+      you can change it until you end the turn. You keep the other ${HAND_MAX - 1}, and draw one at the start of each turn.</p>${wearyLine(drawn.state)}
     <p class="small">Nobody could see your cards coming or change them; the others see only how many you hold.</p>
     <div class="row dlg-buttons"><button data-dialog-close>Look at the map</button></div>`);
 }
@@ -737,8 +747,8 @@ function cardHint(state: GameState, card: string, names: string[] = []): string 
   const p = state.current;
   const me = state.players[p].id;
   // #235: every card does something now; the hints say which way it goes.
-  if (card === 'supply' && !state.units.some((u) => u.owner === me && u.strength > 0 && u.strength < state.datasheets[u.type].strength)) return 'None of your units is damaged, so your army digs in: +1 defence until your next turn ends, through the other players\' turns in between.';
-  if (card === 'reinforce') return inLastPlace(state, me) ? 'You are in last place: a stronger unit joins.' : 'You are not in last place: the cheapest unit joins.';
+  if (card === 'supply' && !state.units.some((u) => u.owner === me && u.strength > 0 && u.strength < state.datasheets[u.type].strength)) return 'None of your units is damaged, so your army digs in.';
+  if (card === 'reinforce') return inLastPlace(state, me) ? 'You are in last place of the players still in the battle: a stronger unit joins.' : 'You are not in last place of the players still in the battle: the cheapest unit joins.';
   if (card === 'aim') {
     // Playtest 12: Steady aim with nothing to shoot at. A unit that fires could use it if an enemy is within its move,
     // its range and the extra hex.
@@ -753,10 +763,9 @@ function cardHint(state: GameState, card: string, names: string[] = []): string 
   }
   if (card === 'rain' || card === 'fog') { // #241: how long, and what it replaces
     const w = state.events?.active.find((a) => EVENT_CARDS[a.card]?.weather);
-    const lasts = `Lasts until your ${EVENT_CARDS[card].turns === 2 ? 'next turn' : 'turn'} ends, for everyone.`;
-    if (!w) return lasts;
+    if (!w) return ''; // #248: the card's own text says how long it lasts
     const whose = w.owner === me ? 'yours' : `${playerName(state, state.players.findIndex((x) => x.id === w.owner))}'s`;
-    return w.card === card ? `${lasts} ${cardName(card, state.era)} (${whose}) is in force already: playing it starts it again.` : `${lasts} It ends ${cardName(w.card, state.era)} (${whose}), in force now${w.owner === me ? ', which you may want to keep' : ''}.`;
+    return w.card === card ? `${cardName(card, state.era)} (${whose}) is in force already: playing it starts it again.` : `It ends ${cardName(w.card, state.era)} (${whose}), in force now${w.owner === me ? ', which you may want to keep' : ''}.`;
   }
   if (card === 'last') {
     const order = turnOrder(state);
@@ -764,9 +773,24 @@ function cardHint(state: GameState, card: string, names: string[] = []): string 
     // #241: where you'd end up, when someone else holds back too.
     const held = rest.filter((i) => state.events?.deferred.includes(i));
     const tail = held.length ? ` You would move after ${held.map((i) => playerName(state, i)).join(' and ')}, who held back already.` : '';
-    return rest.length ? `You would give no orders now: your turn moves to the end of this round.${tail} Next round the usual order returns.` : 'You move last already: you move first next round instead, and give orders now as usual.';
+    return rest.length ? `You would give no orders now: your turn moves to the end of this round, so you move last.${tail}${holdBackNote(state)}` : 'You move last already: you move first next round instead, so that makes two turns in a row; give orders now as usual.';
   }
   return '';
+}
+
+/**
+ * After Hold back moves a turn to the end of the round (#248): in plain words, whether the player then leads the next
+ * round (two turns in a row), and that a Weary troops on them still counts on the delayed turn.
+ */
+function holdBackNote(state: GameState): string {
+  const p = state.current;
+  const me = state.players[p].id;
+  const lastRound = !!state.turnLimit && state.turn >= state.turnLimit;
+  const alive = (i: number) => state.units.some((u) => u.owner === state.players[i].id && u.strength > 0);
+  const leadNext = state.events?.lead ?? state.players.map((_, i) => i).find(alive);
+  const next = lastRound ? '' : leadNext === p ? ' You lead next round, so that makes two turns in a row.' : ' Next round the usual order returns.';
+  const weary = state.events?.active.some((a) => a.card === 'weary' && a.owner === me) ? ' Weary troops is on you, and it still counts on your delayed turn.' : '';
+  return next + weary;
 }
 
 function playScreen(game: Game, turn?: Turn, kept?: PlayerOrders): void {
@@ -859,7 +883,7 @@ function holdBack(game: Game, turn: Turn, play: CardPlay, kept: PlayerOrders): v
     const t = sendText(ended.state, ended.link, ended.events);
     const after = turnOrder(ended.state).map((i) => game.link.players[i]);
     sendDialog('Hold back: send the link on', `<p>You play <b>${esc(cardName('last', game.state.era))}</b>: ${esc(game.link.players[ended.state.current])} moves now, and your turn comes at the end of the round, without another card.
-      ${Object.keys(kept).length ? 'The orders you have given are set aside: you give your orders then. ' : ''}For this round the order is ${esc(after.join(', '))}; next round the usual order returns.</p>`,
+      ${Object.keys(kept).length ? 'The orders you have given are set aside: you give your orders then. ' : ''}For this round the order is ${esc(after.join(', '))}.${esc(holdBackNote(game.state))}</p>`,
     hash, t, () => commitTurn(ended, hash, p), () => sentScreen(ended, hash, p, ended.events), 'Back to orders');
     document.querySelector('dialog.bl-dialog')?.addEventListener('close', () => {
       if (location.hash.slice(1) !== hash) playScreen(game, { ...turn, play: undefined }, kept);
