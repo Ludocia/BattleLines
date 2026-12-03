@@ -9,7 +9,7 @@ import type {
 } from '../shared/types.js';
 import type { AttackOption, TurnPreview, Threat } from '../shared/engine.js';
 import type { Army, Deployment, Placement } from '../shared/setup.js';
-import { SCENARIOS, CENTRE, directionName, HOLD_FLAG_POINTS, boxedIn, fordBound } from '../shared/setup.js';
+import { SCENARIOS, CENTRE, directionName, holdFlagPoints, flagStageStarts, boxedIn, fordBound } from '../shared/setup.js';
 import { CARDS, cardName, FOG_MAX_RANGE } from '../shared/events.js';
 import { FIRE_DEFENCE_OFFSET, MIN_HITS, HIT_DIVISOR, SUPPORT_MAX } from '../shared/engine.js';
 /** How support adds up (#73), for the threat totals (#168). */
@@ -48,7 +48,8 @@ export interface BoardContext {
   playedIndex?: number;
   /** For each card in `hand`, a warning when playing it now would do nothing (#204, #209), or empty. */
   handHints?: string[];
-  onPlayCard?: (index: number | null, orders: PlayerOrders) => void;
+  /** Play the card at `index` (or none), or with `discard`, discard it unseen instead (#242). */
+  onPlayCard?: (index: number | null, orders: PlayerOrders, discard?: boolean) => void;
   /** Orders to start with (#204): those given before a card was played or changed. */
   initialOrders?: PlayerOrders;
   /** Orders a card change dropped (playtest 12): the orders as they were before it, so the first Undo restores them all. */
@@ -1568,6 +1569,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       }
       case 'card': { // random events (#176), played from the hand (#199)
         const who = player(e.player)?.name ?? 'Someone';
+        if (e.discard) return e.card ? `${e.player === ctx.me ? 'You' : who} discarded ${cardName(e.card, view.era)}: it has no effect.` : `${who} discarded a card, unseen: it has no effect.`; // #242
         if (e.card === 'last') return `${who} played ${cardName(e.card, view.era)}: ${e.note?.startsWith('already last') ? `${who} moves last already, so ${who} moves first next round` : holdNote(e)}`; // #202, #235
         // #235: Weary troops lands on the next player.
         if (e.card === 'weary' && e.effect && e.note?.endsWith('|weary')) return `${who} played ${cardName(e.card, view.era)}: ${player(e.note.split('|')[0])?.name ?? 'the next player'}'s units move 1 hex less on their next turn.`;
@@ -1710,8 +1712,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const holder = view.objectiveHolders[i];
     if (view.scenario === 'hold') { // flags (#127)
       const name = esc(objectiveName(hex).replace(/^the /, '').replace(/^./, (c) => c.toUpperCase()));
-      return holder ? `<b>${name}:</b> ${esc(player(holder)?.name ?? '')}'s flag. It scores ${HOLD_FLAG_POINTS} for them at the end of every round it stands; an enemy unit ending its move here replaces it.`
-        : `<b>${name}:</b> no flag yet. End a unit's move here to plant yours; each flag scores ${HOLD_FLAG_POINTS} at the end of every round.`;
+      // #239: an out player's flag stands but scores nothing.
+      if (holder && view.eliminated.includes(holder)) return `<b>${name}:</b> ${esc(player(holder)?.name ?? '')}'s flag. ${esc(player(holder)?.name ?? '')} is out of the battle, so it scores nothing; an enemy unit ending its move here replaces it.`;
+      return holder ? `<b>${name}:</b> ${esc(player(holder)?.name ?? '')}'s flag. It scores ${flagWorth()} for them while it stands; an enemy unit ending its move here replaces it.`
+        : `<b>${name}:</b> no flag yet. End a unit's move here to plant yours. Each flag scores ${flagWorth()}.`;
     }
     const what = view.objectiveOwners[i] ? `${esc(player(view.objectiveOwners[i]!)?.name ?? '')}'s flag` : esc(objectiveName(hex).replace(/^the /, '').replace(/^./, (c) => c.toUpperCase()));
     if (holder) return `<b>${what}:</b> held by ${esc(player(holder)?.name ?? '')}.`;
@@ -1993,11 +1997,18 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     return ctx.mode === 'deploy' ? renderDeploy() : '';
   }
 
-  /** Hold the Field (#216): a player's planted flags beside their score, each worth a point at the end of every round. */
+  /** What a flag scores at the end of this round, and when that rises (#242). */
+  function flagWorth(): string {
+    const n = holdFlagPoints(ctx.round, ctx.turnLimit);
+    const next = flagStageStarts(ctx.turnLimit)[n];
+    return next ? `${n} at the end of this round, ${n + 1} a round from round ${next}` : `${n} at the end of every round from here`;
+  }
+
+  /** Hold the Field (#216): a player's planted flags beside their score, each scoring at the end of every round. */
   function flagsOf(id: PlayerId): string {
     if (view.scenario !== 'hold') return '';
     const n = view.objectives.filter((_, i) => view.objectiveHolders[i] === id).length;
-    return n ? ` <span class="flag-count" title="${n} flag${n === 1 ? '' : 's'} planted: each scores ${HOLD_FLAG_POINTS} at the end of every round">⚑${n}</span>` : '';
+    return n ? ` <span class="flag-count" title="${n} flag${n === 1 ? '' : 's'} planted: each scores ${flagWorth()}">⚑${n}</span>` : '';
   }
 
   /** The slim bar above the map (#44): game, round, scenario, players and scores, and the main buttons. */
@@ -2193,7 +2204,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const lastName = order[order.length - 1]?.name ?? '';
       const mine = view.objectives.filter((_, i) => pv!.holders[i] === ctx.me).map((h) => objectiveName(h));
       const theirs = view.objectives.map((h, i) => [h, pv!.holders[i]] as const).filter(([, p]) => p && p !== ctx.me).map(([h, p]) => `${objectiveName(h)} (${player(p!)?.name ?? 'the enemy'})`);
-      return `<p class="small round-scoring">Each flag scores ${HOLD_FLAG_POINTS} at the end of every round (after ${esc(lastName)}'s turn). When your turn ends your flag will be on ${esc(mine.length ? andList(mine) : 'no objective')}${theirs.length ? `; the enemy's on ${esc(andList(theirs))}` : ''}.</p>`;
+      return `<p class="small round-scoring">Each flag scores ${flagWorth()} (after ${esc(lastName)}'s turn). When your turn ends your flag will be on ${esc(mine.length ? andList(mine) : 'no objective')}${theirs.length ? `; the enemy's on ${esc(andList(theirs))}` : ''}.</p>`;
     }
     if (!['hold', 'hill', 'flags'].includes(view.scenario) || !pv || !ctx.me || pv.events.some((e) => e.type === 'gameover')) return ''; // no round end to come
     const eliminated = new Set(view.eliminated);
@@ -2372,12 +2383,13 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const own = mine.length ? `<div class="hand-choice">${mine.map((c, i) => {
       const hint = ctx.handHints?.[i];
       const on = ctx.playedIndex === i;
-      return `<button class="hand-card${on ? ' new' : ''}" ${canPlay && !on ? `data-play-card="${i}"` : 'disabled'}><b>${esc(cardName(c, view.era))}</b>${on ? ' <span class="small">(played this turn)</span>' : ''}
-        <span class="small">${esc(CARDS[c]?.text ?? '')}</span>${hint ? `<span class="small warn">${esc(hint)}</span>` : ''}</button>`;
+      const gone = on && ctx.played?.discard;
+      return `<div class="hand-slot"><button class="hand-card${on ? ' new' : ''}" ${canPlay && !on ? `data-play-card="${i}"` : 'disabled'}><b>${esc(cardName(c, view.era))}</b>${on ? ` <span class="small">(${gone ? 'discarded' : 'played'} this turn)</span>` : ''}
+        <span class="small">${esc(CARDS[c]?.text ?? '')}</span>${hint && !gone ? `<span class="small warn">${esc(hint)}</span>` : ''}</button>${canPlay && !gone ? `<button class="link small" data-discard-card="${i}" title="The card leaves your hand unseen and does nothing. It counts as this turn's card.">Discard instead</button>` : ''}</div>`;
     }).join('')}</div>` : '<p class="small">You hold no cards yet.</p>';
     const others = inOrder().filter((p) => p.id !== ctx.me).map((p) => `<li><span class="swatch" style="background:${SIDE_COLORS[p.side]}"></span> ${esc(p.name)}${esc(outMark(p.id))}: ${view.handSizes?.[p.id] ? `${plural(view.handSizes[p.id], 'card')}, hidden until played` : 'no cards yet'}</li>`).join('');
     const dlg = openDialog(ctx.me ? 'Your event cards' : 'Event cards', `${ctx.me ? `<p class="small">${canPlay ? (ctx.playedIndex === undefined
-      ? `Play one card this turn, at any point before you end it: it acts on all of this turn\'s moves and attacks, and the preview takes it into account. You keep the other two.`
+      ? `Play one card this turn, at any point before you end it: it acts on all of this turn\'s moves and attacks, and the preview takes it into account. Or discard one you don't want: it goes unseen and does nothing. You keep the others.`
       : 'You can change the card you play until you end your turn. Your orders stay as they are.') : 'Your cards, hidden from the other players until you play them.'}</p>${own}` : ''}
       <p class="small"><b>The other players' hands:</b></p><ul class="hand">${others}</ul>
       <div class="row dlg-buttons"><button class="secondary" data-dialog-close>Close</button></div>`);
@@ -2385,6 +2397,11 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       dlg.close();
       carriedHistory = history.slice();
       ctx.onPlayCard?.(Number(btn.dataset.playCard), toOrders());
+    }));
+    dlg.querySelectorAll<HTMLElement>('[data-discard-card]').forEach((btn) => btn.addEventListener('click', () => {
+      dlg.close();
+      carriedHistory = history.slice();
+      ctx.onPlayCard?.(Number(btn.dataset.discardCard), toOrders(), true);
     }));
   }
 

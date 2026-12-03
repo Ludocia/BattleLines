@@ -75,7 +75,7 @@ named on the map, and in games of three or more the bar numbers the players in t
    enemy's front warns of the free attack it draws as you order it.
 4. **End your turn.** Your units move, then attack or fire at the enemies you picked; badly damaged enemies check
    their morale. In Hold the Field, a unit that ends its move on an objective plants your flag there, and each
-   flag scores only when the battle ends; in King of the Hill and Capture the Flags, every player scores for what they hold
+   flag scores at the end of every round, 1 at first, then 2, then 3 in the last third of the battle; in King of the Hill and Capture the Flags, every player scores for what they hold
    at the end of each round (after the last player's turn). Every close-combat attack does at least 1 hit; fire must beat the defence to do any. A player can **Concede** on their turn instead: their army leaves the
    field and they can't win; with one other army left, the battle ends. **End turn** opens a box, **Review and send your
    turn**, showing exactly what your turn will do and the link for the next player, with buttons to copy, email or share it. It also
@@ -122,7 +122,8 @@ named on the map, and in games of three or more the bar numbers the players in t
   river there is a bridge.
 - **Random events**: each player holds a hand of event cards, hidden from the others until played. You start
   with three; each battle turn you draw one and, at any point in the turn, play one of your hand, whichever you
-  choose (it acts on the whole turn, and you can change it until you end the turn), keeping two for later:
+  choose (it acts on the whole turn, and you can change it until you end the turn), or discard one unseen
+  instead, keeping two for later:
   Fresh orders or Weary troops (move further or less), Steady aim, Dig in, Rousing drums, Supply wagons (a
   damaged unit recovers), Rain (no fording, slow marsh), Fog (no fire beyond 2 hexes), Reinforcements beside your
   weakest unit if you're in last place, or **Hold back**: you wait, the others move first, and you move last
@@ -180,6 +181,7 @@ npm install
 npm run dev     # build and serve at http://localhost:8080
 npm test        # build and run all tests
 npm run rules   # regenerate the tables in rules.md from the game data
+npm run stats -- links.txt   # unit-against-unit outcomes from a game's links, for setting points (#242)
 ```
 
 You can play every side from one browser: open each new link and play the next turn.
@@ -201,7 +203,7 @@ pull requests are tested by `.github/workflows/tests.yml`. See [AD-03](Procedure
 - `src/client/`: the web page. `main.ts`: screens (set up, deploy, play a turn, send the link). `board.ts`: the map (orders are given on it), unit info boxes and deployment. `terrain-art.ts`: terrain icons and the elevation colours.
 - `public/`: `index.html` (which also holds the landing page, shown when there is no game link) and `style.css`.
 - `src/rules/`: the tables in `rules.md` that are generated from the game data.
-- `scripts/`: site assembly (including the Rules page, built from `rules.md`), a small local web server, and `update-rules.mjs`.
+- `scripts/`: site assembly (including the Rules page, built from `rules.md`), a small local web server, `update-rules.mjs`, and `unit-stats.mjs` (what each unit type dealt, took and lost in a playtest, from its links, #242).
 - `test/`: engine tests, link/game tests (round trips, damaged links, replay checks, link sizes), and a check that `rules.md` is up to date.
 - `Procedures/`: the project's standard operating procedures.
 

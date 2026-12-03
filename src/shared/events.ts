@@ -170,6 +170,14 @@ export function playEvent(prev: GameState, play: CardPlay): { state: GameState; 
   const p = state.current;
   const me = state.players[p].id;
   const slot = ev.hands[p][play.j];
+  if (play.x) {
+    // A discard (#242): the card goes unseen and does nothing, but counts as the turn's card.
+    if (!slot) throw new Error('That card isn\'t in this player\'s hand.');
+    ev.hands[p].splice(play.j, 1);
+    ev.played = true;
+    ev.drawn = true;
+    return { state, events: [{ type: 'card', player: me, card: '', round: state.turn, discard: true } satisfies CardEvent] };
+  }
   const root = ev.roots?.[p] ?? '';
   if (!slot || !CARDS[play.card] || !checkProof(root, slot.t, slot.i, play) || cardAt(state, p, slot, play.s) !== play.card) throw new Error('That card isn\'t in this player\'s hand.');
   const card = play.card;

@@ -5,7 +5,7 @@
 // The movement/combat/scoring numbers below are PLACEHOLDERS until the rules are written.
 import { neighbors, distance, line, isFacing, facingToward, arcOf } from './hex.js';
 import { terrainAt, elevationAt, onMap, neighboursOn, stepCost, stepProblem, hasRiver, hasBridge, fordsRiver, RIVER_ATTACK, BRIDGE_ATTACK } from './terrain.js';
-import { HILL_TARGET, FLAG_POINTS, HOLD_FLAG_POINTS } from './setup.js';
+import { HILL_TARGET, FLAG_POINTS, holdFlagPoints } from './setup.js';
 import { withEvents, weatherOf, mustDraw, mustPlay, endOfTurnEvents, turnOrder } from './events.js';
 import type {
   AttackEvent, Datasheet, Facing, GameEvent, GameState, MoraleEvent, ScoreEvent, TallyLine, HexKey, PlayerId, PlayerOrders, PlayerView, Unit, UnitId, VisibleUnit,
@@ -536,7 +536,9 @@ function scoreRound(state: GameState, events: GameEvent[]): void {
       for (const hex of state.objectives) if (holderOf(state, hex) === p.id) addScore(state, events, { player: p.id, points: 1, reason: 'hold', hex });
     } else if (state.scenario === 'hold') {
       // Hold the Field (#217): each flag scores at the end of every round, while its side is in the battle (#191).
-      state.objectives.forEach((hex, i) => { if (state.claims[i] === p.id && hasUnits(state, p.id)) addScore(state, events, { player: p.id, points: HOLD_FLAG_POINTS, reason: 'hold', hex }); });
+      // Each flag is worth more as the battle goes on (#242).
+      const points = holdFlagPoints(state.turn, state.turnLimit);
+      state.objectives.forEach((hex, i) => { if (state.claims[i] === p.id && hasUnits(state, p.id)) addScore(state, events, { player: p.id, points, reason: 'hold', hex }); });
     } else if (state.scenario === 'flags') {
       state.objectives.forEach((hex, i) => {
         if (state.objectiveOwners[i] !== p.id && holderOf(state, hex) === p.id) addScore(state, events, { player: p.id, points: FLAG_POINTS, reason: 'flag', hex });

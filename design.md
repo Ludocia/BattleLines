@@ -38,8 +38,9 @@ fog of war was dropped because it complicated play and invited players to dig in
      every player, when the last player's turn of the round ends (#77), in King of the Hill and Capture the
      Flags. Hold the Field (#127, #108) keeps a flag per objective in the state (`claims`, packed as `o` and
      left out while there are none): a unit ending its move on an objective plants its side's flag (#131;
-     passing through doesn't); each flag scores `HOLD_FLAG_POINTS` at the end of every round (#217, as
-     #149 had it before #203 moved it to the end).
+     passing through doesn't); each flag scores at the end of every round (#217, as
+     #149 had it before #203 moved it to the end), rising through the battle (#242, `holdFlagPoints`: 1, 2,
+     then 3 in each third of the rounds, `FLAG_STAGES`).
    - The battlefield (#107, #141) is redrawn from related seeds until every objective is clear and every
      side's movement to the objectives is even (`objectiveCosts`, `unfairness`, comparing all sides, #146:
      river fords count as a stop). The search stops after `MAP_TRIES` draws or `MAP_SEARCH_MS`, keeping the
@@ -91,7 +92,8 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   the turn, play one card of their choice (`playEvent`; `mustPlay`, #226: one every turn, so they choose from
   `HAND_MAX` and keep `HAND_SIZE`; #217 had made it optional, which let dead cards clog the hand). The card acts on the whole turn: the page previews
   the orders on the position after it (or, before one is chosen, `asIfPlayed`), and the player can change it
-  until they end the turn, keeping their orders. Hold back (#191) moves the player to the end of the turn order for that round and passes the turn
+  until they end the turn, keeping their orders. Or they discard a card instead (#242): a `CardPlay` with
+  `x: 1`, recorded in the link as `{ j, x: 1 }` with no card, secret or proof, so it stays hidden and does nothing. Hold back (#191) moves the player to the end of the turn order for that round and passes the turn
   on; their orders come at the end of the round, without another card. The deck (`DECKS`: mild by default,
   full, or none) and the cards (`CARDS`, each with a scope and a duration in the drawing player's turns) are in
   the rules' generated table. Every card does something (#188: no Calm). A card's effects go through the rules

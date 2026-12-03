@@ -382,6 +382,8 @@ svg .danger-dot.safe { fill: #2e7d32; } svg .danger-dot.risky { fill: #d08a00; }
 .hand-card:hover, .hand-card:focus-visible { border-color: #9db7d0; background: #f3efe4; }
 .hand-card.new { border-color: #b7791f; }
 .hand-card .small { font-weight: normal; }
+.hand-slot { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
+.hand-slot > .link { align-self: flex-end; }
 ul.hand { margin: 4px 0 10px; padding-left: 20px; }
 .banner.events .event-card.played { font-weight: normal; }
 .banner.events [data-hands] { margin-left: 4px; }

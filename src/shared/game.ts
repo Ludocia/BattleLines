@@ -309,7 +309,7 @@ export function endTurn(game: Game, orders: PlayerOrders, code?: string, card?: 
   }
   const t = game.state.turn;
   const p = game.state.current;
-  const keys = { ...(code && game.state.events && mustDraw(game.state) ? { k: code } : {}), ...(card && first.some((e) => e.type === 'card') ? { c: card } : {}) };
+  const keys = { ...(code && game.state.events && mustDraw(game.state) ? { k: code } : {}), ...(card && first.some((e) => e.type === 'card') ? { c: card.x ? ({ j: card.j, x: 1 } as CardPlay) : card } : {}) };
   if (before.current !== p) {
     // Held back (#191): the round goes on, and this player's orders come at its end.
     const h = record(game, { t, p, ...keys, e: first });

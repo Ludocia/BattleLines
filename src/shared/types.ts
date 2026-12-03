@@ -168,7 +168,14 @@ export interface EventsState {
 export interface HandSlot { t: number; i: number; r: string }
 
 /** What playing a hidden card reveals (#204): which card of the hand, what it is, and the proof that it was drawn. */
-export interface CardPlay { j: number; card: string; s: string; path: string[] }
+export interface CardPlay {
+  j: number; card: string; s: string; path: string[];
+  /**
+   * A discard (#242): the card leaves the hand with no effect, in place of the turn's play. It stays hidden: the link
+   * records only which card of the hand went, `{ j, x: 1 }`, with no card, secret or proof.
+   */
+  x?: 1;
+}
 
 export interface ActiveEvent {
   /** The card's id (see CARDS in events.ts). */
@@ -333,7 +340,11 @@ export interface DrawEvent { type: 'draw'; player: PlayerId; count: number; roun
 /** A player's last unit is gone (#190, #191): they are out of the battle, and keep the points they have. */
 export interface OutEvent { type: 'out'; player: PlayerId; points: number }
 /** An event card played from a player's hand at the start of their turn (#176, #199). */
-export interface CardEvent { type: 'card'; player: PlayerId; card: string; round: number; note?: string; /** The note says what it did, not why nothing happened. */ effect?: boolean }
+export interface CardEvent {
+  type: 'card'; player: PlayerId; card: string; round: number; note?: string; /** The note says what it did, not why nothing happened. */ effect?: boolean;
+  /** A card discarded unseen (#242): `card` is empty, and nothing happens. */
+  discard?: true;
+}
 /** A unit that arrives with a Reinforcements card (#176). */
 export interface ReinforceEvent { type: 'reinforce'; unit: UnitId; owner: PlayerId; unitType: string; hex: HexKey }
 

@@ -178,10 +178,21 @@ export const HILL_TARGET = 5;
 export const FLAG_POINTS = 2;
 /** Hold the Field (#217): what each flag scores at the end of every round. A placeholder until the lead settles it. */
 export const HOLD_FLAG_POINTS = 1;
+/** Hold the Field's flags rise in value toward the end (#242): the battle in thirds, scoring 1, 2, then 3 a round. */
+export const FLAG_STAGES = 3;
+export function holdFlagPoints(round: number, turnLimit: number): number {
+  return HOLD_FLAG_POINTS + Math.min(FLAG_STAGES - 1, Math.floor(((Math.max(1, round) - 1) * FLAG_STAGES) / Math.max(1, turnLimit)));
+}
+/** The first round of each stage of flag value (#242), for the rules and the page: [1, 5, 9] in 12 rounds. */
+export function flagStageStarts(turnLimit: number): number[] {
+  const starts: number[] = [];
+  for (let r = 1; r <= turnLimit; r++) if (holdFlagPoints(r, turnLimit) > starts.length) starts.push(r);
+  return starts;
+}
 
 export const SCENARIOS: Record<string, Scenario> = {
   hold: { id: 'hold', name: 'Hold the Field', objectives: 'choose',
-    description: `Objectives round the centre of the battle. End a unit's move on an objective to plant your flag there; it stays, even when the unit leaves, until an enemy unit ends its move there. At the end of every round each flag scores ${HOLD_FLAG_POINTS} for its player. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one.` },
+    description: `Objectives round the centre of the battle. End a unit's move on an objective to plant your flag there; it stays, even when the unit leaves, until an enemy unit ends its move there. At the end of every round each flag scores for its player: ${HOLD_FLAG_POINTS} a round in the first third of the battle, ${HOLD_FLAG_POINTS + 1} in the second, ${HOLD_FLAG_POINTS + 2} in the last. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one.` },
   hill: { id: 'hill', name: 'King of the Hill', objectives: 'centre',
     description: `One objective at the centre. At the end of each round, whoever holds it scores 1: the first to ${HILL_TARGET} wins at once.` },
   annihilation: { id: 'annihilation', name: 'Annihilation', objectives: 'none',

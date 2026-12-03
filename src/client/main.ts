@@ -740,7 +740,9 @@ function playScreen(game: Game, turn?: Turn, kept?: PlayerOrders): void {
   const me = base.current;
   const notice = checkNotice(game, me);
   const hand = turn ? handOf(turn.drawn, me, turn.secret) : [];
-  const ev = played?.events.find((e) => e.type === 'card') as CardEvent | undefined;
+  // A discard (#242) is unseen by the others, but its player knows which card went.
+  const found = played?.events.find((e) => e.type === 'card') as CardEvent | undefined;
+  const ev = found?.discard && turn?.play ? { ...found, card: turn.play.card, note: 'discarded: it has no effect', effect: true } : found;
   // A card changed mid-turn (#212): check the orders kept against the new position, and say which no longer stand.
   let orders = kept;
   let message: string | undefined;
@@ -777,9 +779,9 @@ function playScreen(game: Game, turn?: Turn, kept?: PlayerOrders): void {
       hand: hand.map((h) => h.card),
       handHints: hand.map((h) => cardHint(base, h.card)),
       ...(turn.play ? { playedIndex: turn.play.j } : {}),
-      onPlayCard: (i: number | null, kept: PlayerOrders) => {
-        const play = i === null ? undefined : hand[i];
-        if (play?.card === 'last' && cardHint(base, 'last').startsWith('You would give no orders')) return holdBack(game, turn, play, kept);
+      onPlayCard: (i: number | null, kept: PlayerOrders, discard?: boolean) => {
+        const play = i === null ? undefined : discard ? { ...hand[i], x: 1 as const } : hand[i];
+        if (play?.card === 'last' && !play.x && cardHint(base, 'last').startsWith('You would give no orders')) return holdBack(game, turn, play, kept);
         playScreen(game, { ...turn, play }, kept);
       },
     } : {}),

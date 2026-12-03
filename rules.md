@@ -6,7 +6,7 @@ battlefield, and there are no dice: the page shows exactly what your orders will
 turn. These rules describe the game as it plays on the [live site](https://ludocia.github.io/BattleLines/).
 
 <!-- generated:version -->
-These rules are version **29**, the same as the game's link version: a link from another version won't open.
+These rules are version **30**, the same as the game's link version: a link from another version won't open.
 <!-- /generated -->
 
 The numbers in these rules are placeholders while the game is being playtested, and will change.
@@ -32,7 +32,7 @@ New to wargames? These six ideas win most battles. The rest of the rules give th
   will happen first.
 - **Points come from objectives.** In most scenarios you score from objectives, not by destroying units
   (section 9). In Hold the Field, end a unit's move on an objective to plant your flag; each flag scores
-  at the end of every round it stands, so plant early and hold on.
+  at the end of every round it stands, and more as the battle goes on, so plant early and hold on to the end.
 
 ## 1. Setting up
 
@@ -94,7 +94,7 @@ resolves it in this order:
    "After the attacks").
 6. **Scoring**: you score for the enemy units you brought down (section 9). In **Hold the
    Field**, a unit that ends its move on an objective plants your flag there; each flag scores at the end
-   of every round. In **King of the Hill** and **Capture the Flags**,
+   of every round, more late in the battle. In **King of the Hill** and **Capture the Flags**,
    holding scores once a round: when the last player's turn of a round ends, every player scores for what
    they hold then (section 9).
 
@@ -247,7 +247,7 @@ brown high ground.
 <!-- generated:scenarios -->
 | Scenario | How to win |
 | --- | --- |
-| **Hold the Field** | Objectives round the centre of the battle. End a unit's move on an objective to plant your flag there; it stays, even when the unit leaves, until an enemy unit ends its move there. At the end of every round each flag scores 1 for its player. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one. |
+| **Hold the Field** | Objectives round the centre of the battle. End a unit's move on an objective to plant your flag there; it stays, even when the unit leaves, until an enemy unit ends its move there. At the end of every round each flag scores for its player: 1 a round in the first third of the battle, 2 in the second, 3 in the last. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one. |
 | **King of the Hill** | One objective at the centre. At the end of each round, whoever holds it scores 1: the first to 5 wins at once. |
 | **Annihilation** | No objectives. Score the point value of every enemy unit you destroy, or that breaks and disbands. |
 | **Capture the Flags** | Each player has a flag in front of their starting zone. At the end of each round, every player scores 2 for each enemy flag they hold. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one. |
@@ -259,7 +259,10 @@ brown high ground.
    example) has ended its move there. The flag stays when the unit moves on, until an enemy unit ends its
    move on the objective. Units standing next to an objective don't change its flag. A player with no
    units left scores nothing for their flags. **Flags score every round:** at the end of each round, after
-   the last player's turn, each flag scores 1 for its player.
+   the last player's turn, each flag scores for its player. **Flags are worth more as the battle goes on:**
+   1 a round in the first third of the battle, 2 in the second third and 3 in the last (in a 12-round battle,
+   rounds 1 to 4, 5 to 8 and 9 to 12; in 10 rounds, 1 to 4, 5 to 7 and 8 to 10). The page says what a flag
+   scores this round and when it rises.
 3. In the other scenarios you **hold** an objective when one of your units stands on it with no enemy
    next to it. **Holding scores once a round** in **King of the Hill** and **Capture the Flags**: at the
    end of each round, after the last player's turn, for every player at once, in turn order. Holding an
@@ -307,7 +310,8 @@ Most games have **random events** (the setup's choice: a mild deck by default, a
 player holds a **hand of event cards**, hidden from the other players until played: they see only how many you
 hold. On your first battle turn you draw three cards; on each turn after, you **draw** one. **At any point in
 the turn** you **play** one card from your hand, whichever you choose: one every turn, so you always choose from
-three and keep two. The card played acts on all of that turn's moves and attacks, and you can change it until you
+three and keep two. Or you **discard** a card you don't want instead: it leaves your hand unseen (the other
+players learn only that you discarded one) and does nothing, and it counts as your card for the turn. The card played acts on all of that turn's moves and attacks, and you can change it until you
 end the turn. Some
 cards are good and some are bad: the skill is in when you play them. Every card does something, some a little
 and some a lot:
@@ -331,7 +335,7 @@ and some a lot:
    named above the map for the rest of your turn and in everyone's reports, and the cards in force are listed
    there too; **Your cards** shows your hand, and warns when a card would do nothing now. Your orders'
    preview takes the cards into account, so there is still no chance in an attack: the chance is only in the
-   draw. You must play a card each turn, but you choose which and when: Supply wagons does most when several
+   draw. You must play or discard a card each turn, but you choose which and when: Supply wagons does most when several
    units are damaged, Reinforcements most in last place, Weary troops when the next player has far to go.
 2. **Hold back.** Playing it, you wait: any orders you have given are set aside, the players after you this
    round move first, and your turn comes at the end of the round, without another card (you give orders then).

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { neighbors, distance, line, label, facingToward, arcOf, FACING_NAMES, inBounds, hexesWithin } from '../src/shared/hex.js';
 import { TERRAIN, RAIN_MARSH_COST, edgeKey, terrainAt, terrainTypeAt, elevationAt, onMap, neighboursOn, featuresIn, stepCost, hasBridge, RIVER_CROSSING_COST, ROAD_STEP_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK } from '../src/shared/terrain.js';
-import { SCENARIOS, HILL_TARGET, HOLD_FLAG_POINTS, objectiveCosts, unfairness, FAIR_TOLERANCE, FORD_STOP_COST, MAP_TRIES, FLAG_POINTS, flagHex, CENTRE, clearObjective, OBJECTIVE_TERRAIN, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ERAS, MAP_SIZES, eraDatasheets } from '../src/shared/setup.js';
+import { SCENARIOS, HILL_TARGET, HOLD_FLAG_POINTS, holdFlagPoints, flagStageStarts, objectiveCosts, unfairness, FAIR_TOLERANCE, FORD_STOP_COST, MAP_TRIES, FLAG_POINTS, flagHex, CENTRE, clearObjective, OBJECTIVE_TERRAIN, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ERAS, MAP_SIZES, eraDatasheets } from '../src/shared/setup.js';
 import { resolvePlayerTurn, concede, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, PUSHBACK_SHARE, killPoints, SUPPORT_MAX, HEIGHT_CAP, MIN_HITS, HIT_DIVISOR, hitsFor, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody, moveReach, moveRoutes, threatsTo, threatHits, threatTogether } from '../src/shared/engine.js';
 import { riversOf } from '../src/shared/world.js';
 import { sha256hex, commitmentOf, codeFor, checkCode, handRoot } from '../src/shared/keys.js';
@@ -917,14 +917,21 @@ test('scenarios: Hold the Field plants a flag where a unit ends its move (#127, 
   assert.deepEqual(t2.events.filter((e) => e.type === 'claim').map((e) => (e as { from: unknown }).from), ['p0']);
   // In the last round, a turn that doesn't end the battle projects the final score if the rest give no orders (#172).
   const pvLast = previewTurn({ ...t2.state, turn: s.turnLimit, current: 0 }, {});
-  assert.deepEqual(pvLast.finalIfIdle, { p0: t2.state.scores.p0, p1: t2.state.scores.p1 + HOLD_FLAG_POINTS }, 'p1\'s flag, in the last round');
+  assert.deepEqual(pvLast.finalIfIdle, { p0: t2.state.scores.p0, p1: t2.state.scores.p1 + HOLD_FLAG_POINTS + 2 }, 'p1\'s flag, in the last round: worth 3 by then (#242)');
   assert.equal(previewTurn({ ...t2.state, current: 0 }, {}).finalIfIdle, undefined, 'not before the last round');
   // The battle ends with the last round: the flags score for that round, and nothing more.
   const last = play({ ...t2.state, turn: s.turnLimit }, 1, {});
   assert.equal(last.state.finished, true);
-  assert.deepEqual(scoreEvents(last.events).map((e) => [e.player, e.reason, e.hex, e.points]), [['p1', 'hold', o0, HOLD_FLAG_POINTS]], 'the last round scores, and nothing more');
+  assert.deepEqual(scoreEvents(last.events).map((e) => [e.player, e.reason, e.hex, e.points]), [['p1', 'hold', o0, HOLD_FLAG_POINTS + 2]], 'the last round scores, and nothing more');
   // A turn that doesn't end the round scores nothing.
   assert.equal(scoreEvents(play(t2.state, 0, {}).events).length, 0);
+});
+
+test('Hold the Field flags rise in value toward the end of the battle (#242)', () => {
+  assert.deepEqual(Array.from({ length: 12 }, (_, i) => holdFlagPoints(i + 1, 12)), [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]);
+  assert.deepEqual(flagStageStarts(12), [1, 5, 9]);
+  assert.deepEqual(flagStageStarts(10), [1, 5, 8]);
+  assert.deepEqual(flagStageStarts(8), [1, 4, 7]);
 });
 
 test('objectives are placed evenly between the starting zones (#77, #145)', () => {

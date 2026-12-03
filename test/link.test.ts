@@ -288,6 +288,23 @@ test('random events (#176): on by default (mild), each turn draws a card with th
   assert.equal(none.state.events, undefined, 'a game without events needs no keys');
 });
 
+test('a card can be discarded unseen instead of played (#242): it does nothing, and the link names only its place', async () => {
+  let g = await deployedGame(2);
+  const mine = packState(g.state);
+  const p = g.state.current;
+  const code = codeFor(secretOf(p), g.state.turn);
+  const hand = handOf(drawCard(g, code).state, p, secretOf(p));
+  const ended = endTurn(g, {}, code, { ...hand[1], x: 1 });
+  assert.deepEqual(ended.link.h.at(-1)!.c, { j: 1, x: 1 }, 'no card, secret or proof in the link');
+  const card = ended.events.find((e) => e.type === 'card');
+  assert.deepEqual(card, { type: 'card', player: g.state.players[p].id, card: '', round: g.state.turn, discard: true });
+  assert.equal(ended.state.events!.hands[p].length, hand.length - 1, 'the card has left the hand');
+  assert.deepEqual(handOf(ended.state, p, secretOf(p)).map((h) => h.card), hand.filter((_, i) => i !== 1).map((h) => h.card), 'the others are kept');
+  assert.deepEqual(ended.state.events!.active, [], 'and nothing is in force');
+  g = await viaLink(ended);
+  assert.equal(verifyReplay(g.link, mine), 'verified', 'the discard replays');
+});
+
 test('Hold back through the link (#191): the turn waits, the order changes, and every step replays', async () => {
   // The first player holds Hold back (their hand put there for the test, and the link made to match).
   {
