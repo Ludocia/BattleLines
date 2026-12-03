@@ -280,6 +280,10 @@ test('random events (#176): on by default (mild), each turn draws a card with th
   const forged = structuredClone(g.link);
   forged.h.at(-1)!.k = codeFor(secretOf(1), 1);
   assert.equal(verifyReplay(forged, mine), 'mismatch', 'someone else\'s code doesn\'t replay');
+  // #245: a remembered position older than the link's history (a turn sent without Copy, Email or Share): no turn
+  // follows on from it, so it can't be checked, which is not the same as altered.
+  const older = { ...mine, t: mine.t - 1 };
+  assert.equal(verifyReplay(g.link, older), 'unknown', 'nothing to replay from an older position');
   const swapped = structuredClone(g.link);
   swapped.h.at(-1)!.c = { ...swapped.h.at(-1)!.c!, card: swapped.h.at(-1)!.c!.card === 'rain' ? 'fog' : 'rain' };
   assert.equal(verifyReplay(swapped, mine), 'mismatch', 'nor a card the player didn\'t hold or didn\'t play');

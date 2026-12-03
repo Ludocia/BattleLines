@@ -347,9 +347,11 @@ export function verifyReplay(link: GameLink, mine: PackedState | null, player?: 
   // The turns since the player's own last one (#211): a held-back player has two records in a round, so matching the
   // round and player alone could replay a record from before the position they sent.
   const entries = player === undefined ? link.h : turnsSince(link, player);
+  let replayed = 0;
   try {
     for (const entry of entries) {
       if (entry.t !== state.turn || entry.p !== state.current) continue; // from before my last turn
+      replayed++;
       if (state.finished) break;
       if (entry.d) state = resolveDeployment(state, entry.d).state;
       else if (entry.x) state = concede(state).state;
@@ -362,5 +364,8 @@ export function verifyReplay(link: GameLink, mine: PackedState | null, player?: 
   } catch {
     return 'mismatch';
   }
-  return JSON.stringify(packState(state)) === JSON.stringify(link.s) ? 'verified' : 'mismatch';
+  if (JSON.stringify(packState(state)) === JSON.stringify(link.s)) return 'verified';
+  // #245: no turn in the link follows on from the position remembered (it is older than the link's history: the
+  // player's last turn was sent without the page's Copy, Email or Share), so there is nothing to check it against.
+  return replayed ? 'mismatch' : 'unknown';
 }
