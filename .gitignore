@@ -6,3 +6,4 @@ dist/
 # Test screenshots saved by mistake into the checkout
 /undefined/
 /*.png
+.claude/worktrees/

@@ -521,6 +521,7 @@ function threatsFor(state: GameState, viewer: PlayerId): NonNullable<BoardContex
     const again = resolved && !after.finished && after.players[after.current]?.id === viewer;
     // Playtest 12: who moves before the viewer's next turn, in order; a player in it twice (a Hold back) moves twice.
     const twice: PlayerId[] = [];
+    let movers: Set<PlayerId> | null = null; // #239: only players who move before the viewer's next turn threaten
     if (resolved && !after.finished && !again) {
       const live = (i: number) => after.units.some((u) => u.owner === after.players[i].id && u.strength > 0);
       const order = turnOrder(after);
@@ -533,9 +534,12 @@ function threatsFor(state: GameState, viewer: PlayerId): NonNullable<BoardContex
       const until = seq.findIndex((i) => after.players[i].id === viewer);
       const before = until < 0 ? seq : seq.slice(0, until);
       for (const i of new Set(before)) if (before.filter((x) => x === i).length > 1) twice.push(after.players[i].id);
+      movers = new Set(before.map((i) => after.players[i].id));
     }
+    const all = again ? {} : lastRoundThreats(after, threatsTo(after, viewer));
+    const byHex = movers ? Object.fromEntries(Object.entries(all).map(([h, l]) => [h, l.filter((t) => movers!.has(t.owner))] as const).filter(([, l]) => l.length)) : all;
     return {
-      byHex: again ? {} : lastRoundThreats(after, threatsTo(after, viewer)),
+      byHex,
       twice,
       // #237: isolation shown on the map, not only in the info boxes.
       isolated: Object.fromEntries(after.units.filter((u) => u.owner === viewer && u.strength > 0).map((u) => [u.id, moraleTally(after, u).tally.find((t) => t.label.startsWith('isolated'))] as const)
@@ -781,7 +785,11 @@ function playScreen(game: Game, turn?: Turn, kept?: PlayerOrders): void {
       ...(turn.play ? { playedIndex: turn.play.j } : {}),
       onPlayCard: (i: number | null, kept: PlayerOrders, discard?: boolean) => {
         const play = i === null ? undefined : discard ? { ...hand[i], x: 1 as const } : hand[i];
-        if (play?.card === 'last' && !play.x && cardHint(base, 'last').startsWith('You would give no orders')) return holdBack(game, turn, play, kept);
+        if (play?.card === 'last' && !play.x && cardHint(base, 'last').startsWith('You would give no orders')) {
+          // #239: behind the send dialog, the board without the card played before (no Reinforcements left on the map).
+          if (turn.play) playScreen(game, { ...turn, play: undefined }, kept);
+          return holdBack(game, turn, play, kept);
+        }
         playScreen(game, { ...turn, play }, kept);
       },
     } : {}),

@@ -550,6 +550,12 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       if (unit && canOrder()) say(cantAttackWhy(unit, here)); // #165: and say why the selected unit can't attack it
       return render();
     }
+    // #239: a click on an empty hex with no unit selected gives no order; say so, so a click that missed is seen.
+    if (!here && !unit && !wasPinned && canOrder() && ctx.mode === 'orders') {
+      selected = pinned = hovered = hoverBlock = null;
+      say('No unit is selected, so that click gives no order: click one of your units first, then where it goes.');
+      return render();
+    }
     selected = here && here.own && here.id !== selected ? here.id : null;
     const picked = ownUnit(selected);
     const why = picked ? noTargetNote(picked) : ''; // #135
@@ -890,7 +896,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (!u || !canOrder()) return;
     saveForUndo();
     const prev = orders[u.id]?.target;
-    const facing = ((plannedEnd(u).facing - dir + 6) % 6) as Facing;
+    // #239: from the facing shown on the map (the preview's, which differs from the plan when a move is cut short).
+    const facing = ((shownFacing(u) - dir + 6) % 6) as Facing;
     orders[u.id] = { ...orders[u.id], path: pathOf(u.id), facing, target: undefined };
     attackMoves.delete(u.id);
     const note = keepTarget(u, prev);
@@ -1657,16 +1664,43 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     dlg.querySelector('[data-rematch]')?.addEventListener('click', () => { dlg.close(); ctx.onRematch?.(); });
   }
 
+  /** The threats if `u` were ordered to `hex` instead (#239), and the facing that move leaves it: cached per orders. */
+  let whatIfCache: { key: string; value: { th: ReturnType<NonNullable<BoardContext['threats']>>; facing: Facing } | null } | null = null;
+  function whatIf(u: OwnUnit, hex: HexKey): { th: ReturnType<NonNullable<BoardContext['threats']>>; facing: Facing } | null {
+    if (!ctx.threats || ctx.mode !== 'orders') return null;
+    const orders = toOrders();
+    const key = `${u.id}|${hex}|${JSON.stringify(orders)}`;
+    if (whatIfCache?.key === key) return whatIfCache.value;
+    let value: { th: ReturnType<NonNullable<BoardContext['threats']>>; facing: Facing } | null = null;
+    if (hex === u.hex) {
+      const { path: _p, facing: _f, ...rest } = orders[u.id] ?? { path: [] };
+      value = { th: ctx.threats({ ...orders, [u.id]: { ...rest, path: [] } }), facing: u.facing };
+    } else {
+      const { routes, stops } = reachable(u);
+      if (stops.has(hex)) {
+        const path: HexKey[] = [];
+        for (let h: HexKey | undefined = hex; h && h !== u.hex; h = routes.get(h)?.prev) path.unshift(h);
+        const { facing: _f, ...rest } = orders[u.id] ?? { path: [] };
+        value = { th: ctx.threats({ ...orders, [u.id]: { ...rest, path } }), facing: facingToward(routes.get(hex)!.prev, hex) };
+      }
+    }
+    whatIfCache = { key, value };
+    return value;
+  }
+
   /**
    * The threats to a hex (#104), for the info boxes: which enemy units could strike there next turn and how,
    * and, for one of your units, the most hits each could do to it there.
    */
   function threatLine(hex: HexKey, mine?: OwnUnit): string {
     // For one of your units the threats always show (#151); for a bare hex, only with the overlay on.
-    const th = mine && canOrder() ? onlyFrom(threatData()) : threatsOn ? onlyFrom(threatData()) : null;
+    // #239: for a hex the unit could move to, the threats as they would be with it there, facing the way the move
+    // leaves it (its old place no longer blocking anyone's path), so the box agrees with the review after the move.
+    const moved = mine && canOrder() && plannedEnd(mine).hex !== hex ? whatIf(mine, hex) : null;
+    const th = moved ? onlyFrom(moved.th) : mine && canOrder() ? onlyFrom(threatData()) : threatsOn ? onlyFrom(threatData()) : null;
     const list = th?.byHex[hex];
     if (!th || !list?.length) return '';
-    const facing = mine ? (plannedEnd(mine).hex === hex ? plannedEnd(mine).facing : mine.facing) : 0;
+    const facing = moved ? moved.facing : mine ? (plannedEnd(mine).hex === hex ? plannedEnd(mine).facing : mine.facing) : 0;
     // Strongest first (playtest 12), so a long list cut short keeps the ones that matter.
     const order = mine ? [...list].sort((a, b) => th!.hits(b, mine.id, hex, facing as Facing) - th!.hits(a, mine.id, hex, facing as Facing)) : list;
     const parts = order.map((t) => {
@@ -2148,13 +2182,26 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     // #231: attacks that do more than destroying a target needs: one of them could go elsewhere.
     const spent = new Map<UnitId, AttackEvent[]>();
     for (const e of pvAttacks()) if (!e.free && e.attackerOwner === ctx.me) spent.set(e.target, [...(spent.get(e.target) ?? []), e]);
-    const over = [...spent].map(([id, list]) => {
+    // #239: an attack is spare only if the whole turn, worked out again without it, still destroys the target, plants
+    // the same flags and scores the same: dropping an attack also takes its support from the others, and can change
+    // which unit advances.
+    const gone = (p: TurnPreview, id: UnitId) => p.events.some((e) => (e.type === 'destroyed' && e.unit === id) || (e.type === 'morale' && !e.held && e.unit === id));
+    const mine = (p: TurnPreview) => p.events.reduce((n, e) => n + (e.type === 'score' && e.player === ctx.me ? e.points : 0), 0);
+    const over = pv && ctx.preview ? [...spent].map(([id, list]) => {
       const t = units().find((u) => u.id === id);
-      const total = list.reduce((n, e) => n + e.hits, 0);
-      const spare = t ? list.filter((e) => total - e.hits >= t.strength) : [];
-      return t && list.length > 1 && spare.length ? `${esc(sideOf(t.owner))} ${esc(t.name)} (${plural(total, 'hit')} on strength ${t.strength}: it's destroyed even without ${esc(andList(spare.map((e) => view.names[e.attacker] ?? 'one attack')))}${spare.length > 1 ? ', one at a time' : ''})` : '';
-    }).filter(Boolean);
-    const overkill = over.length ? `<p class="small">Hits to spare: ${over.join('; ')}. A unit you don't need there could attack something else.</p>` : '';
+      if (!t || list.length < 2 || !gone(pv!, id)) return '';
+      const spare = list.filter((e) => {
+        const o = toOrders();
+        if (!o[e.attacker]) return false;
+        const { target: _t, hold: _h, ...rest } = o[e.attacker];
+        const without = ctx.preview!({ ...o, [e.attacker]: rest });
+        return gone(without, id) && JSON.stringify(without.holders) === JSON.stringify(pv!.holders) && mine(without) >= mine(pv!);
+      });
+      if (!spare.length) return '';
+      const names = spare.map((e) => view.names[e.attacker] ?? 'one attack');
+      return `${esc(sideOf(t.owner))} ${esc(t.name)} is destroyed even without ${spare.length === 1 ? esc(names[0]) : `any one of ${esc(`${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`)} (but not ${spare.length === 2 ? 'both' : 'all'})`}`;
+    }).filter(Boolean) : [];
+    const overkill = over.length ? `<p class="small">Hits to spare: ${over.join('; ')}, with the same flags and points. That unit could attack something else.</p>` : '';
     return `<p class="small">${plural(moving, 'unit')} with orders, ${myUnits().length - moving} staying put (no orders).</p>` + card + renderPreview() + overkill + atRiskHtml();
   }
 
@@ -2316,7 +2363,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   /** A few words for each lasting card, for the one-line banner (#181). */
   const SHORT: Record<string, string> = {
     rain: 'no fording, marsh slower', fog: `fire range at most ${FOG_MAX_RANGE}`, fresh: "{who}'s units move +1",
-    weary: "{who}'s units move −1", aim: "{who}'s fire reaches +1", digin: "{who}'s units defence +1", drums: "{who}'s units morale +1",
+    weary: "{who}'s units move −1", aim: "{who}'s fire +1, reaching +1 hex", digin: "{who}'s units defence +1", drums: "{who}'s units morale +2",
   };
   /**
    * Every army in the battle, unit by unit (#237): Sam learned the Rifles' range only by hovering one. Each player's
@@ -2353,7 +2400,11 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (compact) {
       // The card this player has just played is named already, before this (playtest 12: on a phone the line ran over).
       const p = ctx.played;
-      const list = view.active.filter((a) => !(p && a.card === p.card && a.owner === ctx.me && a.turns === (CARDS[a.card]?.turns ?? 0)));
+      // #239: Weary troops is recorded under the player it lands on, so the one just played is matched by its target,
+      // not by this player (whose own Weary troops from another player would otherwise be hidden).
+      const owner = p?.card === 'weary' ? p.note?.split('|')[0] : ctx.me;
+      const fresh = view.active.findIndex((a) => !!p && !p.discard && a.card === p.card && a.owner === owner && a.turns === (CARDS[a.card]?.turns ?? 0));
+      const list = view.active.filter((_, i) => i !== fresh);
       if (!list.length) return '<button class="link small" data-in-force>details</button>';
       // On a phone, a count: the names are in details (#235: a card on another player made the line run over again).
       if (smallScreen()) return `<b>In force:</b> <button class="link small" data-in-force>${plural(view.active.length, 'card')}</button>`;
@@ -2377,7 +2428,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
    * The hands (#199, #204): the player's own cards, each with what it does and a button to play it (or change the card
    * played) at any point in the turn; the other players' hands only as a count, as they're hidden until played.
    */
-  function openHands(): void {
+  function openHands(lead = ''): void {
     const mine = ctx.hand ?? [];
     const canPlay = !!ctx.onPlayCard && canOrder();
     const own = mine.length ? `<div class="hand-choice">${mine.map((c, i) => {
@@ -2386,9 +2437,12 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const gone = on && ctx.played?.discard;
       return `<div class="hand-slot"><button class="hand-card${on ? ' new' : ''}" ${canPlay && !on ? `data-play-card="${i}"` : 'disabled'}><b>${esc(cardName(c, view.era))}</b>${on ? ` <span class="small">(${gone ? 'discarded' : 'played'} this turn)</span>` : ''}
         <span class="small">${esc(CARDS[c]?.text ?? '')}</span>${hint && !gone ? `<span class="small warn">${esc(hint)}</span>` : ''}</button>${canPlay && !gone ? `<button class="link small" data-discard-card="${i}" title="The card leaves your hand unseen and does nothing. It counts as this turn's card.">Discard instead</button>` : ''}</div>`;
-    }).join('')}</div>` : '<p class="small">You hold no cards yet.</p>';
+    }).join('')}</div>` : ctx.hand === undefined && ctx.me && view.handSizes?.[ctx.me]
+      // #239: not this player's turn (after sending, say): their cards are kept, shown on their turn.
+      ? `<p class="small">You hold ${plural(view.handSizes[ctx.me], 'card')}, kept for your next turn: they show when it starts.</p>`
+      : '<p class="small">You hold no cards yet.</p>';
     const others = inOrder().filter((p) => p.id !== ctx.me).map((p) => `<li><span class="swatch" style="background:${SIDE_COLORS[p.side]}"></span> ${esc(p.name)}${esc(outMark(p.id))}: ${view.handSizes?.[p.id] ? `${plural(view.handSizes[p.id], 'card')}, hidden until played` : 'no cards yet'}</li>`).join('');
-    const dlg = openDialog(ctx.me ? 'Your event cards' : 'Event cards', `${ctx.me ? `<p class="small">${canPlay ? (ctx.playedIndex === undefined
+    const dlg = openDialog(ctx.me ? 'Your event cards' : 'Event cards', `${lead ? `<p class="warn">${esc(lead)}</p>` : ''}${ctx.me ? `<p class="small">${canPlay ? (ctx.playedIndex === undefined
       ? `Play one card this turn, at any point before you end it: it acts on all of this turn\'s moves and attacks, and the preview takes it into account. Or discard one you don't want: it goes unseen and does nothing. You keep the others.`
       : 'You can change the card you play until you end your turn. Your orders stay as they are.') : 'Your cards, hidden from the other players until you play them.'}</p>${own}` : ''}
       <p class="small"><b>The other players' hands:</b></p><ul class="hand">${others}</ul>
@@ -2408,8 +2462,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   /** Ask for a card before ending the turn (#204, #226): one must be played each turn. */
   function needCard(): boolean {
     if (!ctx.onPlayCard || ctx.playedIndex !== undefined || !(ctx.hand ?? []).length) return false;
-    say('Play one of your event cards before you end your turn: it acts on the whole turn.', true);
-    openHands();
+    // #239: said in the dialog itself, where it is seen (on a phone the line over the map was behind it).
+    openHands('Play or discard one of your event cards before you end your turn: a card played acts on the whole turn.');
     return true;
   }
 
@@ -2431,7 +2485,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const held = ctx.heldBack ? '<span class="event-card"><b>Held-back turn:</b> no card this turn.</span> ' : '';
       const compact = smallScreen() || view.active.length > 1 || (!!p && view.active.length > 0);
       const note = p && p.card !== 'last' ? cardNote(p) : '';
-      const mine = held + (p ? `<span class="event-card played" title="${esc(`${CARDS[p.card]?.text ?? ''}${note ? ` (${note})` : ''}`)}"><b>${compact && smallScreen() ? '🂠' : 'Your card:'}</b> ${esc(cardName(p.card, view.era))}${note && !compact ? ` (${esc(note)})` : ''}</span> ${ctx.onPlayCard ? '<button class="link small" data-hands>Change</button> ' : ''}`
+      const mine = held + (p ? `<span class="event-card played" title="${esc(`${CARDS[p.card]?.text ?? ''}${note ? ` (${note})` : ''}`)}"><b>${compact && smallScreen() ? '🂠' : 'Your card:'}</b> ${esc(cardName(p.card, view.era))}${note && !compact ? ` (${esc(note)})` : p.discard ? ' (discarded)' : ''}</span> ${ctx.onPlayCard ? '<button class="link small" data-hands>Change</button> ' : ''}`
         : ctx.onPlayCard && n ? `<button class="small-btn hand-btn" data-hands>🂠 Your cards (${n})</button> ` : '');
       parts.push(`<div class="banner events">${mine}${view.active.length ? eventsInForce(compact) : '<b>In force:</b> no cards.'}${p || (ctx.onPlayCard && n) ? '' : ' <button class="link small" data-hands>Hands</button>'}</div>`); // #176
     }

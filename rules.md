@@ -320,7 +320,7 @@ and some a lot:
 | Card | Mild deck | Full deck | Touches | Lasts | What it does |
 | --- | --- | --- | --- | --- | --- |
 | **Fresh orders** (Fuel arrives in the Second World War) | 2 of 18 | 2 of 18 | your army | this turn | Your units move 1 hex further this turn. |
-| **Weary troops** (Fuel shortage in the Second World War) | 2 of 18 | 1 of 18 | your army | this turn | The next player's units move 1 hex less on their next turn (at least 1). |
+| **Weary troops** (Fuel shortage in the Second World War) | 2 of 18 | 1 of 18 | the next player's army | their next turn | The next player's units move 1 hex less on their next turn (at least 1). |
 | **Steady aim** | 2 of 18 | 2 of 18 | your army | this turn | Your units that fire have +1 fire and reach 1 hex further this turn. Fire beyond 2 hexes is weaker (−1 a hex), and Fog still caps the range at 2. |
 | **Dig in** | 2 of 18 | 1 of 18 | your army | 2 of your turns | Your units have +1 defence from now until your next turn ends: through the other players' turns in between. |
 | **Rousing drums** (Good news from home in the Second World War) | 2 of 18 | 1 of 18 | your army | 2 of your turns | Your units have +2 morale from now until your next turn ends: through the other players' turns in between. |

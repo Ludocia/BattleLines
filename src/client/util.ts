@@ -26,8 +26,12 @@ export function openDialog(title: string, bodyHtml: string, onClose?: () => void
   // #230: closing gives focus back to what had it, and the browser scrolls that into view (on a phone, the page
   // jumped to the top): the page goes back to where it was when the dialog opened.
   const x = window.scrollX, y = window.scrollY;
+  // #239: unless the screen behind was replaced meanwhile (a card played from the dialog): the new screen has put
+  // the page where it should be, and the close event comes after it, so going back would move the map.
+  const behind = document.getElementById('mapwrap') ?? document.getElementById('app')?.firstElementChild ?? null;
   dlg.addEventListener('close', () => {
     dlg.remove();
+    if (behind && !behind.isConnected) { if (!dlg.dataset.dropped) onClose?.(); return; }
     if (window.scrollX !== x || window.scrollY !== y) window.scrollTo(x, y);
     if (!dlg.dataset.dropped) onClose?.();
   });
