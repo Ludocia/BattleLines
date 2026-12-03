@@ -204,7 +204,8 @@ pull requests are tested by `.github/workflows/tests.yml`. See [AD-03](Procedure
 - `src/client/`: the web page. `main.ts`: screens (set up, deploy, play a turn, send the link). `board.ts`: the map (orders are given on it), unit info boxes and deployment. `terrain-art.ts`: terrain icons and the elevation colours.
 - `public/`: `index.html` (which also holds the landing page, shown when there is no game link) and `style.css`.
 - `src/rules/`: the tables in `rules.md` that are generated from the game data.
-- `scripts/`: site assembly (including the Rules page, built from `rules.md`), a small local web server, `update-rules.mjs`, and `unit-stats.mjs` (what each unit type dealt, took and lost in a playtest, from its links, #242).
+- `scripts/`: site assembly (including the Rules page, built from `rules.md`), a small local web server, `update-rules.mjs`, `unit-stats.mjs` (what each unit type dealt, took and lost in playtests, from their links, #242), and `playtest/`, the tools for running a playtest (a tester's browser driver, saving and relaying links, the replay check), per DV-03.
+- `playtests/links/`: every link of every playtest, for the unit statistics (`npm run stats -- playtests/links/*.txt`).
 - `test/`: engine tests, link/game tests (round trips, damaged links, replay checks, link sizes), and a check that `rules.md` is up to date.
 - `Procedures/`: the project's standard operating procedures.
 

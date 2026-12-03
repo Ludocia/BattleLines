@@ -4,7 +4,7 @@ Thank you for helping. Battle Lines is a free, open-source correspondence hex wa
 
 ## Ways to help
 
-- **Play and report.** Start a game at https://ludocia.github.io/BattleLines/, play a few turns with a friend, and [open an issue](../../issues/new/choose) when something is wrong or confusing. Confusion is a bug too.
+- **Play and report.** Start a game at https://ludocia.github.io/BattleLines/, play a few turns with a friend, and [open an issue](../../issues/new/choose) when something is wrong or confusing. Confusion is a bug too. Say which units felt strong or weak for their points: the units' points are set from playtests (see `Procedures/SOPs/DV-03 Running and evaluating playtests.md`).
 - **Write.** The design (`design.md`) and the rules (`rules.md`, published as the [Rules page](https://ludocia.github.io/BattleLines/rules.html)) are Markdown files in this repository.
 - **Code.** The game is TypeScript with no framework. The [README](README.md) explains how to run it locally.
 

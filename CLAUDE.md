@@ -32,6 +32,12 @@ When a change affects players or how the project works, update in the same chang
 - `npm test` compiles the TypeScript and runs every test. `npm run build` builds the site in `dist/site`.
 - For a change to the web page or to how the game plays, also run `npm run dev` and play a turn for each player in a browser, at desktop and phone width (DV-01 §5.3).
 
+## Playtests
+
+- Run playtests per DV-03 (`Procedures/SOPs/DV-03 Running and evaluating playtests.md`), on the live site. Each one varies the players, devices, eras, armies and scenarios, choosing what the playtest log (DV-03-D1) shows has been played least.
+- Keep every link of every playtest in `playtests/links/`; the unit statistics need them all. File a report and three findings issues (bugs, small items, needs guidance).
+- After each playtest, review the unit points per DV-03-M2 and post the statistics on the standing points issue (#252). Points change only when the project lead approves, and a change raises `LINK_VERSION`.
+
 ## The game's design
 
 - Battle Lines is a static site. The whole game travels in the link; every player sees the whole battlefield. No server, no accounts. The only hidden information is each player's hand of event cards (#204), bound in the link by a commitment and revealed card by card as they're played (`src/shared/keys.ts`).
