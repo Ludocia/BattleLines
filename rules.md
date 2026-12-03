@@ -177,13 +177,22 @@ brown high ground.
    - **Defence** = the target's **defence** (from its datasheet), + the **cover** of the target's hex.
    - **Hits** = (attack − defence) ÷ 2, rounded up, and never less than **1**: every close-combat attack
      does at least 1 hit, however strong the defence, and a fight usually takes more than one attack. (Fire
-     has no minimum: section 7.)
+     has no minimum: section 7.) In full:
+
+     | Attack − defence | 0 or less | 1–2 | 3–4 | 5–6 | 7–8 | 9–10 |
+     | --- | --- | --- | --- | --- | --- | --- |
+     | Hits, close combat | 1 | 1 | 2 | 3 | 4 | 5 |
+     | Hits, fire | 0 | 1 | 2 | 3 | 4 | 5 |
+
    - **Support**: each attack gets + 1 for each of your other units attacking the same target this turn, up
      to + 2. Support counts close combat and fire alike. Free attacks (section 4, "Engaging and disengaging") get no support.
 4. On the map, enemies your unit can reach are marked in red, and grey when the attack doesn't beat the
    defence: close combat then does only the minimum 1 hit, and fire none (section 7); picking one says why (for example, too far or uphill). Enemies it could attack after moving
-   have a dotted mark, and a crosshair marks each hex it could attack from; a hex's info box lists the
-   enemies it could attack from there.
+   have a dotted mark, and a crosshair marks each hex it could attack from, labelled front, flank or rear; a
+   hex's info box lists the enemies it could attack from there. Picking an enemy it can reach only by moving
+   moves it to the safest good hex to attack from, off objectives where it can (the message says if it ends on
+   one, or leaves your flag). Pick the enemy again for another hex: fire or close combat, flank or rear, one
+   after another; after the last, picking it again cancels the attack.
 5. All your attacks land together, after movement. Each hit removes one point of the target's strength;
    a unit at 0 is **destroyed**.
 
@@ -216,7 +225,8 @@ brown high ground.
    - **Morale** = the unit's **morale**, + the **rally** value of each friendly rallying unit (guards and
      other elites) within 2 hexes, − 1 for every 3 hexes (or part of 3) it stands more than 3 hexes from
      its army's **main body**. The main body is the army's centre unit: the one with the smallest total
-     distance to all the others.
+     distance to all the others. For example, a unit 4, 5 or 6 hexes from it has −1; 7, 8 or 9 hexes, −2.
+     Your isolated units are ringed in amber on the map.
    - **Losses** = the strength the unit has lost since the battle began.
 3. The unit **holds** if its morale is greater than its losses. Otherwise it **breaks and disbands**, and
    leaves the battle.
@@ -324,9 +334,9 @@ and some a lot:
 | **Steady aim** | 2 of 18 | 2 of 18 | your army | this turn | Your units that fire have +1 fire and reach 1 hex further this turn. Fire beyond 2 hexes is weaker (−1 a hex), and Fog still caps the range at 2. |
 | **Dig in** | 2 of 18 | 1 of 18 | your army | 2 of your turns | Your units have +1 defence from now until your next turn ends: through the other players' turns in between. |
 | **Rousing drums** (Good news from home in the Second World War) | 2 of 18 | 1 of 18 | your army | 2 of your turns | Your units have +2 morale from now until your next turn ends: through the other players' turns in between. |
-| **Supply wagons** (Supply trucks in the Second World War) | 2 of 18 | 2 of 18 | your army | instant | Each of your damaged units regains 1 strength (never above its full strength). If none is damaged, your units dig in instead: +1 defence until your next turn ends. |
-| **Rain** | 1 of 18 | 2 of 18 | the battlefield | 2 of your turns | Rivers are in flood: no unit can ford one (bridges still cross). Marsh costs 1 more to enter. Replaces any weather in force. |
-| **Fog** | 1 of 18 | 2 of 18 | the battlefield | 2 of your turns | No unit can fire further than 2 hexes. Replaces any weather in force. |
+| **Supply wagons** (Supply trucks in the Second World War) | 2 of 18 | 2 of 18 | your army | instant | Each of your damaged units regains 1 strength (never above its full strength). If none is damaged, your units dig in instead: +1 defence from now until your next turn ends, through the other players' turns in between. |
+| **Rain** | 1 of 18 | 2 of 18 | the battlefield | 2 of your turns | Rivers are in flood: no unit can ford one (bridges still cross). Marsh costs 1 more to enter. Lasts until your next turn ends, for everyone. Replaces any weather in force, whoever played it. |
+| **Fog** | 1 of 18 | 2 of 18 | the battlefield | 2 of your turns | No unit can fire further than 2 hexes. Lasts until your next turn ends, for everyone. Replaces any weather in force, whoever played it. |
 | **Reinforcements** | 2 of 18 | 3 of 18 | your army | instant | The cheapest unit of your army joins you, next to your weakest unit. In last place (no player has fewer points; a tie for last counts, unless everyone is level), the dearest unit of up to 30 points joins instead. Points already scored count, not flags still to score. |
 | **Hold back** | 2 of 18 | 2 of 18 | the turn order | this round | You wait: the others move first, and your turn comes at the end of this round. Next round the usual order returns. If you move last already, you move first next round instead. |
 <!-- /generated -->
