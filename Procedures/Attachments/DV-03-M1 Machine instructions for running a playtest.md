@@ -22,9 +22,9 @@
 
    1. <a id="4.1"></a>Run `npm run build` in the repository (the playtest tools use `dist/`).
 
-   2. <a id="4.2"></a>For each tester, start a browser driver in the background, on its own port: `node scripts/playtest/driver.cjs <port> <profile folder> <screenshots folder>`, adding `phone` for a phone tester. A tester's browser keeps their event-card secrets, so it must stay the same browser, with the same profile, for the whole battle.
+   2. <a id="4.2"></a>For each tester, start a browser driver in the background, on its own port: `node scripts/playtest/driver.cjs <port> <profile folder> <screenshots folder>`, adding `phone` for a phone tester, `phone-turned` for a phone held sideways or `tablet` for a tablet (all with touch). A tester's browser keeps their event-card secrets, so it must stay the same browser, with the same profile, for the whole battle.
 
-   3. <a id="4.3"></a>Write each tester's brief from the tester brief template ([DV-03-T1](DV-03-T1%20Tester%20brief%20template.md)), filling in the persona, the device, the port, the number of players and the save-link command: `node scripts/playtest/save-link.mjs <port> <tester folder>/next-link.txt <playtest folder>/links.txt`.
+   3. <a id="4.3"></a>Write each tester's brief from the tester brief template ([DV-03-T1](DV-03-T1%20Tester%20brief%20template.md)), filling in the persona, the device, the port, the number of players and the save-link command, with the repository's full path (testers don't work in it): `node <repository>/scripts/playtest/save-link.mjs <port> <tester folder>/next-link.txt <playtest folder>/links.txt`.
 
    4. <a id="4.4"></a>Start one Claude agent for each tester, in the background, with its brief. Testers must not see the repository's source or each other's notes.
 

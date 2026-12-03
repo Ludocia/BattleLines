@@ -43,7 +43,7 @@ The map list shows only what is on screen: pan or zoom out to see more. On a pho
 - The game is played by passing a link, like a game by email. The organiser carries links between the players. Your link for each turn is in `{your folder}/your-link.txt`.
 - When you end your turn, the page shows the link for the next player. **Never type a link out.** Save it with:
 
-      node scripts/playtest/save-link.mjs {port} {your folder}/next-link.txt {playtest folder}/links.txt
+      node {repository}/scripts/playtest/save-link.mjs {port} {your folder}/next-link.txt {playtest folder}/links.txt
 
   Then reply to the organiser with a one-line summary of your turn, and wait for your next turn. Don't put links in your replies.
 - {Only for the host: Set up the game on the new-game page with these players, in this order: {names}; and these settings: {era, scenario, objectives, map size, rounds, points, deck}. Save the first link the same way.}

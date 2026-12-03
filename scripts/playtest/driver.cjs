@@ -1,15 +1,17 @@
 // Playtest browser driver (DV-03): one persistent Chromium page per tester, controlled over HTTP.
-// Usage: node scripts/playtest/driver.cjs <port> <profileDir> <shotDir> [phone]
-// With "phone", the browser is a touch-screen phone: clicks are taps, longpress and drag are real touches.
+// Usage: node scripts/playtest/driver.cjs <port> <profileDir> <shotDir> [phone | tablet | phone-turned]
+// With "phone", the browser is a touch-screen phone ("phone-turned": held sideways; "tablet": a touch-screen
+// tablet): clicks are taps, longpress and drag are real touches.
 // POST / with a JSON array of actions; replies with page text, map objects and a screenshot path.
 const http = require('http');
 const { chromium } = require('playwright');
 const [port, profile, shots, mode] = process.argv.slice(2);
-const phone = mode === 'phone';
+const SCREENS = { phone: { width: 390, height: 844 }, 'phone-turned': { width: 844, height: 390 }, tablet: { width: 820, height: 1180 } };
+const phone = mode in SCREENS; // any touch screen
 let n = 0;
 (async () => {
   const ctx = await chromium.launchPersistentContext(profile, phone
-    ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true }
+    ? { viewport: SCREENS[mode], deviceScaleFactor: 1, hasTouch: true, isMobile: true }
     : { viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1 });
   const page = ctx.pages()[0] || await ctx.newPage();
   const cdp = phone ? await ctx.newCDPSession(page) : null;
