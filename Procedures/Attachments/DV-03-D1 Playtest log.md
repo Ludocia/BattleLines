@@ -14,20 +14,21 @@
 | 14 | [#250](https://github.com/Ludocia/BattleLines/issues/250) | 3 Dec 2026 | 3d8b3f1 (v30) | Maya: veteran, laptop, French. Jordan: casual, phone (touch), British. Sam: board gamer, desktop, Prussian (host). Tomás: newcomer, desktop, Austrian. | Napoleonic Wars; Hold the Field, 5 objectives; Medium; 12 rounds; 150 points; mild deck | Tomás 69, Maya 60, Jordan 9 (out in round 6), Sam 2 (out in round 6) | `playtest-14.txt` |
 | 15 | [#256](https://github.com/Ludocia/BattleLines/issues/256) | 3 Dec 2026 | 241d103 (v30) | Ines: veteran, desktop, German Panzergrenadiers (host). Kofi: casual, phone (touch), US Infantry Division. Lena: strategy player new to hex wargames, tablet (touch), Soviet Rifle Division. | Second World War; Capture the Flags; Small; 10 rounds; 200 points; full deck | Ines 17, Lena 9, Kofi 5 | `playtest-15.txt` |
 | 16 | [#260](https://github.com/Ludocia/BattleLines/issues/260) | 3 Dec 2026 | f3e02ad (v31) | Devika: board gamer new to hex wargames, laptop, British Infantry Division (host). Marek: newcomer (chess player), tablet (touch), US Infantry Division. | Second World War; King of the Hill; Large; 12 rounds; 300 points; mild deck | Marek 4, Devika 0 (turn limit) | `playtest-16.txt` |
+| 17 | [#264](https://github.com/Ludocia/BattleLines/issues/264) | 4 Dec 2026 | cfcc750 (v32) | Hiroshi: veteran, desktop, German Panzergrenadiers (host). Aisha: board gamer new to hex wargames, tablet (touch), Soviet Rifle Division. Tom: casual, phone held sideways (touch), British Infantry Division. | Second World War; Annihilation; Small; 10 rounds; 300 points (no 250 in the list); full deck | Tom 355, Hiroshi 160, Aisha 140 (turn limit) | `playtest-17.txt` |
 
 3. <a id="3"></a>Coverage: how often each choice has been played in the logged playtests. Prefer the choices played least.
 
 | Choice | Played | Not yet played |
 |---|---|---|
-| Players | 4 players: 2; 3 players: 1; 2 players: 1 | |
-| Devices | desktop: 3 (5 testers); laptop: 3; phone with touch: 3; tablet: 2 | turned phone |
-| Personas | veteran, casual: 3 each; board gamer: 3; newcomer: 4 (counting Lena, new to hex wargames) | |
-| Era | Napoleonic Wars: 2; Second World War: 2 | |
-| Armies | French, British, Austrian, Prussian (Napoleonic): 2 each; US Infantry Division: 2; German Panzergrenadiers, Soviet Rifle Division, British Infantry Division: 1 each | |
-| Scenario | Hold the Field: 2; Capture the Flags: 1; King of the Hill: 1 | Annihilation, Decisive Ground |
-| Map size | Medium: 2; Small: 1; Large: 1 | |
-| Event deck | Mild: 3; Full: 1 | None |
-| Rounds, points | 12 rounds, 150 points: 2; 10 rounds, 200 points: 1; 12 rounds, 300 points: 1 | others |
+| Players | 4 players: 2; 3 players: 2; 2 players: 1 | |
+| Devices | desktop: 4 (6 testers); laptop: 3; phone with touch: 3; tablet: 3; turned phone: 1 | |
+| Personas | veteran, casual: 4 each; board gamer: 4 (counting Aisha, new to hex wargames); newcomer: 4 (counting Lena, new to hex wargames) | |
+| Era | Napoleonic Wars: 2; Second World War: 3 | |
+| Armies | French, British, Austrian, Prussian (Napoleonic): 2 each; US Infantry Division, German Panzergrenadiers, Soviet Rifle Division, British Infantry Division: 2 each | |
+| Scenario | Hold the Field: 2; Capture the Flags: 1; King of the Hill: 1; Annihilation: 1 | Decisive Ground |
+| Map size | Medium: 2; Small: 2; Large: 1 | |
+| Event deck | Mild: 3; Full: 2 | None |
+| Rounds, points | 12 rounds, 150 points: 2; 10 rounds, 200 points: 1; 12 rounds, 300 points: 1; 10 rounds, 300 points: 1 | others |
 
 4. <a id="4"></a>Rules versions for the unit statistics
 

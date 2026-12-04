@@ -1406,7 +1406,7 @@ test('a strong defence doubles flank, rear and support (#259)', () => {
   }
   assert.ok(total(strong) >= STRONG_DEFENCE);
   assert.equal(flank(strong).value, ARC_BONUS.flank * 2, 'flank doubled');
-  assert.match(flank(strong).label, /doubled against a strong defence/);
+  assert.match(flank(strong).label, /doubled: the defence is strong/);
   assert.equal(support(strong).value, SUPPORT_BONUS * 2, 'support doubled');
 });
 

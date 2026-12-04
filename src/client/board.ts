@@ -1626,7 +1626,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const who = player(e.player)?.name ?? 'they';
     if (!e.effect) return `nothing changes: ${who} moves last already.`;
     const order = (e.note ?? '').split('|')[1]?.split(',').map((i) => ctx.players[Number(i)]?.name ?? '?') ?? [];
-    return `${who}'s turn comes at the end of this round, so for this round the order is ${andList(order)}; next round the usual order returns.`;
+    return `${who}'s turn comes at the end of this round, so for this round the order is ${andList(order)}; from now on ${who} moves last in every round, until someone else holds back.`;
   }
 
   function describe(e: GameEvent): string {

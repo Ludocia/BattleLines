@@ -548,7 +548,7 @@ function threatsFor(state: GameState, viewer: PlayerId): NonNullable<BoardContex
       const live = (i: number) => !(after.conceded ?? []).includes(after.players[i].id); // #249: with units or without
       const order = turnOrder(after);
       const rest = order.slice(order.indexOf(after.current));
-      // The seating order returns next round (#217), but nobody moves twice in a row (#249).
+      // The order a Hold back set lasts (#259), and nobody moves twice in a row (#249).
       const next = nextRoundOrder(after, rest.filter(live).at(-1) ?? after.current);
       const lastRound = !!after.turnLimit && after.turn >= after.turnLimit; // no next round to count
       const seq = [...rest, ...(lastRound ? [] : next)].filter(live);
@@ -791,7 +791,7 @@ function holdBackNote(state: GameState, names: string[] = []): string {
   // #259: the new order lasts: this player moves last in every round from now on, until someone else holds back.
   const others = turnOrder(state).filter((i) => i !== p && alive(i));
   const next = lastRound || !others.length ? '' : ` From now on you move last in every round, after ${others.map(playerName).join(', ')}, until someone else holds back.`;
-  const weary = state.events?.active.some((a) => a.card === 'weary' && a.owner === me) ? ' Weary troops is on you, and it still counts on your delayed turn.' : '';
+  const weary = state.events?.active.some((a) => a.card === 'weary' && a.owner === me) ? ` ${cardName('weary', state.era)} is on you, and it still counts on your delayed turn.` : '';
   return next + weary;
 }
 

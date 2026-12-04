@@ -308,7 +308,8 @@ export function combatTally(state: GameState, attacker: Unit, attackerHex: HexKe
   if (cover.defense < 0) guard.push({ side: 'defence', label: `exposed (${cover.name.toLowerCase()})`, value: cover.defense });
   const strong = guard.reduce((n, t) => n + t.value, 0) >= STRONG_DEFENCE;
   const x = strong ? STRONG_DEFENCE_FACTOR : 1;
-  const doubled = strong ? `, doubled against a strong defence` : '';
+  // Worded so it never ends in "defence": the page shortens a label ending in it to the defence line (#257).
+  const doubled = strong ? ', doubled: the defence is strong' : '';
   const tally: TallyLine[] = ranged
     ? [{ side: 'attack', label: `${attacker.name} fire`, value: ds.fire }]
     // Close combat (#73): the unit's full strength, falling by half the strength it has lost (rounded down).
