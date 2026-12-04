@@ -82,7 +82,7 @@ New to wargames? These seven ideas win most battles. The rest of the rules give 
 | Medium | 12 | 5 | every hex within 3 of its middle |
 | Large | 15 | 5 | every hex within 3 of its middle |
 
-Point limits: 100, 150, 200, 300. Rounds: 6, 8, 10, 12, 15 (at least 8 in a Small battle). Objectives, where the scenario lets you choose: 1, 3, 5.
+Point limits: 100, 150, 200, 250, 300. Rounds: 6, 8, 10, 12, 15 (at least 8 in a Small battle). Objectives, where the scenario lets you choose: 1, 3, 5.
 <!-- /generated -->
 
 ## 2. Deployment (turn 0)
@@ -357,7 +357,7 @@ and some a lot:
 | **Rousing drums** (Good news from home in the Second World War) | 2 of 18 | 1 of 17 | your army | 2 of your turns | Your units have +2 morale until your next turn ends. |
 | **Supply wagons** (Supply trucks in the Second World War) | 2 of 18 | 2 of 17 | your army | instant | Each of your damaged units regains 1 strength. If none is damaged, your units dig in instead: +1 defence until your next turn ends. |
 | **Rain** | 1 of 18 | 2 of 17 | the battlefield | 2 of your turns | Rivers flood, so no unit can ford one (bridges still cross), and marsh costs 1 more to enter. For everyone, until your next turn ends; it replaces other weather. |
-| **Fog** | 1 of 18 | 1 of 17 | the battlefield | 2 of your turns | No unit can fire further than 2 hexes. For everyone, until your next turn ends; it replaces other weather. |
+| **Fog** | 1 of 18 | 1 of 17 | the battlefield | 2 of your turns | No unit can fire further than 2 hexes. It only shortens fire: it hides no one, and enemies can still close in and fire from 2 hexes, or attack in close combat. For everyone, until your next turn ends; it replaces other weather. |
 | **Reinforcements** | 2 of 18 | 3 of 17 | your army | instant | Two units join you, in the free town nearest the centre of your army (keep your army round a town to have them close): the two cheapest of your army. If you are last in points (a tie counts, unless everyone is level), one is the dearest unit of up to 30 points instead. |
 | **Hold back** | 2 of 18 | 2 of 17 | the turn order | this round | You wait: the others move first, and your turn comes at the end of this round. From now on you move last in every round, until someone else holds back. If you move last already, it has no effect, so the last player may keep it to take last place back. |
 <!-- /generated -->

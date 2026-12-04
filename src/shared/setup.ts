@@ -134,7 +134,7 @@ export const MAP_SIZES: Record<string, MapSize> = {
   large: { id: 'large', name: 'Large', radius: 17, turnLimit: 15, zoneDepth: 3, objectives: 5 },
 };
 
-export const POINT_LIMITS = [100, 150, 200, 300];
+export const POINT_LIMITS = [100, 150, 200, 250, 300];
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 4;
 

@@ -49,7 +49,7 @@ export const CARDS: Record<string, EventCard> = {
   rain: { id: 'rain', name: 'Rain', scope: 'battlefield', turns: 2, weather: 'rain',
     text: `Rivers flood, so no unit can ford one (bridges still cross), and marsh costs ${RAIN_MARSH_COST} more to enter. For everyone, until your next turn ends; it replaces other weather.` },
   fog: { id: 'fog', name: 'Fog', scope: 'battlefield', turns: 2, weather: 'fog',
-    text: `No unit can fire further than ${FOG_MAX_RANGE} hexes. For everyone, until your next turn ends; it replaces other weather.` },
+    text: `No unit can fire further than ${FOG_MAX_RANGE} hexes. It only shortens fire: it hides no one, and enemies can still close in and fire from ${FOG_MAX_RANGE} hexes, or attack in close combat. For everyone, until your next turn ends; it replaces other weather.` },
   reinforce: { id: 'reinforce', name: 'Reinforcements', scope: 'army', turns: 0,
     text: `Two units join you, in the free town nearest the centre of your army (keep your army round a town to have them close): the two cheapest of your army. If you are last in points (a tie counts, unless everyone is level), one is the dearest unit of up to ${REINFORCE_LAST_POINTS} points instead.` },
   last: { id: 'last', name: 'Hold back', scope: 'none', turns: 0,
