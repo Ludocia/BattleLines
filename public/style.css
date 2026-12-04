@@ -432,3 +432,70 @@ svg .main-body { fill: none; stroke-width: 3; stroke-linecap: round; opacity: 0.
 svg .isolated-ring { fill: none; stroke: #d08a00; stroke-width: 2.5; stroke-dasharray: 3 3; pointer-events: none; } /* #237 */
 /* #241: the turn arrows and their neighbours big enough to tap on a phone. */
 @media (pointer: coarse) { .turn-btns .small-btn { min-width: 42px; min-height: 38px; font-size: 18px; } }
+/* #263 (tablets, desktops): the toolbar keeps its shape. The buttons that come and go (Then: advance/hold, Redo) keep
+   their room while hidden, so selecting a unit never re-wraps the bar under the finger; Concede stands apart at the
+   end, away from Coach and Key. */
+.maptools .extra { display: contents; }
+.maptools .concede { order: 98; margin-left: auto; }
+.maptools .hint-inline { order: 99; }
+@media (min-width: 601px) {
+  .maptools [data-hold][hidden], .maptools [data-redo][hidden] { display: inline-block; visibility: hidden; }
+}
+/* #263: a tablet held upright folds the less-used controls behind ⋯, as a phone does, so the bar takes two rows,
+   not three, above the map. */
+@media (max-width: 960px) {
+  .maptools .more-toggle { display: inline-block; }
+  .maptools .extra { display: none; }
+  .maptools.show-extra .extra { display: contents; }
+}
+/* #263: choosing an army on a narrow screen, the armies come before the map, so every Choose button is in reach. */
+@media (max-width: 960px) { .game:has(.side .army) .side { order: -1; } }
+/* #263: a phone held sideways (short and wide). The controls stand in a column beside the map, and the map takes
+   the full height of the screen: the header, the events line and the game bar scroll away above it. */
+@media (max-height: 500px) and (min-width: 601px) {
+  header.top { position: static; padding: 4px 12px; }
+  .header-actions button { padding: 4px 12px; }
+  main.wide { padding: 6px 10px; }
+  .gamebar { padding: 2px 6px; }
+  .mapcol { display: grid; grid-template-columns: 176px minmax(0, 1fr); grid-template-rows: auto 1fr auto; column-gap: 8px; }
+  .maptools { position: static; grid-column: 1; grid-row: 1; align-self: start; align-content: flex-start; gap: 4px; margin: 0; padding: 0; }
+  .placebar { grid-column: 1; grid-row: 2; align-self: start; margin: 8px 0 0; gap: 4px; }
+  .placebar .left { min-height: 0; font-size: 12px; line-height: 1.3; }
+  .mapframe { grid-column: 2; grid-row: 1 / span 2; }
+  .mapcol > .legend { grid-column: 1 / -1; grid-row: 3; }
+  .mapwrap, .game:not(.no-side) .mapwrap { height: calc(100vh - 12px); height: calc(100dvh - 12px); min-height: 0; }
+  .maptools .hint-inline { display: none; }
+  .maptools .small-btn { padding: 3px 8px; font-size: 13px; }
+  .maptools .focus-label { flex-basis: 100%; font-size: 12px; }
+  .maptools .focus-pick { flex: 1; width: 0; min-width: 0; max-width: none; }
+  .maptools .cycle { margin-left: 0; }
+  .maptools .cycle .small { font-size: 12px; }
+  .maptools .undo { margin-left: 0; }
+  .maptools .concede { margin-left: 0; }
+  .turn-btns .small-btn { min-width: 34px; min-height: 32px; font-size: 16px; }
+  .maptools .turn-btns { display: flex; flex-wrap: wrap; }
+  .maptools .turn-btns [data-hold] { flex-basis: 100%; font-size: 13px; min-height: 0; }
+}
+/* #263: two fingers on the map zoom the map (board.ts), not the page. */
+.mapwrap { touch-action: pan-x pan-y; }
+/* #263: a dialog taller than the screen scrolls inside it. Its foot says so until the end is in view (util.ts), and an
+   item scrolled into view stops clear of the sticky title and buttons, so a tap on it never lands on them. */
+dialog.bl-dialog { scroll-padding: 56px 0 72px; overscroll-behavior: contain; }
+.bl-dialog.more-below .dlg-body > .dlg-buttons:last-child { box-shadow: 0 -12px 12px -10px rgba(0,0,0,.35); }
+.bl-dialog.more-below .dlg-body > .dlg-buttons:last-child::before,
+.bl-dialog.more-below:not(:has(.dlg-body > .dlg-buttons:last-child))::after { content: '\25BE  more below: scroll'; font: 12px system-ui, sans-serif; color: var(--muted); }
+.bl-dialog.more-below .dlg-body > .dlg-buttons:last-child::before { margin-right: auto; align-self: center; }
+.bl-dialog.more-below:not(:has(.dlg-body > .dlg-buttons:last-child))::after { position: sticky; bottom: 0; display: block; text-align: center;
+  padding: 14px 0 4px; background: linear-gradient(rgba(255,253,248,0), var(--paper) 55%); pointer-events: none; }
+@media (max-height: 500px) {
+  dialog.bl-dialog { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); scroll-padding: 44px 0 60px; }
+  .bl-dialog .dlg-head { padding: 6px 14px 2px; }
+  .bl-dialog .dlg-head h2 { font-size: 18px; }
+  .bl-dialog .dlg-body { padding: 2px 14px 8px; }
+  .bl-dialog .dlg-body > .dlg-buttons:last-child { padding: 6px 0 2px; }
+}
+/* #263: Threats keeps one width whatever it shows (a player's name had re-wrapped the bar and moved the page), and ✕
+   beside it, holding its place while hidden, turns the outlines off. */
+.maptools .threat-group { display: inline-flex; gap: 2px; }
+.maptools .threat-toggle { width: 9.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.maptools .threat-off[hidden] { display: inline-block; visibility: hidden; }

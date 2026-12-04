@@ -319,6 +319,11 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   const reportEvents = () => ctx.reports.flatMap((r) => r.events);
 
   /** Where a unit will end up and which way it will face, if its orders are carried out. */
+  /** Where one of your units ends the turn by the preview (#263: an attack that advances moves it on), or its planned end. */
+  function endOf(u: OwnUnit): { hex: HexKey; facing: Facing } {
+    const p = plannedEnd(u);
+    return { hex: pv?.endHex[u.id] ?? p.hex, facing: pv?.endFacing[u.id] ?? p.facing };
+  }
   function plannedEnd(u: OwnUnit): { hex: HexKey; facing: Facing; auto: boolean } {
     const path = pathOf(u.id);
     const hex = path.length ? path[path.length - 1] : u.hex;
@@ -634,7 +639,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const why = picked ? noTargetNote(picked) : ''; // #135
     // #172: the selected unit's own threats, which its info box doesn't show while it's selected.
     const danger = picked && canOrder() ? dangerNote(picked) : '';
-    const at = picked && pathOf(picked.id).length ? ' where its orders leave it' : ' where it stands';
+    const at = picked && (pathOf(picked.id).length || endOf(picked).hex !== picked.hex) ? ' where its orders leave it' : ' where it stands';
     // #183: a unit standing in an enemy's front draws a free attack if it moves away; say so when it's picked up.
     const fronts = picked && canOrder() ? others().filter((e) => distance(e.hex, picked.hex) === 1 && arcOf(e.hex, e.facing, picked.hex) === 'front') : [];
     const engaged = fronts.length ? `${picked!.name} stands in ${fronts.map((e) => `${sideOf(e.owner)} ${e.name}`).join(' and ')}'s front: moving away draws a free attack. ` : '';
@@ -785,10 +790,11 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   function dangerNote(u: OwnUnit): string {
     const t = threatData();
     if (!t) return '';
-    const hex = plannedEnd(u).hex;
+    // #263: where its orders leave it, by the preview: after an attack that advances, the hex it advances into.
+    const hex = endOf(u).hex;
     const list = t.byHex[hex] ?? [];
     if (!list.length) return ` No enemy can strike it there ${untilNext()}.`;
-    const facing = plannedEnd(u).facing;
+    const facing = endOf(u).facing;
     // #235: a range, from one enemy to all of them, and a destroy warning only when one alone could do it.
     const r = hitRange(t, list, u.id, hex, facing);
     if (!r.high) return ` In reach of ${plural(list.length, 'enemy', 'enemies')} ${untilNext()}, but for 0 hits: none can hurt it there.`; // #262
@@ -1194,9 +1200,16 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const hex = found ? shownHex(found) : undefined;
     // On a phone, no further in than the tappable size (#156): a bigger jump lost the player's bearings.
     const enough = smallScreen() ? MIN_OPEN_ZOOM.touch : FOCUS_ZOOM;
-    if (hex && zoom < enough) setZoom(enough);
+    // #263: a unit ordered to attack is framed with its target, zooming out as far as needed to show both.
+    const t = u && orders[u.id]?.target ? units().find((x) => x.id === orders[u.id]!.target) : undefined;
+    const both = hex && t ? boxOf([hex, shownHex(t)]) : null;
+    const wrapEl = document.getElementById('mapwrap');
+    const fits = both && wrapEl ? Math.min(wrapEl.clientWidth / (both.x1 - both.x0), viewH(wrapEl) / (both.y1 - both.y0)) : Infinity;
+    const want = Math.max(ZOOMS[0], Math.min(Math.max(zoom, enough), fits));
+    if (hex && Math.abs(zoom - want) > 1e-6) setZoom(want);
     render();
-    if (hex) centerOn(hex, true);
+    if (both && wrapEl) wrapEl.scrollTo({ left: both.cx * zoom - wrapEl.clientWidth / 2, top: both.cy * zoom - viewH(wrapEl) / 2, behavior: 'smooth' });
+    else if (hex) centerOn(hex, true);
     pulse(hex);
   }
 
@@ -1356,6 +1369,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     return Math.max(120, Math.min(wrap.clientHeight, window.innerHeight - top - 4));
   }
   const smallScreen = () => touch || (document.getElementById('mapwrap')?.clientWidth ?? 1000) < 600;
+  /** A short, wide screen: a phone held sideways (#263). Matches the media query in style.css. */
+  const shortScreen = () => window.matchMedia?.('(max-height: 500px) and (min-width: 601px)').matches ?? false;
 
   function centerOn(hex: HexKey, smooth: boolean): void {
     const wrap = document.getElementById('mapwrap');
@@ -1894,11 +1909,11 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     // For one of your units the threats always show (#151); for a bare hex, only with the overlay on.
     // #239: for a hex the unit could move to, the threats as they would be with it there, facing the way the move
     // leaves it (its old place no longer blocking anyone's path), so the box agrees with the review after the move.
-    const moved = mine && canOrder() && plannedEnd(mine).hex !== hex ? whatIf(mine, hex) : null;
+    const moved = mine && canOrder() && plannedEnd(mine).hex !== hex && endOf(mine).hex !== hex ? whatIf(mine, hex) : null;
     const th = moved ? onlyFrom(moved.th) : mine && canOrder() ? onlyFrom(threatData()) : threatsOn ? onlyFrom(threatData()) : null;
     const list = th?.byHex[hex];
     if (!th || !list?.length) return '';
-    const facing = moved ? moved.facing : mine ? (plannedEnd(mine).hex === hex ? plannedEnd(mine).facing : mine.facing) : 0;
+    const facing = moved ? moved.facing : mine ? (endOf(mine).hex === hex ? endOf(mine).facing : plannedEnd(mine).hex === hex ? plannedEnd(mine).facing : mine.facing) : 0;
     // Strongest first (playtest 12), so a long list cut short keeps the ones that matter.
     const order = mine ? [...list].sort((a, b) => th!.hits(b, mine.id, hex, facing as Facing) - th!.hits(a, mine.id, hex, facing as Facing)) : list;
     const parts = order.map((t) => {
@@ -2199,7 +2214,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <div class="small">${at !== unit.hex ? '<b>Will end on:</b> ' : ''}${t.name}${t.defense ? ` (cover ${t.defense})` : ''} · elevation ${elevationAt(at)} · facing ${FACING_NAMES[facing]} ${FACING_ARROWS[facing]}</div>
       ${at !== unit.hex ? `<div class="small">Now on: ${terrainAt(unit.hex).name} · elevation ${elevationAt(unit.hex)} · facing ${FACING_NAMES[unit.facing]}</div>` : ''}
       ${objectiveLine(at) ? `<div class="small">${objectiveLine(at)}</div>` : ''}
-      ${unit.own && canOrder() && threatData() ? `<div class="small">${threatLine(plannedEnd(unit).hex, unit) || '<b>Threats:</b> no enemy can strike where it will stand.'}</div>` : ''}
+      ${unit.own && canOrder() && threatData() ? `<div class="small">${threatLine(endOf(unit).hex, unit) || '<b>Threats:</b> no enemy can strike where it will stand.'}</div>` : ''}
       ${!unit.own ? attackPreviewLine(unit) : ''}
       ${turn.length ? `<div class="info-turn">${turn.map((x) => `<div>${x}</div>`).join('')}</div>` : ''}`;
   }
@@ -2566,10 +2581,16 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const harmlessLine = harmlessNote ? `<p class="small">${harmlessNote.trim()}</p>` : '';
     // #235: toned down. Only a unit one enemy alone could destroy is marked; for the rest, the range of what could
     // happen, from the strongest enemy alone to all of those in reach together.
-    return `<div class="small at-risk"><b>In enemy reach ${untilNext()}</b> (how many attack is up to them; the range runs from the strongest alone to all together):<ul>${rows.map((r) =>
+    const line = (r: (typeof rows)[number]) =>
       // #240: when all together could do far more than its strength, "only if several" read as safe; say it plainly.
       `<li${r.alone || r.high >= 2 * r.strength ? ' class="warn"' : ''}>${esc(r.u.name)} (strength ${r.strength}): ${plural(r.n, 'enemy', 'enemies')}, ${rangeText(r)}${r.alone ? `; <b>${r.n === 1 ? 'enough to destroy it' : `${r.alone === 1 ? 'one of them' : `any of ${r.alone}`} alone could destroy it`}</b>` : r.high >= 2 * r.strength ? `; <b>in real danger: together they could do ${r.high} hits, ${r.high >= 3 * r.strength ? 'several times' : 'twice'} what it can take: a few of them together could destroy it</b>` : r.high >= r.strength ? '; destroyed only if several attack it together' : ''}${r.brk
-        ? `; ${plural(r.brk.hits, 'hit')} would break it, as its morale would fail (${esc([`morale ${r.brk.morale}`, ...r.brk.tally].join(', '))})` : ''}</li>`).join('')}</ul></div>${harmlessLine}${twiceNote}`;
+        ? `; ${plural(r.brk.hits, 'hit')} would break it, as its morale would fail (${esc([`morale ${r.brk.morale}`, ...r.brk.tally].join(', '))})` : ''}</li>`;
+    // #263: the worst few in full (sorted worst first); the rest behind "and N more", so the list stays short.
+    const SHOWN = 4;
+    const more = rows.length > SHOWN + 1 ? rows.slice(SHOWN) : [];
+    const shown = more.length ? rows.slice(0, SHOWN) : rows;
+    return `<div class="small at-risk"><b>In enemy reach ${untilNext()}</b> (how many attack is up to them; the range runs from the strongest alone to all together):<ul>${shown.map(line).join('')}</ul>${more.length ? `<details class="more-risk"><summary>and ${more.length} more in reach${more.some((r) => r.alone) ? '' : ', none that one enemy alone could destroy'}</summary><ul>${more.map(line).join('')}</ul></details>` : ''}</div>${harmlessLine}${twiceNote}`;
+
   }
 
   /**
@@ -2766,6 +2787,15 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
 
   /** The Threats button's label (#237): off, all, or one player's name. */
   function threatLabel(): string { return !threatsOn ? 'off' : threatsFrom ? (player(threatsFrom)?.name ?? 'one') : 'all'; }
+  /** What the Threats button shows now and what the next press does (#263: the cycle said only where it was). */
+  function threatTitle(): string {
+    const foes = threatFoes();
+    const next = !threatsOn ? 'every enemy' : threatsFrom === null && foes.length > 1 ? `${player(foes[0])?.name ?? 'one player'}'s units only`
+      : threatsFrom !== null && foes.indexOf(threatsFrom) < foes.length - 1 ? `${player(foes[foes.indexOf(threatsFrom) + 1])?.name ?? 'the next player'}'s units only` : 'off';
+    const now = !threatsOn ? 'Off' : threatsFrom ? `Showing where ${player(threatsFrom)?.name ?? 'one player'}'s units could strike` : 'Showing where every enemy could strike';
+    return `${now} before your next turn. Press for ${next}${threatsOn ? '; ✕ turns them off' : ''}.`;
+  }
+  const threatFoes = () => inOrder().filter((p) => p.id !== ctx.me && units().some((u) => u.owner === p.id)).map((p) => p.id);
   /** The threats from the player chosen on the Threats button only (#237), or all of them. */
   function onlyFrom(t: ReturnType<NonNullable<BoardContext['threats']>> | null): ReturnType<NonNullable<BoardContext['threats']>> | null {
     if (!t || !threatsOn || !threatsFrom) return t;
@@ -2896,7 +2926,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <button class="secondary small-btn" data-zoom="in" aria-label="Zoom in">+</button>
       <button class="secondary small-btn" data-zoom="fit">Fit map</button>
       <label class="focus-label small">Show: <select class="focus-pick small-btn" data-focus aria-label="What Fit map frames" title="What Fit map frames: a player's units, the objectives or the whole battle">${focusOptions()}</select></label>
-      ${ctx.mode === 'orders' ? `<button class="secondary small-btn" data-reach-all aria-pressed="${reachAllOn}" title="Outline every hex your units could move to this turn">Reach: ${reachAllOn ? 'on' : 'off'}</button>` : ''}${ctx.threats && !view.finished ? `<button class="secondary small-btn threat-toggle" data-threats aria-pressed="${threatsOn}" title="Shade the hexes enemy units could strike before your next turn">⚠ Threats: ${threatLabel()}</button>` : ''}
+      ${ctx.mode === 'orders' ? `<button class="secondary small-btn" data-reach-all aria-pressed="${reachAllOn}" title="Outline every hex your units could move to this turn">Reach: ${reachAllOn ? 'on' : 'off'}</button>` : ''}${ctx.threats && !view.finished ? `<span class="threat-group"><button class="secondary small-btn threat-toggle" data-threats aria-pressed="${threatsOn}" title="${esc(threatTitle())}">⚠ Threats: ${esc(threatLabel())}</button><button class="secondary small-btn threat-off" data-threats-off title="Turn the threat outlines off" aria-label="Turn threats off" ${threatsOn ? '' : 'hidden'}>✕</button></span>` : ''}
       ${ctx.mode === 'orders' ? /* #195 */ `<span class="turn-btns"><button class="secondary small-btn" data-turn="left" title="Turn the selected unit one hexside anticlockwise" ${ownUnit(selected) ? '' : 'disabled'}>⟲</button><button class="secondary small-btn" data-turn="right" title="Turn the selected unit one hexside clockwise" ${ownUnit(selected) ? '' : 'disabled'}>⟳</button><button class="secondary small-btn" data-face-enemy title="Turn the selected unit to face the nearest enemy" ${ownUnit(selected) ? '' : 'disabled'}>⇥ Face</button><button class="secondary small-btn" data-deselect title="Put the unit down (deselect it): its orders stay. To clear them, Undo, or click its starting hex to keep it there" ${ownUnit(selected) ? '' : 'disabled'}>✕</button><button class="secondary small-btn" data-hold title="After its attack: advance into the hex the enemy leaves, or hold this one. Tap to switch." hidden>Then: <b>✓ advance</b> · hold</button></span>` : ''}${ctx.mode === 'orders' ? /* #74 */ '<span class="undo"><button class="secondary small-btn" data-undo title="Undo the last change to your orders">↶ Undo</button><button class="secondary small-btn" data-redo title="Redo: put back what Undo took back" hidden>↷</button></span>' : ''}<button class="secondary small-btn more-toggle" data-more aria-expanded="false" title="More controls">⋯</button><span class="extra">${ctx.mode === 'orders' ? '<button class="secondary small-btn" data-clear title="Clear all your orders this turn (a card you played stays played)">Clear all</button>' : ''}<button class="secondary small-btn" data-legend title="What the marks on the map mean">Key</button>${ctx.mode === 'orders' ? `<button class="secondary small-btn coach-toggle" data-coach aria-pressed="${coachOn}" title="Tips for a first battle, at the moment they matter">Coach: ${coachOn ? 'on' : 'off'}</button>` : ''}${ctx.onConcede ? '<button class="secondary small-btn concede" data-concede title="Give up the battle">Concede</button>' : ''}${ctx.keyBackup ? '<button class="secondary small-btn" data-key title="To play this game on another phone or computer: a backup of what this browser keeps for your event cards">📱 Other device</button>' : ''}</span>
       ${!setup && !viewOnly ? /* no use during deployment (#62), once the battle is over (#82) or the turn is sent (#83) */ `<span class="cycle"><button class="secondary small-btn" data-cycle="-1" aria-label="Previous unit" title="Previous unit">◀</button><span class="small">your units</span><button class="secondary small-btn" data-cycle="1" aria-label="Next unit" title="Next unit">▶</button></span>` : ''}
       ${setup /* deployment has its own hint (#63) */ ? `<span class="small hint-inline hint-hover">Hover over a unit or terrain for details${ctx.mode === 'deploy' ? ' · press Place, then click a hex in your starting zone · click a placed unit to take it off' : ''}</span>
@@ -3088,6 +3118,52 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (swallowClick) setTimeout(() => { swallowClick = false; }, 400);
   });
   wrap.addEventListener('pointercancel', cancelPress);
+  // Pinch to zoom (#263): two fingers on the map zoom it about the point between them (the page itself keeps its
+  // size: the map box takes the gesture, style.css). While the fingers move only the drawing's size changes, as in
+  // glideTo; the map is drawn again at the new zoom when they lift.
+  let pinch: { d: number; ax: number; ay: number; z: number } | null = null;
+  const span = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  const midOf = (t: TouchList) => { const r = wrap.getBoundingClientRect(); return { x: (t[0].clientX + t[1].clientX) / 2 - r.left, y: (t[0].clientY + t[1].clientY) / 2 - r.top }; };
+  wrap.addEventListener('touchstart', (ev) => {
+    if (ev.touches.length !== 2) return;
+    const m = midOf(ev.touches);
+    pinch = { d: Math.max(1, span(ev.touches)), ax: (m.x + wrap.scrollLeft) / zoom, ay: (m.y + wrap.scrollTop) / zoom, z: zoom };
+    cancelPress();
+  }, { passive: true });
+  wrap.addEventListener('touchmove', (ev) => {
+    if (!pinch || ev.touches.length !== 2) return;
+    ev.preventDefault();
+    const z = Math.min(ZOOMS[ZOOMS.length - 1], Math.max(ZOOMS[0], zoom * span(ev.touches) / pinch.d));
+    const svg = wrap.querySelector('svg');
+    if (!svg) return;
+    const { w, h } = baseSize();
+    svg.setAttribute('width', (w * z).toFixed(0));
+    svg.setAttribute('height', (h * z).toFixed(0));
+    const m = midOf(ev.touches);
+    wrap.scrollLeft = pinch.ax * z - m.x;
+    wrap.scrollTop = pinch.ay * z - m.y;
+    pinch.z = z;
+  }, { passive: false });
+  const endPinch = (ev: TouchEvent) => {
+    if (!pinch || ev.touches.length >= 2) return;
+    const z = pinch.z;
+    pinch = null;
+    swallowClick = true; // the lifted fingers are not a tap
+    setTimeout(() => { swallowClick = false; }, 400);
+    if (Math.abs(z - zoom) < 1e-3) return;
+    const origin = area;
+    let { scrollLeft: sl, scrollTop: st } = wrap;
+    zoom = z;
+    renderMap();
+    // The drawn area may have grown to the west or north (#145): follow it.
+    sl += Math.sqrt(3) * SIZE * (origin.c0 - area.c0) * zoom;
+    st += 1.5 * SIZE * (origin.r0 - area.r0) * zoom;
+    wrap.scrollLeft = sl;
+    wrap.scrollTop = st;
+    rememberView();
+  };
+  wrap.addEventListener('touchend', endPinch);
+  wrap.addEventListener('touchcancel', endPinch);
   /**
    * The hex under a pointer (#220): the element's own hex, or else the hex drawn at that point, so a tap on a mark
    * drawn over a hex (a safety dot, a badge) or near its edge still counts.
@@ -3196,16 +3272,22 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     }
     const ra = (ev.target as Element).closest<HTMLButtonElement>('[data-reach-all]');
     if (ra) { reachAllOn = !reachAllOn; ra.setAttribute('aria-pressed', String(reachAllOn)); ra.textContent = `Reach: ${reachAllOn ? 'on' : 'off'}`; say(reachAllOn ? 'Outlined: every hex one of your units could move to this turn. Rivers, hills and enemies shape it.' : ''); return render(); }
-    const tt = (ev.target as Element).closest<HTMLButtonElement>('[data-threats]');
+    const tt = (ev.target as Element).closest<HTMLButtonElement>('[data-threats], [data-threats-off]');
     if (tt) {
-      // #237: off, then every enemy, then each enemy player in turn, then off again.
-      const foes = inOrder().filter((p) => p.id !== ctx.me && units().some((u) => u.owner === p.id)).map((p) => p.id);
-      if (!threatsOn) { threatsOn = true; threatsFrom = null; }
+      // #237: off, then every enemy, then each enemy player in turn, then off again. #263: ✕ beside it turns them off at
+      // once, and the button's title says what the next press shows.
+      const foes = threatFoes();
+      if (tt.matches('[data-threats-off]')) { threatsOn = false; threatsFrom = null; }
+      else if (!threatsOn) { threatsOn = true; threatsFrom = null; }
       else if (threatsFrom === null && foes.length > 1) threatsFrom = foes[0];
       else if (threatsFrom !== null && foes.indexOf(threatsFrom) < foes.length - 1) threatsFrom = foes[foes.indexOf(threatsFrom) + 1];
       else { threatsOn = false; threatsFrom = null; }
-      tt.setAttribute('aria-pressed', String(threatsOn)); tt.textContent = `⚠ Threats: ${threatLabel()}`;
-      say(!threatsOn ? '' : threatsFrom ? `Outlined: where ${player(threatsFrom)?.name ?? 'that player'}'s units alone could strike before your next turn. Press again for the next player.` : 'Outlined: where enemy units could strike before your next turn, dotted for one, dashed for two, solid for three or more. Rest on (or press and hold) a hex for which units and how hard. Press again to see one player\'s threats at a time.');
+      const btn = app.querySelector<HTMLButtonElement>('[data-threats]')!;
+      btn.setAttribute('aria-pressed', String(threatsOn)); btn.textContent = `⚠ Threats: ${threatLabel()}`; btn.title = threatTitle();
+      const off = app.querySelector<HTMLButtonElement>('[data-threats-off]');
+      if (off) off.hidden = !threatsOn;
+      const then = btn.title.replace(/^[^.]*\. /, '');
+      say(!threatsOn ? '' : threatsFrom ? `Outlined: where ${player(threatsFrom)?.name ?? 'that player'}'s units alone could strike before your next turn. ${then}` : `Outlined: where enemy units could strike before your next turn, dotted for one, dashed for two, solid for three or more. Rest on (or press and hold) a hex for which units and how hard. ${then}`);
       return render();
     }
     if ((ev.target as Element).closest('[data-clear]')) return clearOrders();
@@ -3257,7 +3339,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       army = ctx.deploy!.armies.find((a) => a.id === target.closest<HTMLElement>('[data-army]')!.dataset.army) ?? null;
       placements = [];
       placing = null;
-      return render();
+      render();
+      // #263: on a phone held sideways, the unit buttons and the map then fill the screen together.
+      if (shortScreen()) window.scrollBy(0, app.querySelector('.mapcol')?.getBoundingClientRect().top ?? 0);
+      return;
     }
     if (action === 'army-change') {
       const change = () => { army = null; placements = []; placing = null; selected = null; render(); };
@@ -3350,6 +3435,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     say(`${before ? `${before} ` : ''}⚠ ${lost.map(why).join('. ')}. Undo puts it back.`, true);
   }
 
+  let drawn = false; // #263: the first drawing has no place to keep: the bars above the map were still empty
   function render(): void {
     // Nothing here may move the page: remember every scroll position and put it back.
     const winX = window.scrollX;
@@ -3362,7 +3448,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     th = threatsOn ? onlyFrom(threatData()) : null;
     // #213: whatever changes height above the map (banners, the events line, the bar), the map stays where it was on
     // the screen, so a click lands where it was aimed.
-    const mapTop = document.getElementById('mapwrap')?.getBoundingClientRect().top;
+    const mapTop = drawn ? document.getElementById('mapwrap')?.getBoundingClientRect().top : undefined;
     document.getElementById('banner')!.innerHTML = renderBanner();
     renderMap();
     side.innerHTML = renderSide();
@@ -3406,6 +3492,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const mapTopNow = document.getElementById('mapwrap')?.getBoundingClientRect().top;
     if (mapTop !== undefined && mapTopNow !== undefined && Math.abs(mapTopNow - mapTop) > 0.5) window.scrollBy(0, mapTopNow - mapTop);
     screenMapTop = document.getElementById('mapwrap')?.getBoundingClientRect().top ?? null;
+    drawn = true;
     ctx.afterRender?.(app);
   }
 
@@ -3413,7 +3500,22 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   render();
   // A screen that continues the last one (#213: a card played or changed, Back to orders) keeps the map where it was.
   const mapTopAfter = document.getElementById('mapwrap')?.getBoundingClientRect().top;
-  if (mapTopBefore !== null && mapTopAfter !== undefined && Math.abs(mapTopAfter - mapTopBefore) > 0.5) { window.scrollBy(0, mapTopAfter - mapTopBefore); screenMapTop = mapTopBefore; }
+  if (mapTopBefore !== null && mapTopAfter !== undefined && Math.abs(mapTopAfter - mapTopBefore) > 0.5) {
+    let dy = mapTopAfter - mapTopBefore;
+    // #263: but never so far that the events line, with the Your cards button, goes up under the header (starting a
+    // turn adds that line above the map): the map moves down instead.
+    const line = document.getElementById('banner');
+    const headH = header && getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().bottom : 0;
+    const room = line && line.offsetHeight ? line.getBoundingClientRect().top - headH : Infinity;
+    if (room >= 0 && dy > room) dy = room;
+    window.scrollBy(0, dy);
+    screenMapTop = mapTopAfter - dy;
+  }
+  // #263: a phone held sideways: the controls and the map fill the screen, the bars above them a scroll up away.
+  if (shortScreen() && !(ctx.mode === 'deploy' && !army)) { // choosing an army: the armies come first
+    const top = app.querySelector('.mapcol')?.getBoundingClientRect().top ?? 0;
+    if (Math.abs(top) > 0.5) { window.scrollBy(0, top); screenMapTop = document.getElementById('mapwrap')?.getBoundingClientRect().top ?? null; }
+  }
   if (ctx.intro) openReports(ctx.intro); // opening a link: what has happened, and whose turn it is (#44)
   if (ctx.message) say(ctx.message, true);
   else if (ctx.showResult && view.finished) openResult(); // the battle is over: who won (#78)

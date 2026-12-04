@@ -44,5 +44,12 @@ export function openDialog(title: string, bodyHtml: string, onClose?: () => void
   });
   dlg.addEventListener('click', (ev) => { if ((ev.target as Element).closest('[data-dialog-close]')) close(); });
   dlg.showModal();
+  // #263: a dialog taller than the screen scrolls inside; until its end is in view, its foot says there is more.
+  const cue = () => dlg.classList.toggle('more-below', dlg.scrollHeight - dlg.scrollTop - dlg.clientHeight > 4);
+  dlg.addEventListener('scroll', cue, { passive: true });
+  new MutationObserver(cue).observe(dlg, { childList: true, subtree: true, characterData: true });
+  window.addEventListener('resize', cue, { passive: true });
+  dlg.addEventListener('close', () => window.removeEventListener('resize', cue));
+  cue();
   return dlg;
 }
