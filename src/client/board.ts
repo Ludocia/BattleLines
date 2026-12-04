@@ -1604,6 +1604,13 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       // #236: zone hexes a river or a cliff boxes in, marked so a player can keep fast units out of them.
       for (const hex of boxed()) { const p = px(hex); out.push(`<text class="boxed-mark" x="${p.x}" y="${(p.y - SIZE * 0.45).toFixed(1)}"><title>Boxed in: a river or a cliff stands between this hex and the objectives (the first move ends at the bank)</title>≋</text>`); }
     }
+    // #261: the main body, the army's centre weighted by points, marked with a cross in the viewer's colour.
+    const body = ctx.mode === 'orders' ? threatData()?.mainBody : undefined;
+    if (body) {
+      const p = px(body);
+      const r = SIZE * 0.95; // longer than a counter is wide, so it shows round a unit standing there
+      out.push(`<g class="main-body" style="stroke:${ctx.me ? colorOf(ctx.me) : "#1f3b57"}"><title>Your main body: the centre of your army, weighted by unit points. A unit more than ${MAIN_BODY_RANGE} hexes from it is isolated, and its morale suffers.</title><path d="M${(p.x - r).toFixed(1)},${p.y.toFixed(1)}h${(2 * r).toFixed(1)}M${p.x.toFixed(1)},${(p.y - r).toFixed(1)}v${(2 * r).toFixed(1)}"/></g>`);
+    }
     // Units of the same type on a side are numbered on the counter (#194), as in their names ("Rifles 2").
     const sameType = (u: VisibleUnit) => units().filter((x) => x.owner === u.owner && x.type === u.type).length > 1;
     for (const u of units()) {
@@ -1615,13 +1622,6 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         + `<circle cx="${p.x + SIZE * 0.5}" cy="${p.y - SIZE * 0.45}" r="7" fill="#fffdf8" stroke="${colorOf(u.owner)}"/>`
         + `<text class="str" x="${p.x + SIZE * 0.5}" y="${p.y - SIZE * 0.45}">${u.strength}</text>`
         + (num ? `<text class="num" x="${p.x - SIZE * 0.5}" y="${p.y + SIZE * 0.5}">${esc(num)}</text>` : '') + '</g>');
-    }
-    // #261: the main body, the army's centre weighted by points, marked with a cross in the viewer's colour.
-    const body = ctx.mode === 'orders' ? threatData()?.mainBody : undefined;
-    if (body) {
-      const p = px(body);
-      const r = SIZE * 0.32;
-      out.push(`<g class="main-body" style="stroke:${ctx.me ? colorOf(ctx.me) : "#1f3b57"}"><title>Your main body: the centre of your army, weighted by unit points. A unit more than ${MAIN_BODY_RANGE} hexes from it is isolated, and its morale suffers.</title><path d="M${(p.x - r).toFixed(1)},${p.y.toFixed(1)}h${(2 * r).toFixed(1)}M${p.x.toFixed(1)},${(p.y - r).toFixed(1)}v${(2 * r).toFixed(1)}"/></g>`);
     }
     // #237: own units isolated from their main body (morale suffers), ringed in amber where their orders leave them.
     const iso = ctx.mode === 'orders' ? threatData()?.isolated : undefined;
@@ -2739,7 +2739,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const end = advancedTo(e.unit) ?? pv?.endHex[e.unit] ?? e.hex;
       return `<li>${esc(name)}, in ${esc(where)}: ${end !== e.hex ? 'where its orders take it, ' : ''}${arrivalDanger(e.unit, end)}.${show}</li>`;
     });
-    return `<div class="small arrivals"><b>Arriving this turn</b> (in the towns nearest your army):<ul>${rows.join('')}</ul></div>`;
+    return `<div class="small arrivals"><b>Arriving this turn</b> (in the towns nearest your main body, the ✚ at the centre of your army):<ul>${rows.join('')}</ul></div>`;
   }
 
   const advancedTo = (id: UnitId): HexKey | undefined => (pv?.events ?? []).filter((e): e is Extract<GameEvent, { type: 'advance' }> => e.type === 'advance' && e.unit === id).at(-1)?.to;
@@ -2856,7 +2856,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       : '<p class="small">You hold no cards yet.</p>';
     const others = inOrder().filter((p) => p.id !== ctx.me).map((p) => `<li><span class="swatch" style="background:${SIDE_COLORS[p.side]}"></span> ${esc(p.name)}${esc(outMark(p.id))}: ${view.handSizes?.[p.id] ? `${plural(view.handSizes[p.id], 'card')}, hidden until played` : 'no cards yet'}</li>`).join('');
     const dlg = openDialog(ctx.me ? 'Your event cards' : 'Event cards', `${lead ? `<p class="warn">${esc(lead)}</p>` : ''}${ctx.me ? `<p class="small">${canPlay ? (ctx.playedIndex === undefined
-      ? `Play one card this turn, at any point before you end it: it acts on all of this turn\'s moves and attacks, and the preview takes it into account. Or discard one you don't want: it goes unseen, and the cheapest unit of your army arrives in the free town nearest your army. You keep the others.`
+      ? `Play one card this turn, at any point before you end it: it acts on all of this turn\'s moves and attacks, and the preview takes it into account. Or discard one you don't want: it goes unseen, and the cheapest unit of your army arrives in the free town nearest your main body (the ✚ at the centre of your army, weighted by points): keep your army round a town to have new units close. You keep the others.`
       : 'You can change the card you play until you end your turn. Your orders stay as they are.') : 'Your cards, hidden from the other players until you play them.'}</p>${own}` : ''}
       <p class="small"><b>The other players' hands:</b></p><ul class="hand">${others}</ul>
       <div class="row dlg-buttons"><button class="secondary" data-dialog-close>Close</button></div>`);

@@ -728,7 +728,7 @@ function startTurn(game: Game): void {
   const fresh = hand.slice(hand.length - count).map((h) => `<b>${esc(cardName(h.card, game.state.era))}</b>`);
   openDialog(count > 1 ? 'Your first event cards' : 'You drew an event card', `<p>${count > 1 ? `Your first hand: ${fresh.join(', ')}.` : `You drew ${fresh[0] ?? 'a card'}.`}
       You hold ${hand.length} cards, hidden from the other players. <b>Every turn you play one or discard one</b> (a discarded card
-      brings the cheapest unit of your army, in the free town nearest your army), at any point in the turn, from the line above the map: a card played acts on all of this turn's moves and attacks, and
+      brings the cheapest unit of your army, in the free town nearest your army's centre, so keep your army round a town), at any point in the turn, from the line above the map: a card played acts on all of this turn's moves and attacks, and
       you can change it until you end the turn. You keep the other ${HAND_MAX - 1}, and draw one at the start of each turn.</p>${wearyLine(drawn.state)}
     <p class="small">Nobody could see your cards coming or change them; the others see only how many you hold.</p>
     <div class="row dlg-buttons"><button data-dialog-close>Look at the map</button></div>`);
