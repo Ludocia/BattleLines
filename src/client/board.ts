@@ -273,6 +273,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     .filter(([id]) => hasOrders(id))
     .map(([id, o]) => [id, { path: o.path, ...(o.facing !== undefined ? { facing: o.facing } : {}), ...(o.target ? { target: o.target } : {}), ...(o.target && o.hold ? { hold: true as const } : {}) }]));
   let pv: TurnPreview | null = null; // what ending the turn now would do
+  let pvFor = ''; // the orders pv was worked out for: a message written before the redraw mustn't read an old preview
   /** Threats (#104), worked out once per set of orders while the display is on. */
   let th: ReturnType<NonNullable<BoardContext['threats']>> | null = null;
   /** Threats worked out on demand (#151, #153), overlay on or off, once per set of orders. */
@@ -322,7 +323,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   /** Where one of your units ends the turn by the preview (#263: an attack that advances moves it on), or its planned end. */
   function endOf(u: OwnUnit): { hex: HexKey; facing: Facing } {
     const p = plannedEnd(u);
-    return { hex: pv?.endHex[u.id] ?? p.hex, facing: pv?.endFacing[u.id] ?? p.facing };
+    // Playtest 18: a move message is written before the redraw works the preview out again; with orders changed since,
+    // the old preview would put the unit where it was, so use where its orders now leave it.
+    const live = pv && pvFor === JSON.stringify(toOrders()) ? pv : null;
+    return { hex: live?.endHex[u.id] ?? p.hex, facing: live?.endFacing[u.id] ?? p.facing };
   }
   function plannedEnd(u: OwnUnit): { hex: HexKey; facing: Facing; auto: boolean } {
     const path = pathOf(u.id);
@@ -3444,6 +3448,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const scrolls = new Map([...side.querySelectorAll<HTMLElement>('[data-scroll]')].map((el) => [el.dataset.scroll!, el.scrollTop]));
 
     pv = ctx.mode === 'orders' && ctx.preview ? ctx.preview(toOrders()) : null;
+    pvFor = pv ? JSON.stringify(toOrders()) : '';
     lostAttacks();
     th = threatsOn ? onlyFrom(threatData()) : null;
     // #213: whatever changes height above the map (banners, the events line, the bar), the map stays where it was on
