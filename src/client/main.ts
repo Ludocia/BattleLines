@@ -562,6 +562,8 @@ function threatsFor(state: GameState, viewer: PlayerId): NonNullable<BoardContex
     return {
       byHex,
       twice,
+      // #262: everyone who moves before the viewer's next turn (or before the battle ends), named with a "Safe".
+      movers: again || after.finished ? [] : movers ? [...movers] : undefined,
       // #237: isolation shown on the map, not only in the info boxes.
       isolated: Object.fromEntries(after.units.filter((u) => u.owner === viewer && u.strength > 0).map((u) => [u.id, moraleTally(after, u).tally.find((t) => t.label.startsWith('isolated'))] as const)
         .filter(([, t]) => t).map(([id, t]) => [id, `${t!.label}: morale ${t!.value}`])),
@@ -829,7 +831,7 @@ function playScreen(game: Game, turn?: Turn, kept?: PlayerOrders): void {
       const unitName = (id: string) => state.units.find((u) => u.id === id)?.name ?? id;
       const what = blocked.map(([id, o]) => {
         const r = landed.get(o.path[o.path.length - 1])!;
-        return `${unitName(id)} (${state.datasheets[r.unitType]?.name ?? 'a new unit'} arrives on the hex its move ended on)`;
+        return `${unitName(id)} (${state.units.find((u) => u.id === r.unit)?.name ?? 'a new unit'} arrives on the hex its move ended on)`;
       });
       const one = blocked.length === 1;
       message = `${message ? `${message} ` : '⚠ '}The card brings a unit onto the hex where ${one ? 'a move of yours ended, so that order was' : 'moves of yours ended, so those orders were'} dropped${message ? ' as well' : ''} (${one ? 'the move' : 'each move'} would have stopped short): ${what.join('; ')}. Give ${one ? 'it a new order' : 'them new orders'}, or Undo to bring ${one ? 'it' : 'them'} back.`;

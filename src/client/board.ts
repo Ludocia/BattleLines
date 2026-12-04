@@ -26,6 +26,24 @@ interface Plan { path: HexKey[]; facing?: Facing; target?: UnitId; hold?: true }
 /** The Undo steps of a turn whose card is being played or changed (#229), handed to the board that follows. */
 let carriedHistory: Record<string, Plan>[] | null = null;
 
+/**
+ * #262: "Show on map" buttons (the arrivals in the review): close the dialog they're in and show the unit on the
+ * board mounted last. One listener for the page, as the review is a dialog outside the board.
+ */
+let showUnitOnMap: ((id: string) => void) | null = null;
+let showWired = false;
+function wireShowUnit(): void {
+  if (showWired) return;
+  showWired = true;
+  document.addEventListener('click', (ev) => {
+    const b = (ev.target as Element | null)?.closest?.<HTMLElement>('[data-show-unit]');
+    const id = b?.dataset.showUnit;
+    if (!b || !id) return;
+    b.closest('dialog')?.close();
+    setTimeout(() => { document.getElementById('mapwrap')?.scrollIntoView({ block: 'nearest' }); showUnitOnMap?.(id); }, 0);
+  });
+}
+
 export const SIDE_COLORS = ['#2b6cb0', '#c53030', '#2f855a', '#b7791f'];
 export const SIDE_NAMES = ['Blue', 'Red', 'Green', 'Gold'];
 
@@ -88,6 +106,8 @@ export interface BoardContext {
     breakAt?: (unitId: UnitId, hex: HexKey) => { hits: number; morale: number; tally: string[] } | null;
     /** Enemies who move twice before the viewer's next turn (a Hold back, playtest 12): the threats count one move. */
     twice?: PlayerId[];
+    /** The players who move before the viewer's next turn (before the battle ends, in the last round), when known (#262). */
+    movers?: PlayerId[];
     /** The viewer's units isolated from their main body where the orders leave them (#237), each with why. */
     isolated?: Record<UnitId, string>;
   };
@@ -734,6 +754,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const facing = plannedEnd(u).facing;
     // #235: a range, from one enemy to all of them, and a destroy warning only when one alone could do it.
     const r = hitRange(t, list, u.id, hex, facing);
+    if (!r.high) return ` In reach of ${plural(list.length, 'enemy', 'enemies')} ${untilNext()}, but for 0 hits: none can hurt it there.`; // #262
     const worst = r.alone ? (list.length === 1 ? ', enough to destroy it' : `, and ${r.alone === 1 ? 'one of them' : `any of ${r.alone}`} alone could destroy it`) : r.high >= r.strength ? `; it would take ${list.length > 1 ? 'several of them together' : 'that enemy'} to destroy it` : '';
     return ` In reach of ${plural(list.length, 'enemy', 'enemies')} ${untilNext()}: ${rangeText(r)}, depending on how many attack it (strength ${r.strength})${worst}.`;
   }
@@ -1109,6 +1130,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   }
 
   /** Select a unit and zoom the map to it (its info box shows on hover, #41). */
+  showUnitOnMap = (id) => { if (units().some((u) => u.id === id)) focusUnit(id); };
+  wireShowUnit();
   function focusUnit(id: UnitId): void {
     selected = id;
     pinned = null;
@@ -1822,7 +1845,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const parts = order.map((t) => {
       const how = t.close && t.fire ? 'close combat or fire' : t.close ? 'close combat' : 'fire';
       const hits = mine ? th!.hits(t, mine.id, hex, facing as Facing) : null;
-      return `${esc(sideOf(t.owner))} ${esc(t.name)} (${how}${hits === null ? '' : hits ? `, up to ${plural(hits, 'hit')}` : `, but can't hurt ${esc(mine!.name)} there`})`;
+      return `${esc(sideOf(t.owner))} ${esc(t.name)} (${how}${hits === null ? '' : hits ? `, up to ${plural(hits, 'hit')}` : ', in reach, but for 0 hits'})`;
     });
     // Together (#114): each with support from the others; enough to destroy the unit?
     let all = '';
@@ -2447,7 +2470,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (!th || !pv || pv.events.some((e) => e.type === 'gameover')) return '';
     const gone = new Set(pv.events.filter((e) => e.type === 'destroyed' || (e.type === 'morale' && !e.held)).map((e) => (e as { unit: UnitId }).unit));
     const advanced = new Map(pv.events.filter((e): e is Extract<GameEvent, { type: 'advance' }> => e.type === 'advance').map((e) => [e.unit, e.to]));
-    const rows = myUnits().filter((u) => !gone.has(u.id)).map((u) => {
+    const reached = myUnits().filter((u) => !gone.has(u.id)).map((u) => {
       const hex = advanced.get(u.id) ?? pv!.endHex[u.id] ?? u.hex;
       const facing = pv!.endFacing[u.id] ?? u.facing;
       const list = th.byHex[hex] ?? [];
@@ -2456,22 +2479,39 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const r = hitRange(th, list, u.id, hex, facing);
       // #231: the hits that would break it (morale, isolation), said to its owner.
       const brk = r.high < r.strength && th.breakAt ? th.breakAt(u.id, hex) : null;
-      return { u, n: list.length, ...r, brk: brk && brk.hits <= r.high ? brk : null };
-    }).filter((r): r is NonNullable<typeof r> => !!r && r.high > 0);
+      return { u, n: list.length, list, ...r, brk: brk && brk.hits <= r.high ? brk : null };
+    }).filter((r): r is NonNullable<typeof r> => !!r);
+    // #262: units only harmless enemies reach are named as such ("in reach, but for 0 hits"), not left out under "Safe".
+    const harmless = reached.filter((r) => r.high === 0);
+    const rows = reached.filter((r) => r.high > 0);
+    const harmlessNote = harmless.length ? ` In reach, but for 0 hits: ${esc(andList(harmless.map((r) => `${r.u.name} (${andList(r.list.map((t) => `${sideOf(t.owner)} ${t.name}`))})`)))}.` : '';
     // Playtest 12: a held-back enemy moves twice before your next turn, and the threats count one move of theirs.
     const twice = (th.twice ?? []).map((id) => player(id)?.name).filter(Boolean);
     const twiceNote = twice.length ? `<p class="small warn">⚠ ${esc(andList(twice as string[]))} ${twice.length === 1 ? 'moves' : 'move'} twice before your next turn (Hold back): these threats count one move, so ${twice.length === 1 ? 'that army' : 'those armies'} could reach further.</p>` : '';
     // #247: "Safe" over "moves twice" read as a contradiction: with a double move to come, say what is known.
     if (!rows.length) return twice.length
-      ? `<p class="small warn"><b>Safe from one move of each enemy:</b> none can strike any of your units with one move. But ${esc(andList(twice as string[]))} ${twice.length === 1 ? 'moves' : 'move'} twice before your next turn (Hold back), and two moves could reach further: not counted here.</p>`
-      : `<p class="small"><b>Safe:</b> no enemy can strike any of your units ${untilNext()}.</p>`;
+      ? `<p class="small warn"><b>Safe from one move of each enemy:</b> none can strike any of your units with one move.${harmlessNote} But ${esc(andList(twice as string[]))} ${twice.length === 1 ? 'moves' : 'move'} twice before your next turn (Hold back), and two moves could reach further: not counted here.</p>`
+      : `<p class="small"><b>Safe:</b> ${safeWho(th.movers)}.${harmlessNote}</p>`;
     rows.sort((a, b) => b.alone - a.alone || b.low - a.low || b.high - a.high);
+    const harmlessLine = harmlessNote ? `<p class="small">${harmlessNote.trim()}</p>` : '';
     // #235: toned down. Only a unit one enemy alone could destroy is marked; for the rest, the range of what could
     // happen, from the strongest enemy alone to all of those in reach together.
     return `<div class="small at-risk"><b>In enemy reach ${untilNext()}</b> (how many attack is up to them; the range runs from the strongest alone to all together):<ul>${rows.map((r) =>
       // #240: when all together could do far more than its strength, "only if several" read as safe; say it plainly.
       `<li${r.alone || r.high >= 2 * r.strength ? ' class="warn"' : ''}>${esc(r.u.name)} (strength ${r.strength}): ${plural(r.n, 'enemy', 'enemies')}, ${rangeText(r)}${r.alone ? `; <b>${r.n === 1 ? 'enough to destroy it' : `${r.alone === 1 ? 'one of them' : `any of ${r.alone}`} alone could destroy it`}</b>` : r.high >= 2 * r.strength ? `; <b>in real danger: together they could do ${r.high} hits, ${r.high >= 3 * r.strength ? 'several times' : 'twice'} what it can take: a few of them together could destroy it</b>` : r.high >= r.strength ? '; destroyed only if several attack it together' : ''}${r.brk
-        ? `; ${plural(r.brk.hits, 'hit')} would break it, as its morale would fail (${esc([`morale ${r.brk.morale}`, ...r.brk.tally].join(', '))})` : ''}</li>`).join('')}</ul></div>${twiceNote}`;
+        ? `; ${plural(r.brk.hits, 'hit')} would break it, as its morale would fail (${esc([`morale ${r.brk.morale}`, ...r.brk.tally].join(', '))})` : ''}</li>`).join('')}</ul></div>${harmlessLine}${twiceNote}`;
+  }
+
+  /**
+   * #262: "Safe" says whose moves it counts: with players still to move it is about their units, not a promise that
+   * nobody moves; the cards they may play can't be foreseen.
+   */
+  function safeWho(movers: PlayerId[] | undefined): string {
+    const names = (movers ?? []).filter((id) => id !== ctx.me).map((id) => player(id)?.name ?? 'a player');
+    if (movers && !names.length) return finalRound() ? 'nobody moves after you before the battle ends' : `no enemy moves ${untilNext()}`;
+    const cards = view.events ? ', with the cards in force (not counting a card they may yet play)' : '';
+    if (!names.length) return `no enemy can strike any of your units ${untilNext()}${cards}`;
+    return `${esc(andList(names))} ${names.length === 1 ? 'still moves' : 'still move'} ${untilNext()}, but no unit of theirs can strike any of yours${cards}`;
   }
 
   /**
@@ -2588,11 +2628,42 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     return `<p class="small"><b>Score after this turn:</b> ${ctx.players.map((p) => `${esc(p.name)} ${after[p.id] ?? 0}${esc(outMark(p.id))}`).join(', ')}.</p>`;
   }
 
-  /** #258: units arriving this turn (a discard, Reinforcements), named so they aren't mistaken for idle ones. */
+  /**
+   * #258: units arriving this turn (a discard, Reinforcements), named so they aren't mistaken for idle ones; #262:
+   * each with where it lands (and a button that shows it on the map) and how much danger it is in there.
+   */
   function arrivalsHtml(): string {
     const come = [...(ctx.arrivals ?? []), ...(pv?.events ?? [])].filter((e): e is Extract<GameEvent, { type: 'reinforce' }> => e.type === 'reinforce' && e.owner === ctx.me);
     if (!come.length) return '';
-    return `<p class="small">Arriving this turn: ${esc(andList(come.map((e) => view.datasheets[e.unitType]?.name ?? 'a unit')))}, in ${come.length > 1 ? 'the towns' : 'the town'} nearest your army.</p>`;
+    const newIds = new Set(come.map((e) => e.unit));
+    const rows = come.map((e) => {
+      const name = view.names[e.unit] ?? view.datasheets[e.unitType]?.name ?? 'A unit';
+      // Where: the town, and how far and which way from the nearest of the player's other units.
+      const near = myUnits().filter((u) => !newIds.has(u.id)).sort((a, b) => distance(a.hex, e.hex) - distance(b.hex, e.hex))[0];
+      const a = toPixel(e.hex, 1);
+      const from = near ? toPixel(pv?.endHex[near.id] ?? near.hex, 1) : null;
+      const d = near ? distance(pv?.endHex[near.id] ?? near.hex, e.hex) : 0;
+      const where = `the ${terrainAt(e.hex).name.toLowerCase()}${view.objectives.includes(e.hex) ? ` on ${objectiveName(e.hex)}` : ''}${near && from && d ? `, ${plural(d, 'hex', 'hexes')} ${directionName((Math.atan2(a.y - from.y, a.x - from.x) * 180) / Math.PI)} of ${near.name}` : ''}`;
+      const show = ownUnit(e.unit) ? ` <button type="button" class="link small" data-show-unit="${esc(e.unit)}">Show on map</button>` : '';
+      const end = advancedTo(e.unit) ?? pv?.endHex[e.unit] ?? e.hex;
+      return `<li>${esc(name)}, in ${esc(where)}: ${end !== e.hex ? 'where its orders take it, ' : ''}${arrivalDanger(e.unit, end)}.${show}</li>`;
+    });
+    return `<div class="small arrivals"><b>Arriving this turn</b> (in the towns nearest your army):<ul>${rows.join('')}</ul></div>`;
+  }
+
+  const advancedTo = (id: UnitId): HexKey | undefined => (pv?.events ?? []).filter((e): e is Extract<GameEvent, { type: 'advance' }> => e.type === 'advance' && e.unit === id).at(-1)?.to;
+  /** #262: an arriving unit's danger where it lands, worked out as the move dots and the review's at-risk list do. */
+  function arrivalDanger(unitId: UnitId, hex: HexKey): string {
+    const t = threatData();
+    if (!t) return '';
+    const list = t.byHex[hex] ?? [];
+    if (!list.length) return `<b>safe</b>: no enemy can strike it there ${untilNext()}`;
+    const r = hitRange(t, list, unitId, hex, ownUnit(unitId)?.facing ?? 0);
+    const n = plural(list.length, 'enemy', 'enemies');
+    if (!r.high) return `in reach of ${n}, but for 0 hits`;
+    if (r.alone) return `<b class="warn">could be destroyed</b>: in reach of ${n}, and ${list.length === 1 ? 'it' : r.alone === 1 ? 'one of them' : `any of ${r.alone}`} alone could destroy it (${rangeText(r)}, strength ${r.strength})`;
+    if (r.high >= r.strength) return `<b class="warn">could be destroyed</b> if several of the ${n} in reach attack it together (${rangeText(r)}, strength ${r.strength})`;
+    return `<b>in enemy reach</b>: ${n}, ${rangeText(r)} (strength ${r.strength})`;
   }
 
   /** The final round (#172): the final score if nobody still to move changes anything. */
