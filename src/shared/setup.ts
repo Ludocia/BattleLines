@@ -115,7 +115,10 @@ export const armyOf = (era: Era, unitType: string): Army | undefined => era.armi
 export interface MapSize {
   id: string;
   name: string;
-  /** The scale of the map (#259): the objectives' ring is 0.45 of it. The starting zones follow the objectives (`zoneRadius`). */
+  /**
+   * A reference distance for the players' directions and the search for the zones. It no longer sets how big the battle
+   * is (#261): the starting distance and the number of players do (`objectiveRing`, `zoneRadius`).
+   */
   radius: number;
   turnLimit: number;
   /** A starting zone is every hex within this many of its middle. */
@@ -128,7 +131,7 @@ export interface MapSize {
 export const MAP_SIZES: Record<string, MapSize> = {
   small: { id: 'small', name: 'Small', radius: 9, turnLimit: 10, zoneDepth: 3, objectives: 3, minRounds: 8 },
   medium: { id: 'medium', name: 'Medium', radius: 12, turnLimit: 12, zoneDepth: 3, objectives: 5 },
-  large: { id: 'large', name: 'Large', radius: 17, turnLimit: 12, zoneDepth: 3, objectives: 5 },
+  large: { id: 'large', name: 'Large', radius: 17, turnLimit: 15, zoneDepth: 3, objectives: 5 },
 };
 
 export const POINT_LIMITS = [100, 150, 200, 300];
@@ -264,8 +267,7 @@ function between(size: MapSize, a: number, b: number, players: number, mid: numb
  * spread through the gaps between the players' directions. (Five objectives among three players can't be
  * exact; the map fairness check then evens out what it can.)
  */
-export function objectiveHexes(size: MapSize, count: number, players: number): HexKey[] {
-  const ring = Math.max(2, Math.round(size.radius * 0.45));
+export function objectiveHexes(size: MapSize, count: number, players: number, ring = objectiveRing(size, count, players)): HexKey[] {
   const step = 360 / players;
   const out: HexKey[] = [];
   let rest = count;
@@ -281,6 +283,19 @@ export function objectiveHexes(size: MapSize, count: number, players: number): H
     for (let j = 0; j < rest; j++) out.push(hexAt(CENTRE, 180 + step / 2 + (j * 360) / rest, ring));
   }
   return [...new Set(out)];
+}
+
+/**
+ * How far from the centre the objectives stand (#261): the nearest ring, from 2 hexes out, on which every objective is
+ * at least ONE_TURN from every other. The starting zones then stand ONE_TURN beyond them (`zoneRadius`), so the size of
+ * the battle comes from the starting distance and the number of players and objectives, not from a chosen map size.
+ */
+export function objectiveRing(size: MapSize, count: number, players: number): number {
+  for (let r = 2; r < 4 * size.radius; r++) {
+    const hexes = objectiveHexes(size, count, players, r);
+    if (hexes.length === count && hexes.every((a, i) => hexes.every((b, j) => j <= i || distance(a, b) >= ONE_TURN))) return r;
+  }
+  return Math.max(2, Math.round(size.radius * 0.45));
 }
 
 // ---------------------------------------------------------------- map generation

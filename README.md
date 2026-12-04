@@ -20,7 +20,7 @@ Your browser remembers where you left the map in each game, so your next turn op
 named on the map, and in games of three or more the bar numbers the players in turn order.
 
 1. **Set up.** Open the site, which starts with a short page about the game and the games your browser
-   remembers, and press **Start a new game**. Choose the era, the map size, the point limit, the scenario, the
+   remembers, and press **Start a new game**. Choose the era, the battle size (rounds and objectives; the ground grows with the players), the point limit, the scenario, the
    number of rounds, the random events (a mild deck by default, a full deck, or none) and the number of players, and name the players. Every choice starts with a sensible default, including random names that suit the era: battles such as "Combat of Beaumont-le-Val" or "Assault on Hill 213", and commanders such as "Colonel Ashby" or "Captain Sokolov" (🎲 draws another), so you can press Create game straight away. The game puts the players in a random order.
 2. **Deploy (turn 0).** Each player in turn picks one of the era's armies (no two players can pick the
    same one), then chooses units from it and places them in their starting zone, up to the point limit,
@@ -124,11 +124,11 @@ named on the map, and in games of three or more the bar numbers the players in t
 - **Random events**: each player holds a hand of event cards, hidden from the others until played. You start
   with three; each battle turn you draw one and, at any point in the turn, play one of your hand, whichever you
   choose (it acts on the whole turn, and you can change it until you end the turn), or discard one unseen
-  instead, which brings the cheapest unit of your army into the free town nearest your army:
+  instead, which brings the cheapest unit of your army into the free town nearest your army's centre (so keep your army round a town):
   Fresh orders or Weary troops (move further or less), Steady aim, Dig in, Rousing drums, Supply wagons (a
   damaged unit recovers), Rain (no fording, slow marsh), Fog (no fire beyond 2 hexes), Reinforcements (two units in the towns nearest
-  your army, one of them stronger if you're in last place), or **Hold back**: you wait, the others move first, and you move last
-  from then on, until another player holds back. Nobody is knocked out: a player with no units left still draws cards and can discard them for new units. A card says exactly what it does before you give orders, so attacks stay
+  your army's centre, one of them stronger if you're in last place), or **Hold back**: you wait, the others move first, and you move last
+  from then on, until another player holds back. Two of the same card in force don't add up. Nobody is knocked out: a player with no units left still draws cards and can discard them for new units. A card says exactly what it does before you give orders, so attacks stay
   exact; the line above the map has **Your cards**, and names the card you played. Cards
   are drawn with a key your browser holds, so nobody can foresee or choose them; the **📱 Other device** button backs it
   up, to play the game from another device.
@@ -142,7 +142,7 @@ named on the map, and in games of three or more the bar numbers the players in t
 - **Ranged attacks**: muskets, rifles and guns fire at enemies within range, in front of them and in line
   of sight. Fire weakens with distance; units with an enemy next to them fight in close combat instead.
 - **Morale**: a unit battered down to half strength or less checks its morale. Rallying elites nearby
-  steady it; straying far from the army's main body weakens it. If its morale doesn't beat its losses, it
+  steady it; straying far from the army's main body (its centre, weighted by unit points, marked with a cross) weakens it. If its morale doesn't beat its losses, it
   disbands. Like combat, the check is a tally you see before you end your turn.
 - **Nothing hidden**: every player sees the whole battlefield, as in chess.
 - **No dice**: combat is decided by a tally of modifiers (strength against the target's defence, flank or rear, height, cover, and support from other units attacking the same target), and the
@@ -194,7 +194,7 @@ pull requests are tested by `.github/workflows/tests.yml`. See [AD-03](Procedure
 
 - `src/shared/`: everything that defines the game, used by the browser and the tests.
   - `engine.ts`: the rules engine (pure functions). Resolves a player's turn.
-  - `setup.ts`: eras, armies and unit datasheets (placeholders), map sizes, point limits, starting zones and objectives round the centre, the fair-battlefield search, and turn 0 (deployment).
+  - `setup.ts`: eras, armies and unit datasheets (placeholders), battle sizes, point limits, starting zones and objectives round the centre, the fair-battlefield search, and turn 0 (deployment).
   - `world.ts`: the boundless battlefield (#145): terrain, heights, rivers and roads worked out for any hex from the seed.
   - `events.ts`: random event cards and decks, the hands, the draw, playing a card and its effects, Hold back and the turn order (#176, #191, #199). `keys.ts`: the players' keys for the draw, and SHA-256.
   - `hex.ts`: hex maths and facing. `terrain.ts`: terrain table. `names.ts`: random battle and commander names for each era.

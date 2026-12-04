@@ -5,7 +5,7 @@
 // preview stays exact: the chance is only in the draw, and the draw can't be foreseen or chosen (see keys.ts).
 import { ERAS, CENTRE, zoneOf } from './setup.js';
 import { checkCode, drawNumber, isCommitment, sha256hex, cardProof, checkProof } from './keys.js';
-import { distance, facingToward, hexesWithin } from './hex.js';
+import { distance, facingToward, hexesWithin, weightedCentre } from './hex.js';
 import { terrainAt, terrainTypeAt, townTerrain, RAIN_MARSH_COST } from './terrain.js';
 import type { ActiveEvent, CardEvent, CardPlay, HandSlot, Datasheet, EventsState, GameEvent, GameState, HexKey, PlayerId, ReinforceEvent, Weather } from './types.js';
 
@@ -51,14 +51,14 @@ export const CARDS: Record<string, EventCard> = {
   fog: { id: 'fog', name: 'Fog', scope: 'battlefield', turns: 2, weather: 'fog',
     text: `No unit can fire further than ${FOG_MAX_RANGE} hexes. For everyone, until your next turn ends; it replaces other weather.` },
   reinforce: { id: 'reinforce', name: 'Reinforcements', scope: 'army', turns: 0,
-    text: `Two units join you, in the nearest free town to your army: the two cheapest of your army. If you are last in points (a tie counts, unless everyone is level), one is the dearest unit of up to ${REINFORCE_LAST_POINTS} points instead.` },
+    text: `Two units join you, in the free town nearest the centre of your army (keep your army round a town to have them close): the two cheapest of your army. If you are last in points (a tie counts, unless everyone is level), one is the dearest unit of up to ${REINFORCE_LAST_POINTS} points instead.` },
   last: { id: 'last', name: 'Hold back', scope: 'none', turns: 0,
     text: 'You wait: the others move first, and your turn comes at the end of this round. From now on you move last in every round, until someone else holds back. If you move last already, it has no effect, so the last player may keep it to take last place back.' },
 };
 /** The decks (#176, #188): how many of each card. The mild deck is the default; the full one has more weather and catch-up. */
 export const DECKS: Record<EventsState['deck'], Record<string, number>> = {
   mild: { fresh: 2, weary: 2, aim: 2, digin: 2, drums: 2, supply: 2, rain: 1, fog: 1, reinforce: 2, last: 2 },
-  full: { fresh: 2, weary: 1, aim: 2, digin: 1, drums: 1, supply: 2, rain: 2, fog: 2, reinforce: 3, last: 2 },
+  full: { fresh: 2, weary: 1, aim: 2, digin: 1, drums: 1, supply: 2, rain: 2, fog: 1, reinforce: 3, last: 2 }, // #261: one Fog, not two
 };
 export const DECK_NAMES: Record<'none' | EventsState['deck'], string> = { none: 'No events', mild: 'Mild', full: 'Full' };
 
@@ -90,12 +90,16 @@ export function withEvents(state: GameState, unit: { owner?: PlayerId }, ds: Dat
   if (!active?.length) return ds;
   let { move, range, defence, morale, fire } = ds;
   const mine = (a: ActiveEvent) => a.owner === unit.owner;
+  // #261: two of the same card in force at once don't add up; each card's effect counts once.
+  const seen = new Set<string>();
   for (const a of active) {
-    if (a.card === 'fresh' && mine(a)) move += 1;
-    if (a.card === 'weary' && mine(a)) move = Math.max(1, move - 1);
-    if (a.card === 'aim' && mine(a) && range > 1) { range += 1; fire += 1; } // #235: +1 fire too
-    if (a.card === 'digin' && mine(a)) defence += 1;
-    if (a.card === 'drums' && mine(a)) morale += 2; // #235: +2
+    if (!mine(a) || seen.has(a.card)) continue;
+    seen.add(a.card);
+    if (a.card === 'fresh') move += 1;
+    if (a.card === 'weary') move = Math.max(1, move - 1);
+    if (a.card === 'aim' && range > 1) { range += 1; fire += 1; } // #235: +1 fire too
+    if (a.card === 'digin') defence += 1;
+    if (a.card === 'drums') morale += 2; // #235: +2
   }
   // Fog last: it caps whatever range the unit would otherwise have.
   if (active.some((a) => a.card === 'fog') && range > FOG_MAX_RANGE) range = FOG_MAX_RANGE;
@@ -262,8 +266,17 @@ function addUnit(state: GameState, player: PlayerId, type: string, hex: HexKey):
   return { type: 'reinforce', unit: id, owner: player, unitType: type, hex };
 }
 
-/** How far from a player's units to look for a town for new units (#259). */
-export const TOWN_SEARCH = 12;
+/** How far from the army's centre to look for a town for new units (#259, #261). */
+export const TOWN_SEARCH = 24;
+
+/**
+ * An army's main body (#261): its centre weighted by unit points, the hex nearest the points-weighted average of its
+ * living units' positions. Undefined if the player has no units.
+ */
+export function armyCentre(state: GameState, owner: PlayerId): HexKey | undefined {
+  return weightedCentre(state.units.filter((u) => u.owner === owner && u.strength > 0)
+    .map((u) => ({ hex: u.hex, weight: Math.max(1, state.datasheets[u.type]?.points ?? 1) })));
+}
 
 /** The middle of a player's starting zone: the zone hex with the least total distance to the rest. */
 function zoneMiddle(state: GameState, player: PlayerId): HexKey | undefined {
@@ -272,26 +285,18 @@ function zoneMiddle(state: GameState, player: PlayerId): HexKey | undefined {
 }
 
 /**
- * Where new units arrive (#259): the free town (a village, or ruins in an era with none) nearest the player's army, not next to an enemy; nearest
- * their units, then nearest the middle of their starting zone. With no units left, nearest that middle. Null if
- * no town is within TOWN_SEARCH; then the caller falls back to the starting zone.
+ * Where new units arrive (#259, #261): the unoccupied town (a village, or ruins in an era with none) nearest the
+ * army's main body, its centre weighted by unit points; with no units left, nearest the middle of the starting zone.
+ * Ties go to the town nearer that middle, then to the first in reading order. Null if no town is within TOWN_SEARCH;
+ * then the caller falls back to the starting zone.
  */
 export function arrivalTown(state: GameState, player: PlayerId, taken: Set<HexKey>): HexKey | null {
-  const live = state.units.filter((u) => u.strength > 0);
   const middle = zoneMiddle(state, player);
-  const refs = live.filter((u) => u.owner === player).map((u) => u.hex);
-  if (!refs.length && middle) refs.push(middle);
-  const enemies = live.filter((u) => u.owner !== player).map((u) => u.hex);
-  const near = (h: HexKey) => Math.min(...refs.map((r) => distance(r, h)));
-  const seen = new Set<HexKey>();
-  const towns: HexKey[] = [];
+  const centre = armyCentre(state, player) ?? middle;
+  if (!centre) return null;
   const town = townTerrain(state.map);
-  for (const r of refs) for (const h of hexesWithin(r, TOWN_SEARCH)) {
-    if (seen.has(h)) continue;
-    seen.add(h);
-    if (terrainTypeAt(state.map, h) === town && !taken.has(h) && !enemies.some((e) => distance(e, h) <= 1)) towns.push(h);
-  }
-  return towns.sort((a, b) => near(a) - near(b) || (middle ? distance(a, middle) - distance(b, middle) : 0) || a.localeCompare(b))[0] ?? null;
+  const towns = hexesWithin(centre, TOWN_SEARCH).filter((h) => terrainTypeAt(state.map, h) === town && !taken.has(h));
+  return towns.sort((a, b) => distance(a, centre) - distance(b, centre) || (middle ? distance(a, middle) - distance(b, middle) : 0) || a.localeCompare(b))[0] ?? null;
 }
 
 /** The free hex nearest the middle of a player's starting zone, for a new unit with no town to go to. */

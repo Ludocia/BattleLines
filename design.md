@@ -11,7 +11,7 @@ Earlier designs are in the git history: a server-refereed version with simultane
 fog of war was dropped because it complicated play and invited players to dig into the page to peek.
 
 ## Game Lifecycle
-1. **Set up:** the first player chooses the era, the map size, the point limit, the scenario, the number
+1. **Set up:** the first player chooses the era, the battle size, the point limit, the scenario, the number
    of rounds (and of objectives, where the scenario allows), and the number of players,
    and names every player. The game shuffles the players into a random turn order and shows the link for
    the first player.
@@ -301,6 +301,15 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   (`STRONG_DEFENCE_FACTOR`) in `combatTally`. Starting zones are placed by `zoneRadius`: the smallest ring on
   which every zone hex is at least `ONE_TURN` (4) hexes from the objectives (in Capture the Flags, the other
   players' flags) and from every other zone, so armies meet within a turn or two.
+- The lead's answers on #261 (version 33): the main body is the army's centre weighted by unit points
+  (`armyCentre` in events.ts, `mainBody` in engine.ts, `weightedCentre` in hex.ts: the hex nearest the
+  points-weighted average position; it need not hold a unit), and isolation is measured from it. The board marks
+  it with a cross. Arrivals go to the unoccupied town nearest that centre (`arrivalTown`, within `TOWN_SEARCH`
+  = 24), so a player who wants reinforcements keeps the army round a town. Two of the same card in force count
+  once (`withEvents`); the second only keeps the effect in force longer. The full deck holds one Fog, not two.
+  The battlefield's size comes from the starting distance (`ONE_TURN`) and the number of players: objectives stand
+  on the nearest ring where each is a turn from the others (`objectiveRing`), and the zones a turn beyond them, so
+  the map size is now a battle size, setting only the default rounds (Large: 15) and objectives.
 - The site root is a landing page (#68): what the game is, how a game goes, and the games this browser
   remembers. It is plain HTML in `public/index.html`, so it shows before the script loads and link previews
   and search engines can read it; `main.ts` keeps a copy to show again whenever there is no game link. The

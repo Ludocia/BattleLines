@@ -7,8 +7,8 @@
 //               link for the next player.
 import { mountBoard, SIDE_COLORS, SIDE_NAMES, type BoardContext, type BoardPlayer } from './board.js';
 import { esc, store, openDialog } from './util.js';
-import { ERAS, MAP_SIZES, POINT_LIMITS, MIN_PLAYERS, maxPlayers, zoneOf, SCENARIOS, roundOptions, OBJECTIVE_OPTIONS, zoneAngle, directionName } from '../shared/setup.js';
-import { validateOrders, boardView, previewTurn, attackOptions, resolvePlayerTurn, threatsTo, threatHits, threatTogether, moraleTally } from '../shared/engine.js';
+import { ERAS, MAP_SIZES, POINT_LIMITS, MIN_PLAYERS, maxPlayers, zoneOf, SCENARIOS, roundOptions, OBJECTIVE_OPTIONS, zoneAngle, directionName, ONE_TURN } from '../shared/setup.js';
+import { validateOrders, boardView, previewTurn, attackOptions, resolvePlayerTurn, threatsTo, threatHits, threatTogether, moraleTally, mainBody } from '../shared/engine.js';
 import {
   createGame, endTurn, concedeTurn, deploy, drawCard, playCard, type EndedTurn, readGame, encodeGame, verifyReplay, turnsSince, packState, playerId, playerIndex,
   type Game, type GameLink, type PackedState, type TurnRecord,
@@ -301,7 +301,7 @@ function landingScreen(): void {
 /** The setup form for a new game, at #new. */
 function setupScreen(): void {
   const eraOptions = Object.values(ERAS).map((e) => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('');
-  const sizeOptions = Object.values(MAP_SIZES).map((m) => `<option value="${esc(m.id)}" ${m.id === 'medium' ? 'selected' : ''}>${esc(m.name)} (objectives up to ${Math.max(2, Math.round(m.radius * 0.45))} hexes from the centre)</option>`).join('');
+  const sizeOptions = Object.values(MAP_SIZES).map((m) => `<option value="${esc(m.id)}" ${m.id === 'medium' ? 'selected' : ''}>${esc(m.name)} (${m.turnLimit} rounds, ${m.objectives} objectives)</option>`).join('');
   const scenarioOptions = Object.values(SCENARIOS).map((sc) => `<option value="${esc(sc.id)}">${esc(sc.name)}</option>`).join('');
   const pointOptions = POINT_LIMITS.map((n) => `<option value="${n}" ${n === 150 ? 'selected' : ''}>${n} points</option>`).join('');
   page(`
@@ -317,7 +317,7 @@ function setupScreen(): void {
         <p class="hint">Name every player, yourself among them, in any order: the game puts them in a random turn order.</p>
         <label>Era <select name="era">${eraOptions}</select></label>
         <p class="hint" id="era-about"></p>
-        <label>Map size <select name="size">${sizeOptions}</select></label>
+        <label>Battle size <select name="size">${sizeOptions}</select></label>
         <p class="hint" id="size-about"></p>
         <label>Scenario <select name="scenario">${scenarioOptions}</select></label>
         <p class="hint" id="scenario-about"></p>
@@ -402,9 +402,8 @@ function setupScreen(): void {
   const sizeHint = () => {
     const n = Number(countSel.value) || MIN_PLAYERS;
     const size = MAP_SIZES[sizeSel.value];
-    document.getElementById('size-about')!.textContent = n >= 4
-      ? `With ${n} players, Medium (the default) or Large gives each army room${size?.id === 'small' ? ': on a Small map the armies start close together' : ''}.`
-      : n === 3 ? 'Three players: Medium suits most battles; Small for a quick, close one.' : 'Two players: Small for a quick battle, Medium for a longer one.';
+    // #261: the battle's size sets its length and objectives; the ground comes from the players.
+    document.getElementById('size-about')!.textContent = `The armies start one turn's march (${ONE_TURN} hexes) from the objectives and from each other, so the battlefield grows with the number of players${n ? ` (${n} now)` : ''}. The size sets the rounds and objectives: Small for a quick battle${size?.id === 'large' ? ', Large for a long one' : ', Medium for a longer one, Large for the longest'}.`;
   };
   scSel.onchange = fillScenario;
   sizeSel.onchange = fillSizeDefaults;
@@ -456,7 +455,7 @@ function createdScreen(game: Game, hash: string): void {
   const subject = `Battle Lines: ${link.name} — you deploy first, ${first}`;
   const firstSending: Sending = { title: `Or send this link to ${first}`, text: `${first} picks an army and places units first.`, subject, kind: 'deploy', message: `${first}, it's your turn to deploy.` };
   page(`<section class="card"><h2>${esc(link.name)}</h2>
-      <p>${esc(era.name)} · ${esc(MAP_SIZES[state.size].name)} map · ${state.pointLimit} points per player · ${state.turnLimit} rounds.</p>
+      <p>${esc(era.name)} · ${esc(MAP_SIZES[state.size].name)} battle · ${state.pointLimit} points per player · ${state.turnLimit} rounds.</p>
       <p><b>${esc(SCENARIOS[state.scenario].name)}</b>: ${esc(SCENARIOS[state.scenario].description)}</p>
       <h3>Turn order</h3>
       <ol class="order">${link.players.map((n, i) => `<li><span class="swatch" style="background:${SIDE_COLORS[i]}"></span> ${esc(n)} <span class="small">(${SIDE_NAMES[i]}, starts in the ${startsFrom(i, link.players.length)})</span></li>`).join('')}</ol>
@@ -565,6 +564,8 @@ function threatsFor(state: GameState, viewer: PlayerId): NonNullable<BoardContex
       // #237: isolation shown on the map, not only in the info boxes.
       isolated: Object.fromEntries(after.units.filter((u) => u.owner === viewer && u.strength > 0).map((u) => [u.id, moraleTally(after, u).tally.find((t) => t.label.startsWith('isolated'))] as const)
         .filter(([, t]) => t).map(([id, t]) => [id, `${t!.label}: morale ${t!.value}`])),
+      // #261: the main body, the army's centre weighted by points, where the orders leave it.
+      mainBody: mainBody(after, viewer),
       hits: (t, unitId, hex, facing) => {
         const u = after.units.find((x) => x.id === unitId);
         return u ? threatHits(after, t, { ...u, hex, facing }) : 0;
@@ -757,8 +758,14 @@ function cardHint(state: GameState, card: string, names: string[] = []): string 
     const could = mine.some((u) => foes.some((e) => distance(u.hex, e.hex) <= state.datasheets[u.type].move + state.datasheets[u.type].range + 1));
     if (!could) return 'Does nothing now: no enemy is near enough for your units that fire, even 1 hex further.';
   }
+  if (['fresh', 'aim', 'digin', 'drums'].includes(card) && state.events?.active.some((a) => a.card === card && a.owner === me)) {
+    // #261: two of the same card don't add up.
+    return `${cardName(card, state.era)} is in force for you already: two don't add up, so this one only makes it last longer.`;
+  }
   if (card === 'weary') { // #241: name the player it lands on
     const next = nextPlayerAfter(state, p);
+    const already = next !== null && state.events?.active.some((a) => a.card === 'weary' && a.owner === state.players[next].id) ? ' They are weary already, and two don\'t add up.' : '';
+    if (already) return `It lands on ${playerName(state, next!)}.${already}`;
     return next === null ? 'No player moves after you this battle, so it would do nothing.' : `It lands on ${state.players[next].id === me ? 'you' : playerName(state, next)}: their units move 1 hex less on their next turn.`;
   }
   if (card === 'rain' || card === 'fog') { // #241: how long, and what it replaces

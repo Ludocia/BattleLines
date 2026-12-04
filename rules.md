@@ -6,7 +6,7 @@ battlefield, and there are no dice: the page shows exactly what your orders will
 turn. These rules describe the game as it plays on the [live site](https://ludocia.github.io/BattleLines/).
 
 <!-- generated:version -->
-These rules are version **32**, the same as the game's link version: a link from another version won't open. If one doesn't, reload the page first, in case your browser kept an older copy of the game; if it still won't, the game was started under earlier rules; start a new one, as the rules are still being playtested and change often.
+These rules are version **33**, the same as the game's link version: a link from another version won't open. If one doesn't, reload the page first, in case your browser kept an older copy of the game; if it still won't, the game was started under earlier rules; start a new one, as the rules are still being playtested and change often.
 <!-- /generated -->
 
 The numbers in these rules are placeholders while the game is being playtested, and will change.
@@ -15,11 +15,13 @@ The numbers in these rules are placeholders while the game is being playtested, 
 
 1. **Open the link** you were sent, read what has happened since your last turn, and press **Play**.
 2. **Play or discard a card.** You hold up to three event cards; every turn you play one (it acts on the
-   whole turn) or discard one (a new unit, the cheapest of your army, arrives in the nearest free town to your army).
+   whole turn) or discard one (a new unit, the cheapest of your army, arrives in the free town nearest the centre of
+   your army, so keep your army round a town if you want new units close by).
 3. **Move.** Click one of your units, then a hex it can reach. Turn it with ⟲ ⟳ so it faces the enemy.
 4. **Attack.** With a unit selected, click an enemy: the page moves your unit to a good hex for it (ringed on
    the map) and says how many hits it will do. Hits from the side or behind do more. Keep your units
-   near each other: one that strays from the main body breaks more easily.
+   near each other: one that strays from the main body (the centre of your army, weighted by points, marked
+   with a cross) breaks more easily.
 5. **Hold objectives.** End a move on an objective (a circle on the map) to plant your flag. Flags score
    points every round, and more late in the battle.
 6. **End the turn.** The review shows exactly what will happen, starting with the units in danger. Press
@@ -55,30 +57,32 @@ New to wargames? These seven ideas win most battles. The rest of the rules give 
 
 ## 1. Setting up
 
-1. One player opens the site and chooses the **era**, the **map size**, the **point limit**, the
+1. One player opens the site and chooses the **era**, the **battle size**, the **point limit**, the
    **scenario** (section 9), the number of **rounds**, the number of **objectives** where the scenario
    lets you choose, and the number of players (two to four, and no more than the era has armies), and
    names every player.
-2. The game draws a battlefield for the era and size, places the scenario's **objectives**, and puts the players
+2. The game draws a battlefield for the era, places the scenario's **objectives**, and puts the players
    in a random **turn order**. The order is the same for deployment and for every round of the battle.
 3. **The battlefield has no edges.** Its terrain goes on in every direction, drawn from the game's seed, so
    units can manoeuvre as far as they like; the objectives and the round limit are what bring the armies
    together. The battle is fought round a **centre**, where the objectives are.
 4. Each player has a **starting zone**, round a point the same number of hexes from the centre for every
    player. The zones are placed **one turn's march (4 hexes) from the nearest objective**, or, where that is
-   nearer, 4 hexes from another player's zone, so the armies meet early on every map size; the map size sets
-   how far the objectives spread. The players are spaced evenly round the centre in turn
+   nearer, 4 hexes from another player's zone, so the armies meet early in every battle. The objectives stand as
+   near the centre as they can with each one turn's march from the others. So the **starting distance and the
+   number of players** (and of objectives) set how big the battlefield is; the battle size sets only the
+   rounds and objectives it starts with. The players are spaced evenly round the centre in turn
    order, the first in the west and the rest going round clockwise: with two players, west and east; with
    three, a third of the way round from each other; with four, west, north, east and south.
 
 <!-- generated:sizes -->
-| Map size | Objectives spread up to | Rounds (default) | Objectives (default) | Starting zone |
-| --- | --- | --- | --- | --- |
-| Small | 4 hexes from the centre | 10 | 3 | every hex within 3 of its middle |
-| Medium | 5 hexes from the centre | 12 | 5 | every hex within 3 of its middle |
-| Large | 8 hexes from the centre | 12 | 5 | every hex within 3 of its middle |
+| Battle size | Rounds (default) | Objectives (default) | Starting zone |
+| --- | --- | --- | --- |
+| Small | 10 | 3 | every hex within 3 of its middle |
+| Medium | 12 | 5 | every hex within 3 of its middle |
+| Large | 15 | 5 | every hex within 3 of its middle |
 
-Point limits: 100, 150, 200, 300. Rounds: 6, 8, 10, 12, 15 (at least 8 on a Small map). Objectives, where the scenario lets you choose: 1, 3, 5.
+Point limits: 100, 150, 200, 300. Rounds: 6, 8, 10, 12, 15 (at least 8 in a Small battle). Objectives, where the scenario lets you choose: 1, 3, 5.
 <!-- /generated -->
 
 ## 2. Deployment (turn 0)
@@ -248,8 +252,9 @@ brown high ground.
 2. The tally:
    - **Morale** = the unit's **morale**, + the **rally** value of each friendly rallying unit (guards and
      other elites) within 2 hexes, − 1 for every 3 hexes (or part of 3) it stands more than 3 hexes from
-     its army's **main body**. The main body is the army's centre unit: the one with the smallest total
-     distance to all the others. For example, a unit 4, 5 or 6 hexes from it has −1; 7, 8 or 9 hexes, −2.
+     its army's **main body**. The main body is the army's centre weighted by unit points: the hex nearest the
+     average position of its units, each counted by its points, so a dear unit pulls it further than a cheap one
+     (it need not be a hex a unit stands on). It is marked on the map with a cross in your colour. For example, a unit 4, 5 or 6 hexes from it has −1; 7, 8 or 9 hexes, −2.
      Your isolated units are ringed in amber on the map.
    - **Losses** = the strength the unit has lost since the battle began.
 3. The unit **holds** if its morale is greater than its losses. Otherwise it **breaks and disbands**, and
@@ -336,7 +341,8 @@ hold. On your first battle turn you draw three cards; on each turn after, you **
 the turn** you **play** one card from your hand, whichever you choose: one every turn, so you always choose from
 three and keep two. Or you **discard** a card you don't want instead: it leaves your hand unseen (the other
 players learn only that you discarded one), and **the cheapest unit of your army arrives** in the free town (a
-village, or ruins where there are no villages) nearest your army, and not next to an enemy; it counts as your card for the turn. The card played acts on all of that turn's moves and attacks, and you can change it until you
+village, or ruins where there are no villages, with no unit on it) nearest your army's **main body**, the centre of your
+army weighted by unit points (section 8); it counts as your card for the turn. The card played acts on all of that turn's moves and attacks, and you can change it until you
 end the turn. Some
 cards are good and some are bad: the skill is in when you play them. Every card does something, some a little
 and some a lot:
@@ -344,16 +350,16 @@ and some a lot:
 <!-- generated:events -->
 | Card | Mild deck | Full deck | Touches | Lasts | What it does |
 | --- | --- | --- | --- | --- | --- |
-| **Fresh orders** (Fuel arrives in the Second World War) | 2 of 18 | 2 of 18 | your army | this turn | Your units move 1 hex further this turn. |
-| **Weary troops** (Fuel shortage in the Second World War) | 2 of 18 | 1 of 18 | the next player's army | their next turn | The next player's units move 1 hex less on their next turn (at least 1). |
-| **Steady aim** | 2 of 18 | 2 of 18 | your army | this turn | Your units that fire have +1 fire and reach 1 hex further this turn. Fire beyond 3 hexes is weaker (−1 a hex), and Fog still caps the range at 2. |
-| **Dig in** | 2 of 18 | 1 of 18 | your army | 2 of your turns | Your units have +1 defence until your next turn ends. |
-| **Rousing drums** (Good news from home in the Second World War) | 2 of 18 | 1 of 18 | your army | 2 of your turns | Your units have +2 morale until your next turn ends. |
-| **Supply wagons** (Supply trucks in the Second World War) | 2 of 18 | 2 of 18 | your army | instant | Each of your damaged units regains 1 strength. If none is damaged, your units dig in instead: +1 defence until your next turn ends. |
-| **Rain** | 1 of 18 | 2 of 18 | the battlefield | 2 of your turns | Rivers flood, so no unit can ford one (bridges still cross), and marsh costs 1 more to enter. For everyone, until your next turn ends; it replaces other weather. |
-| **Fog** | 1 of 18 | 2 of 18 | the battlefield | 2 of your turns | No unit can fire further than 2 hexes. For everyone, until your next turn ends; it replaces other weather. |
-| **Reinforcements** | 2 of 18 | 3 of 18 | your army | instant | Two units join you, in the nearest free town to your army: the two cheapest of your army. If you are last in points (a tie counts, unless everyone is level), one is the dearest unit of up to 30 points instead. |
-| **Hold back** | 2 of 18 | 2 of 18 | the turn order | this round | You wait: the others move first, and your turn comes at the end of this round. From now on you move last in every round, until someone else holds back. If you move last already, it has no effect, so the last player may keep it to take last place back. |
+| **Fresh orders** (Fuel arrives in the Second World War) | 2 of 18 | 2 of 17 | your army | this turn | Your units move 1 hex further this turn. |
+| **Weary troops** (Fuel shortage in the Second World War) | 2 of 18 | 1 of 17 | the next player's army | their next turn | The next player's units move 1 hex less on their next turn (at least 1). |
+| **Steady aim** | 2 of 18 | 2 of 17 | your army | this turn | Your units that fire have +1 fire and reach 1 hex further this turn. Fire beyond 3 hexes is weaker (−1 a hex), and Fog still caps the range at 2. |
+| **Dig in** | 2 of 18 | 1 of 17 | your army | 2 of your turns | Your units have +1 defence until your next turn ends. |
+| **Rousing drums** (Good news from home in the Second World War) | 2 of 18 | 1 of 17 | your army | 2 of your turns | Your units have +2 morale until your next turn ends. |
+| **Supply wagons** (Supply trucks in the Second World War) | 2 of 18 | 2 of 17 | your army | instant | Each of your damaged units regains 1 strength. If none is damaged, your units dig in instead: +1 defence until your next turn ends. |
+| **Rain** | 1 of 18 | 2 of 17 | the battlefield | 2 of your turns | Rivers flood, so no unit can ford one (bridges still cross), and marsh costs 1 more to enter. For everyone, until your next turn ends; it replaces other weather. |
+| **Fog** | 1 of 18 | 1 of 17 | the battlefield | 2 of your turns | No unit can fire further than 2 hexes. For everyone, until your next turn ends; it replaces other weather. |
+| **Reinforcements** | 2 of 18 | 3 of 17 | your army | instant | Two units join you, in the nearest free town to your army: the two cheapest of your army. If you are last in points (a tie counts, unless everyone is level), one is the dearest unit of up to 30 points instead. |
+| **Hold back** | 2 of 18 | 2 of 17 | the turn order | this round | You wait: the others move first, and your turn comes at the end of this round. From now on you move last in every round, until someone else holds back. If you move last already, it has no effect, so the last player may keep it to take last place back. |
 <!-- /generated -->
 
 1. **A card says exactly what it does, and for how long, as soon as it is played.** The card you played is
@@ -373,12 +379,15 @@ and some a lot:
 4. **Duration** counts the turns of the player who played it, including the one it is played in: a card that
    lasts 2 turns is in force for the rest of this turn and until the end of your next one. An instant card
    (Supply wagons, Reinforcements) happens at once. A card ends early if its player concedes.
-   Two of the same card in force add up: two Dig in cards give +2 defence. A unit's info box shows its
+   Two of the same card in force **don't add up**: two Dig in cards give +1 defence, not +2, though the second
+   keeps it in force for as long as it lasts. A unit's info box shows its
    values with the cards in force.
 5. **Catch-up.** Reinforcements always bring **two units**, more than a discard's one: the two cheapest of your
    army, or, for the player in **last place** (nobody has fewer points, and someone has more), the dearest unit of
-   up to 30 points and the cheapest. They arrive in the free towns (villages, or ruins where there are no villages) nearest that
-   player's army, not next to an enemy, or in the starting zone if there is none near. A tie for last counts (both players
+   up to 30 points and the cheapest. They arrive in the free towns (villages, or ruins where there are no villages, with no unit on them) nearest
+   that player's main body, the centre of their army weighted by unit points, or in the starting zone if there is
+   none within 24 hexes. **If you want reinforcements, keep your army round a town**: they come to the town
+   nearest its centre, wherever the fighting is. A tie for last counts (both players
    are in last place), but an even score, everyone level, is not. Only points already scored count.
 6. **Every card does something.** Weary troops lands on the **next player**, not on you: their units move 1 less on
    their next turn. Supply wagons mends every damaged unit, or, with none damaged, digs your army in. Hold back is the

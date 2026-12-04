@@ -6,7 +6,7 @@
 import { neighbors, distance, line, isFacing, facingToward, arcOf } from './hex.js';
 import { terrainAt, elevationAt, onMap, neighboursOn, stepCost, stepProblem, hasRiver, hasBridge, fordsRiver, RIVER_ATTACK, BRIDGE_ATTACK } from './terrain.js';
 import { HILL_TARGET, FLAG_POINTS, holdFlagPoints } from './setup.js';
-import { withEvents, weatherOf, mustDraw, mustPlay, endOfTurnEvents, turnOrder, nextRoundOrder, inBattle } from './events.js';
+import { armyCentre, withEvents, weatherOf, mustDraw, mustPlay, endOfTurnEvents, turnOrder, nextRoundOrder, inBattle } from './events.js';
 import type {
   AttackEvent, Datasheet, Facing, GameEvent, GameState, MoraleEvent, ScoreEvent, TallyLine, HexKey, PlayerId, PlayerOrders, PlayerView, Unit, UnitId, VisibleUnit,
 } from './types.js';
@@ -466,19 +466,10 @@ export const MAIN_BODY_RANGE = 3;
 export const ISOLATION_STEP = 3;
 
 /**
- * The centre of a player's army: the living unit with the smallest total distance to the others
- * (ties broken by unit id), or undefined if the player has no units.
+ * The army's main body (#261): its centre weighted by unit points, the hex nearest the points-weighted average
+ * of its living units' positions. Undefined if the player has no units.
  */
-export function mainBody(state: GameState, owner: PlayerId): Unit | undefined {
-  const army = alive(state).filter((u) => u.owner === owner);
-  let best: Unit | undefined;
-  let bestSum = Infinity;
-  for (const u of [...army].sort((a, b) => a.id.localeCompare(b.id))) {
-    const sum = army.reduce((n, o) => n + distance(u.hex, o.hex), 0);
-    if (sum < bestSum) { best = u; bestSum = sum; }
-  }
-  return best;
-}
+export const mainBody = (state: GameState, owner: PlayerId): HexKey | undefined => armyCentre(state, owner);
 
 /** Whether a unit with this much strength left must check morale: half its starting strength or less. */
 export const mustCheckMorale = (state: GameState, unit: Unit): boolean =>
@@ -495,9 +486,9 @@ export function moraleTally(state: GameState, unit: Unit): Pick<MoraleEvent, 'ta
     if (rally > 0 && d <= RALLY_RANGE) tally.push({ label: `rallied by ${f.name} (${d} hex${d === 1 ? '' : 'es'} away)`, value: rally });
   }
   const centre = mainBody(state, unit.owner);
-  const far = centre ? distance(unit.hex, centre.hex) - MAIN_BODY_RANGE : 0;
+  const far = centre ? distance(unit.hex, centre) - MAIN_BODY_RANGE : 0;
   if (far > 0) {
-    tally.push({ label: `isolated (${far + MAIN_BODY_RANGE} hexes from the main body at ${centre!.name})`, value: -Math.ceil(far / ISOLATION_STEP) });
+    tally.push({ label: `isolated (${far + MAIN_BODY_RANGE} hexes from the main body, the centre of the army weighted by points)`, value: -Math.ceil(far / ISOLATION_STEP) });
   }
   const morale = tally.reduce((n, t) => n + t.value, 0);
   const losses = ds.strength - unit.strength;

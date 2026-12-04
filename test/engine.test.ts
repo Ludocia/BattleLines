@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { neighbors, distance, line, label, facingToward, arcOf, FACING_NAMES, inBounds, hexesWithin } from '../src/shared/hex.js';
+import { neighbors, distance, line, label, facingToward, arcOf, FACING_NAMES, inBounds, hexesWithin, weightedCentre } from '../src/shared/hex.js';
 import { TERRAIN, RAIN_MARSH_COST, edgeKey, terrainAt, terrainTypeAt, townTerrain, elevationAt, onMap, neighboursOn, featuresIn, stepCost, hasBridge, RIVER_CROSSING_COST, ROAD_STEP_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK } from '../src/shared/terrain.js';
 import { SCENARIOS, HILL_TARGET, HOLD_FLAG_POINTS, holdFlagPoints, flagStageStarts, objectiveCosts, unfairness, FAIR_TOLERANCE, FORD_STOP_COST, MAP_TRIES, FLAG_POINTS, flagHex, CENTRE, clearObjective, OBJECTIVE_TERRAIN, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ONE_TURN, ERAS, MAP_SIZES, eraDatasheets } from '../src/shared/setup.js';
 import { resolvePlayerTurn, concede, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, PUSHBACK_SHARE, killPoints, SUPPORT_MAX, HEIGHT_CAP, MIN_HITS, HIT_DIVISOR, hitsFor, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody, moveReach, moveRoutes, threatsTo, threatHits, threatTogether, STRONG_DEFENCE, SUPPORT_BONUS } from '../src/shared/engine.js';
@@ -527,15 +527,20 @@ test('morale: distance from the army\'s main body weakens morale', () => {
   s.units = [unit('a', 'p0', 'infantry', '0,0'),
     unit('m1', 'p1', 'infantry', '2,6'), unit('m2', 'p1', 'infantry', '2,7'), unit('m3', 'p1', 'infantry', '3,6'),
     unit('far', 'p1', 'infantry', '12,6', { strength: 2 })];
+  // #261: the main body is the army's centre weighted by points, not one of its units.
   const centre = mainBody(s, 'p1')!;
-  assert.ok(['m1', 'm2', 'm3'].includes(centre.id));
-  const d = distance('12,6', centre.hex);
+  assert.equal(centre, weightedCentre(s.units.slice(1).map((u) => ({ hex: u.hex, weight: s.datasheets[u.type].points }))));
+  assert.ok(distance(centre, '2,6') <= 3, 'three units near together outweigh one far off');
+  const d = distance('12,6', centre);
   const t = moraleTally(s, s.units[4]);
   assert.deepEqual(t.tally[1].value, -Math.ceil((d - 3) / 3));
   assert.ok(t.tally[1].label.startsWith(`isolated (${d} hexes`));
   assert.equal(t.held, false, 'isolated: 3 - 3 does not beat 2 losses');
   // Close to the main body there is no penalty.
   assert.equal(moraleTally(s, { ...s.units[4], hex: '5,6' }).tally.length, 1);
+  // A dear unit pulls the main body toward it (#261): a heavy far off weighs more than an infantry unit.
+  const heavy = { ...s, units: [...s.units.slice(0, 4), unit('far', 'p1', 'heavy', '12,6')] };
+  assert.ok(distance(mainBody(heavy, 'p1')!, '12,6') < d, 'the heavy draws the centre its way');
 });
 
 test('morale: badly damaged units check after the attacks, and disband if they fail', () => {
@@ -1269,12 +1274,13 @@ test('events: cards last their owner\'s turns; a new weather card replaces the o
   const usUnits = Object.entries(ERAS.ww2.armies.find((a) => a.id === 'us')!.units).sort((a, b) => a[1].points - b[1].points);
   const dearest = [...usUnits].reverse().find(([, u]) => u.points <= REINFORCE_LAST_POINTS)![0];
   assert.equal(arrived.unitType, dearest, 'in last place, the dearest that fits');
-  // #259: in the free town (village) nearest the army, not next to an enemy.
-  const own = behind.units[0].hex;
+  // #259, #261: in the free town nearest the army's main body (its points-weighted centre; here its only unit).
+  const own = mainBody(behind, 'p0')!;
+  assert.equal(own, behind.units[0].hex);
   assert.equal(terrainTypeAt(real.map, arrived.hex), townTerrain(real.map), 'in a town (ruins, in this era)');
   assert.equal(terrainTypeAt(real.map, both[1].hex), townTerrain(real.map));
   assert.notEqual(arrived.hex, both[1].hex, 'two towns');
-  const towns = hexesWithin(own, TOWN_SEARCH).filter((h) => terrainTypeAt(real.map, h) === townTerrain(real.map) && distance(h, behind.units[1].hex) > 1);
+  const towns = hexesWithin(own, TOWN_SEARCH).filter((h) => terrainTypeAt(real.map, h) === townTerrain(real.map) && h !== behind.units[1].hex);
   assert.equal(distance(arrived.hex, own), Math.min(...towns.map((h) => distance(h, own))), 'the nearest town to the army');
   assert.equal(both[1].unitType, usUnits[0][0], 'and the cheapest');
   assert.equal(r.state.units.length, behind.units.length + 2);
@@ -1360,6 +1366,11 @@ test('event cards (#188): weary troops, dig in, drums, steady aim and supply wag
   assert.equal(sheet(withCard('digin')).defence, TEST_UNITS.rifle.defence + 1);
   assert.equal(sheet(withCard('drums')).morale, TEST_UNITS.rifle.morale + 2, 'Rousing drums: +2 (#235)');
   assert.equal(sheet(withCard('digin', 'p1')).defence, TEST_UNITS.rifle.defence, 'only the drawing player\'s units');
+  // #261: two of the same card in force don't add up.
+  const twice = withCard('digin');
+  twice.events.active.push({ card: 'digin', owner: 'p0', turns: 2 }, { card: 'drums', owner: 'p0', turns: 2 }, { card: 'drums', owner: 'p0', turns: 1 });
+  assert.equal(sheet(twice).defence, TEST_UNITS.rifle.defence + 1, 'two Dig in: +1, not +2');
+  assert.equal(sheet(twice).morale, TEST_UNITS.rifle.morale + 2, 'two Rousing drums: +2, not +4');
   // Supply wagons: the most damaged unit regains 1.
   const { s: e } = eventsState();
   e.units = [unit('a', 'p0', 'rifle', '4,5', { strength: 1 }), unit('b', 'p0', 'heavy', '4,6', { strength: 5 }), unit('z', 'p1', 'infantry', '15,11')];
@@ -1419,5 +1430,12 @@ test('starting zones are one turn from the objective or from each other (#259)',
       ...(scenario === 'flags' ? g.objectives.filter((_, j) => j !== i) : g.objectives).map((o) => distance(h, o)),
       ...zones.filter((_, j) => j !== i).flat().map((k) => distance(h, k)))))));
     assert.equal(near, ONE_TURN, `${size}, ${n} players, ${scenario}: the nearest objective or enemy zone is one turn away`);
+    // #261: objectives a turn apart, as near the centre as that allows; the size doesn't change the ground.
+    if (scenario === 'hold') {
+      const gap = Math.min(...g.objectives.flatMap((a, i) => g.objectives.filter((_, j) => j > i).map((b) => distance(a, b))));
+      assert.ok(g.objectives.length < 2 || gap >= ONE_TURN, `${size}, ${n} players: objectives ${gap} apart`);
+      const medium = createSetupState('ww2', 'medium', 150, players, 5, { scenario, objectives: g.objectives.length });
+      assert.deepEqual(zoneOf(g, 'p0'), zoneOf(medium, 'p0'), `${size}, ${n} players: the zones depend on the players and objectives, not the size`);
+    }
   }
 });

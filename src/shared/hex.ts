@@ -56,6 +56,20 @@ function cubeRound(x: number, y: number, z: number): Axial {
   return { q: rx, r: rz };
 }
 
+/**
+ * The weighted centre of some hexes (#261): the hex nearest their average position, each counted by its weight.
+ * Undefined for none (or no weight).
+ */
+export function weightedCentre(points: { hex: HexKey; weight: number }[]): HexKey | undefined {
+  const total = points.reduce((n, p) => n + p.weight, 0);
+  if (!points.length || total <= 0) return undefined;
+  let q = 0, r = 0;
+  for (const p of points) { const a = toAxial(parse(p.hex)); q += a.q * p.weight; r += a.r * p.weight; }
+  q /= total; r /= total;
+  const o = fromAxial(cubeRound(q, -q - r, r));
+  return key(o.col, o.row);
+}
+
 // All hexes on the straight line from a to b, inclusive.
 export function line(a: HexKey, b: HexKey): HexKey[] {
   const n = distance(a, b);

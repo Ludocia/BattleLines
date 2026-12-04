@@ -20,9 +20,9 @@ function terrainTable(): string {
 }
 
 function sizesTable(): string {
-  return table(['Map size', 'Objectives spread up to', 'Rounds (default)', 'Objectives (default)', 'Starting zone'],
-    Object.values(MAP_SIZES).map((s) => [s.name, `${Math.max(2, Math.round(s.radius * 0.45))} hexes from the centre`, s.turnLimit, s.objectives, `every hex within ${s.zoneDepth} of its middle`]))
-    + `\n\nPoint limits: ${POINT_LIMITS.join(', ')}. Rounds: ${ROUND_OPTIONS.join(', ')}${Object.values(MAP_SIZES).filter((s) => s.minRounds).map((s) => ` (at least ${s.minRounds} on a ${s.name} map)`).join('')}. Objectives, where the scenario lets you choose: ${OBJECTIVE_OPTIONS.join(', ')}.`;
+  return table(['Battle size', 'Rounds (default)', 'Objectives (default)', 'Starting zone'],
+    Object.values(MAP_SIZES).map((s) => [s.name, s.turnLimit, s.objectives, `every hex within ${s.zoneDepth} of its middle`]))
+    + `\n\nPoint limits: ${POINT_LIMITS.join(', ')}. Rounds: ${ROUND_OPTIONS.join(', ')}${Object.values(MAP_SIZES).filter((s) => s.minRounds).map((s) => ` (at least ${s.minRounds} in a ${s.name} battle)`).join('')}. Objectives, where the scenario lets you choose: ${OBJECTIVE_OPTIONS.join(', ')}.`;
 }
 
 function unitsTables(): string {
