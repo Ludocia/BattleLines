@@ -21,7 +21,8 @@ fog of war was dropped because it complicated play and invited players to dig in
    may equal the limit). Earlier players' units are visible. When the last player has deployed, round 1
    begins with the first player. Starting zones (#145) are spaced evenly round the centre of the battle,
    `0,0`, by turn order from the west going clockwise (`zoneAngle`): each is every hex within `zoneDepth`
-   of the hex `radius` steps out in its direction (`hexAt` counts steps, not pixels, so every direction is
+   of the hex `zoneRadius` steps out in its direction (#259: the nearest radius at which every zone is at least
+   `ONE_TURN`, 4, from every objective and every other zone; in Capture the Flags, from the other players' flags) (`hexAt` counts steps, not pixels, so every direction is
    as far). Units face the centre when placed, and can be turned from round 1.
 3. **Each turn:**
    - The player opens the link. They see the battlefield and a report of every turn since they last moved,
@@ -99,8 +100,8 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   the rules' generated table. Every card does something (#188: no Calm). A card's effects go through the rules
   engine: `stats` (via `withEvents`) applies moves (Fresh orders, Weary troops), ranges (Steady aim; Fog caps
   them at `FOG_MAX_RANGE`), defence (Dig in) and morale (Rousing drums) to datasheets; `stepCost`/`stepProblem`
-  take the weather (Rain: no ford, marsh +1); Supply wagons and Reinforcements (next to the player's
-  weakest unit) act in `playEvent`. Weather is an ordinary card; a new one replaces the old.
+  take the weather (Rain: no ford, marsh +1); Supply wagons and Reinforcements (in the free towns nearest the
+  player's army, `arrivalTown`, #259) act in `playEvent`. Weather is an ordinary card; a new one replaces the old.
 - **Nobody can foresee or choose a card** (`src/shared/keys.ts`). When a player deploys, their browser makes a
   32-byte secret (kept in `localStorage` as `battlelines:key:<game>|<player>`) and the deployment carries its
   commitment: the secret hashed `CHAIN` (40) times with SHA-256. Their code for round t is the secret hashed
@@ -292,6 +293,14 @@ Everything is after `#`, which browsers never send to the web server, so the hos
 - Holding scores at the end of each player's own turn (#255, version 31): `scoreHolding` runs for the active
   player in `resolvePlayerTurn`, in King of the Hill, Capture the Flags and Hold the Field. Fire falls off only
   beyond `FIRE_FULL_RANGE` (3) hexes, −1 a hex.
+- The lead's answers on #259 (version 32): arrivals (a discard, Reinforcements) go to the free town nearest the
+  player's army and not next to an enemy (`arrivalTown`: villages, or ruins on maps without them, within
+  `TOWN_SEARCH` hexes; the starting zone if none). Hold back changes the order for good: `nextRoundOrder` keeps
+  `state.order` until another player holds back, so the last player may keep the card to take last place back.
+  A strong defence (defence with cover of `STRONG_DEFENCE` or more) doubles flank, rear and support
+  (`STRONG_DEFENCE_FACTOR`) in `combatTally`. Starting zones are placed by `zoneRadius`: the smallest ring on
+  which every zone hex is at least `ONE_TURN` (4) hexes from the objectives (in Capture the Flags, the other
+  players' flags) and from every other zone, so armies meet within a turn or two.
 - The site root is a landing page (#68): what the game is, how a game goes, and the games this browser
   remembers. It is plain HTML in `public/index.html`, so it shows before the script loads and link previews
   and search engines can read it; `main.ts` keeps a copy to show again whenever there is no game link. The

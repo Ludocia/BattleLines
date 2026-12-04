@@ -6,7 +6,7 @@ battlefield, and there are no dice: the page shows exactly what your orders will
 turn. These rules describe the game as it plays on the [live site](https://ludocia.github.io/BattleLines/).
 
 <!-- generated:version -->
-These rules are version **31**, the same as the game's link version: a link from another version won't open. If one doesn't, reload the page first, in case your browser kept an older copy of the game; if it still won't, the game was started before the rules changed and can't be continued, so start a new one.
+These rules are version **32**, the same as the game's link version: a link from another version won't open. If one doesn't, reload the page first, in case your browser kept an older copy of the game; if it still won't, the game was started under earlier rules; start a new one, as the rules are still being playtested and change often.
 <!-- /generated -->
 
 The numbers in these rules are placeholders while the game is being playtested, and will change.
@@ -15,7 +15,7 @@ The numbers in these rules are placeholders while the game is being playtested, 
 
 1. **Open the link** you were sent, read what has happened since your last turn, and press **Play**.
 2. **Play or discard a card.** You hold up to three event cards; every turn you play one (it acts on the
-   whole turn) or discard one (a new unit, the cheapest of your army, arrives in your starting zone).
+   whole turn) or discard one (a new unit, the cheapest of your army, arrives in the nearest free town to your army).
 3. **Move.** Click one of your units, then a hex it can reach. Turn it with ⟲ ⟳ so it faces the enemy.
 4. **Attack.** With a unit selected, click an enemy: the page moves your unit to a good hex for it (ringed on
    the map) and says how many hits it will do. Hits from the side or behind do more. Keep your units
@@ -65,16 +65,18 @@ New to wargames? These seven ideas win most battles. The rest of the rules give 
    units can manoeuvre as far as they like; the objectives and the round limit are what bring the armies
    together. The battle is fought round a **centre**, where the objectives are.
 4. Each player has a **starting zone**, round a point the same number of hexes from the centre for every
-   player; the map size sets how far. The players are spaced evenly round the centre in turn
+   player. The zones are placed **one turn's march (4 hexes) from the nearest objective**, or, where that is
+   nearer, 4 hexes from another player's zone, so the armies meet early on every map size; the map size sets
+   how far the objectives spread. The players are spaced evenly round the centre in turn
    order, the first in the west and the rest going round clockwise: with two players, west and east; with
    three, a third of the way round from each other; with four, west, north, east and south.
 
 <!-- generated:sizes -->
-| Map size | Centre to each starting zone | Rounds (default) | Objectives (default) | Starting zone |
+| Map size | Objectives spread up to | Rounds (default) | Objectives (default) | Starting zone |
 | --- | --- | --- | --- | --- |
-| Small | 9 hexes | 10 | 3 | every hex within 3 of its middle |
-| Medium | 12 hexes | 12 | 5 | every hex within 3 of its middle |
-| Large | 17 hexes | 12 | 5 | every hex within 3 of its middle |
+| Small | 4 hexes from the centre | 10 | 3 | every hex within 3 of its middle |
+| Medium | 5 hexes from the centre | 12 | 5 | every hex within 3 of its middle |
+| Large | 8 hexes from the centre | 12 | 5 | every hex within 3 of its middle |
 
 Point limits: 100, 150, 200, 300. Rounds: 6, 8, 10, 12, 15 (at least 8 on a Small map). Objectives, where the scenario lets you choose: 1, 3, 5.
 <!-- /generated -->
@@ -98,7 +100,7 @@ Point limits: 100, 150, 200, 300. Rounds: 6, 8, 10, 12, 15 (at least 8 on a Smal
 
 The battle is fought in **rounds**. In each round every player with units left takes one turn, in turn
 order: the order players were seated in when the game was set up, except that a **Hold back** card moves a player
-to the end of that round only (section 10). If the game has random events, your turn starts with a draw, and you
+to the end of the order, from then on, until another player holds back (section 10). If the game has random events, your turn starts with a draw, and you
 play one card at any point in the turn (section 10). You give
 orders to your units, and end the turn. Ending the turn
 resolves it in this order:
@@ -205,6 +207,9 @@ brown high ground.
 
    - **Support**: each attack gets + 1 for each of your other units attacking the same target this turn, up
      to + 2. Support counts close combat and fire alike. Free attacks (section 4, "Engaging and disengaging") get no support.
+   - **A strong defence** (the target's defence with its cover, 5 or more) is broken by working together:
+     against it, the flank and rear bonuses and support count **double**. Attacking a unit dug in among
+     woods or houses head-on rarely works; attacking it from the side and with support does.
 4. On the map, enemies your unit can reach are marked in red, and grey when the attack doesn't beat the
    defence: close combat then does only the minimum 1 hit, and fire none (section 7); picking one says why (for example, too far or uphill). Enemies it could attack after moving
    have a dotted mark, and a crosshair marks each hex it could attack from, labelled front, flank or rear; a
@@ -287,7 +292,7 @@ brown high ground.
    there, replacing any other; passing through doesn't. A unit halted on an objective (by an enemy, for
    example) has ended its move there. The flag stays when the unit moves on, until an enemy unit ends its
    move on the objective. Units standing next to an objective don't change its flag. **Flags score
-   every turn:** at the end of each of your own turns, each of your flags scores for you (#255). **Flags are worth more as the battle goes on:**
+   every turn:** at the end of each of your own turns, each of your flags scores for you. **Flags are worth more as the battle goes on:**
    1 a round in the first third of the battle, 2 in the second third and 3 in the last (in a 12-round battle,
    rounds 1 to 4, 5 to 8 and 9 to 12; in 10 rounds, 1 to 4, 5 to 7 and 8 to 10). The page says what a flag
    scores this round and when it rises.
@@ -314,7 +319,7 @@ brown high ground.
    - In **King of the Hill** they score nothing: only the hill counts.
 7. **Nobody is knocked out.** A player whose units are all gone stays in the battle: they still take their
    turns, draw and play cards, and score for their flags, and a discard or Reinforcements brings them new
-   units (#249).
+   units.
    **Conceding**: on your turn you may concede instead of giving orders. Your army leaves the field (its
    units are gone, and score nothing for anyone). A player who concedes **can't win**: they don't keep their points. With one other army left, the battle ends; with more, it goes
    on without you.
@@ -330,8 +335,8 @@ player holds a **hand of event cards**, hidden from the other players until play
 hold. On your first battle turn you draw three cards; on each turn after, you **draw** one. **At any point in
 the turn** you **play** one card from your hand, whichever you choose: one every turn, so you always choose from
 three and keep two. Or you **discard** a card you don't want instead: it leaves your hand unseen (the other
-players learn only that you discarded one), and **the cheapest unit of your army arrives** on the free hex
-nearest the middle of your starting zone; it counts as your card for the turn. The card played acts on all of that turn's moves and attacks, and you can change it until you
+players learn only that you discarded one), and **the cheapest unit of your army arrives** in the free town (a
+village, or ruins where there are no villages) nearest your army, and not next to an enemy; it counts as your card for the turn. The card played acts on all of that turn's moves and attacks, and you can change it until you
 end the turn. Some
 cards are good and some are bad: the skill is in when you play them. Every card does something, some a little
 and some a lot:
@@ -347,8 +352,8 @@ and some a lot:
 | **Supply wagons** (Supply trucks in the Second World War) | 2 of 18 | 2 of 18 | your army | instant | Each of your damaged units regains 1 strength. If none is damaged, your units dig in instead: +1 defence until your next turn ends. |
 | **Rain** | 1 of 18 | 2 of 18 | the battlefield | 2 of your turns | Rivers flood, so no unit can ford one (bridges still cross), and marsh costs 1 more to enter. For everyone, until your next turn ends; it replaces other weather. |
 | **Fog** | 1 of 18 | 2 of 18 | the battlefield | 2 of your turns | No unit can fire further than 2 hexes. For everyone, until your next turn ends; it replaces other weather. |
-| **Reinforcements** | 2 of 18 | 3 of 18 | your army | instant | Two units join you, next to your weakest unit: the two cheapest of your army. If you are last in points (a tie counts, unless everyone is level), one is the dearest unit of up to 30 points instead. |
-| **Hold back** | 2 of 18 | 2 of 18 | the turn order | this round | You wait: the others move first, and your turn comes at the end of this round. If you move last already, it has no effect. You never move twice in a row: if you would lead the next round, the next player goes first. |
+| **Reinforcements** | 2 of 18 | 3 of 18 | your army | instant | Two units join you, in the nearest free town to your army: the two cheapest of your army. If you are last in points (a tie counts, unless everyone is level), one is the dearest unit of up to 30 points instead. |
+| **Hold back** | 2 of 18 | 2 of 18 | the turn order | this round | You wait: the others move first, and your turn comes at the end of this round. From now on you move last in every round, until someone else holds back. If you move last already, it has no effect, so the last player may keep it to take last place back. |
 <!-- /generated -->
 
 1. **A card says exactly what it does, and for how long, as soon as it is played.** The card you played is
@@ -359,11 +364,10 @@ and some a lot:
    units are damaged, Reinforcements most in last place, Weary troops when the next player has far to go.
 2. **Hold back.** Playing it, you wait: any orders you have given are set aside, the players after you this
    round move first, and your turn comes at the end of the round, without another card (you give orders then).
-   It lasts **that round only**: next round the usual order returns, but **nobody moves twice in a row**: if you
-   held back to the end of the round and would lead the next one, the next player in the usual order goes first
-   and you move second. If two players hold back in one round, the first to play it moves second-last and the
+   It **lasts**: from then on you move last in every round, until another player holds back and takes last
+   place from you. If two players hold back in one round, the first to play it moves second-last and the
    other last. If you already move last, Hold back has **no effect**: you give orders at once, and you might
-   discard it instead or keep it for a later round. A Weary troops played on you still counts on your delayed turn.
+   discard it instead or **keep it to take last place back** when another player holds back. A Weary troops played on you still counts on your delayed turn.
 3. **Scope.** A card touches your own army (most cards) or the whole battlefield (the weather: Rain and
    Fog). Only one weather card is in force at a time: a new one replaces it.
 4. **Duration** counts the turns of the player who played it, including the one it is played in: a card that
@@ -373,12 +377,12 @@ and some a lot:
    values with the cards in force.
 5. **Catch-up.** Reinforcements always bring **two units**, more than a discard's one: the two cheapest of your
    army, or, for the player in **last place** (nobody has fewer points, and someone has more), the dearest unit of
-   up to 30 points and the cheapest. Each arrives next to that player's weakest unit (least strength, then the cheapest), on the free
-   hex with fewest enemies next to it, or in the starting zone if there is none. A tie for last counts (both players
+   up to 30 points and the cheapest. They arrive in the free towns (villages, or ruins where there are no villages) nearest that
+   player's army, not next to an enemy, or in the starting zone if there is none near. A tie for last counts (both players
    are in last place), but an even score, everyone level, is not. Only points already scored count.
 6. **Every card does something.** Weary troops lands on the **next player**, not on you: their units move 1 less on
    their next turn. Supply wagons mends every damaged unit, or, with none damaged, digs your army in. Hold back is the
-   exception: played by the player who moves last already, it does nothing (#249).
+   exception: played by the player who moves last already, it does nothing.
 7. **Nobody can foresee or choose a draw, and nobody can see your hand.** Each player's browser holds a secret
    key, made when they deploy, and the link carries public commitments to it. Each card you draw is worked out
    from a secret of your key's for that card and the code the player before you revealed: neither of you knew

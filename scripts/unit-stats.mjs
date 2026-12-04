@@ -59,12 +59,25 @@ for (const { r, sheets } of records.values()) {
       p.attacks++;
       p.hits += e.hits;
     }
-    if (e.type === 'score' && e.reason === 'kill' && e.byType && e.unitType) {
-      at(e.byType).kills++;
-      at(e.byType).pointsKilled += points(e.unitType);
-      pair(e.byType, e.unitType).kills++;
+    // A unit lost (destroyed, or broken without being destroyed too) is a kill for the unit that hit it most this
+    // turn, in every scenario (#257: King of the Hill scores no kills, so score events can't be used).
+    const lost = e.type === 'destroyed' || (e.type === 'morale' && !e.held && !(r.e ?? []).some((x) => x.type === 'destroyed' && x.unit === e.unit));
+    if (!lost) continue;
+    at(e.unitType).lost++;
+    at(e.unitType).pointsLost += points(e.unitType);
+    const dealt = new Map();
+    for (const x of r.e ?? []) {
+      if (x.type !== 'attack' || x.target !== e.unit || x.attackerOwner === e.owner) continue;
+      const d = dealt.get(x.attacker) ?? { type: x.attackerType, hits: 0 };
+      d.hits += x.hits;
+      dealt.set(x.attacker, d);
     }
-    if (e.type === 'destroyed' || (e.type === 'morale' && !e.held)) { at(e.unitType).lost++; at(e.unitType).pointsLost += points(e.unitType); }
+    const killer = [...dealt.entries()].sort((a, b) => b[1].hits - a[1].hits || String(a[0]).localeCompare(String(b[0])))[0]?.[1];
+    if (killer) {
+      at(killer.type).kills++;
+      at(killer.type).pointsKilled += points(e.unitType);
+      pair(killer.type, e.unitType).kills++;
+    }
   }
 }
 

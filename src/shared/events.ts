@@ -3,10 +3,10 @@
 // point in the turn (#226): it acts on the whole turn, and the hand stays at three when they choose. Every card has a scope (the player's army, or the whole battlefield) and a
 // duration (instant, or a number of the player's turns). Once played, a card says exactly what it does, so the
 // preview stays exact: the chance is only in the draw, and the draw can't be foreseen or chosen (see keys.ts).
-import { ERAS, MAP_SIZES, CENTRE, startingZone } from './setup.js';
+import { ERAS, CENTRE, zoneOf } from './setup.js';
 import { checkCode, drawNumber, isCommitment, sha256hex, cardProof, checkProof } from './keys.js';
-import { distance, facingToward, neighbors } from './hex.js';
-import { terrainAt, RAIN_MARSH_COST } from './terrain.js';
+import { distance, facingToward, hexesWithin } from './hex.js';
+import { terrainAt, terrainTypeAt, townTerrain, RAIN_MARSH_COST } from './terrain.js';
 import type { ActiveEvent, CardEvent, CardPlay, HandSlot, Datasheet, EventsState, GameEvent, GameState, HexKey, PlayerId, ReinforceEvent, Weather } from './types.js';
 
 export interface EventCard {
@@ -51,9 +51,9 @@ export const CARDS: Record<string, EventCard> = {
   fog: { id: 'fog', name: 'Fog', scope: 'battlefield', turns: 2, weather: 'fog',
     text: `No unit can fire further than ${FOG_MAX_RANGE} hexes. For everyone, until your next turn ends; it replaces other weather.` },
   reinforce: { id: 'reinforce', name: 'Reinforcements', scope: 'army', turns: 0,
-    text: `Two units join you, next to your weakest unit: the two cheapest of your army. If you are last in points (a tie counts, unless everyone is level), one is the dearest unit of up to ${REINFORCE_LAST_POINTS} points instead.` },
+    text: `Two units join you, in the nearest free town to your army: the two cheapest of your army. If you are last in points (a tie counts, unless everyone is level), one is the dearest unit of up to ${REINFORCE_LAST_POINTS} points instead.` },
   last: { id: 'last', name: 'Hold back', scope: 'none', turns: 0,
-    text: 'You wait: the others move first, and your turn comes at the end of this round. If you move last already, it has no effect. You never move twice in a row: if you would lead the next round, the next player goes first.' },
+    text: 'You wait: the others move first, and your turn comes at the end of this round. From now on you move last in every round, until someone else holds back. If you move last already, it has no effect, so the last player may keep it to take last place back.' },
 };
 /** The decks (#176, #188): how many of each card. The mild deck is the default; the full one has more weather and catch-up. */
 export const DECKS: Record<EventsState['deck'], Record<string, number>> = {
@@ -225,9 +225,9 @@ export function playEvent(prev: GameState, play: CardPlay): { state: GameState; 
     played.effect = true;
   }
   if (card === 'last') {
-    // Move to the end of the order (#191). If someone still to move this round has units, they go now, and
-    // this player's turn waits for the end of the round. A player who moves last already gains nothing (#249): no
-    // double turn, so this round's order stays as it is.
+    // Move to the end of the order (#191), for good (#259): later rounds keep the new order. If someone still to
+    // move this round has units, they go now, and this player's turn waits for the end of the round. A player who
+    // moves last already gains nothing: the order stays as it is.
     const order = turnOrder(state);
     const pos = order.indexOf(p);
     const after = [...order.filter((i) => i !== p), p];
@@ -262,26 +262,59 @@ function addUnit(state: GameState, player: PlayerId, type: string, hex: HexKey):
   return { type: 'reinforce', unit: id, owner: player, unitType: type, hex };
 }
 
+/** How far from a player's units to look for a town for new units (#259). */
+export const TOWN_SEARCH = 12;
+
+/** The middle of a player's starting zone: the zone hex with the least total distance to the rest. */
+function zoneMiddle(state: GameState, player: PlayerId): HexKey | undefined {
+  const zone = zoneOf(state, player);
+  return [...zone].sort((a, b) => zone.reduce((n, h) => n + distance(a, h), 0) - zone.reduce((n, h) => n + distance(b, h), 0) || a.localeCompare(b))[0];
+}
+
 /**
- * A discard's unit (#249): the cheapest of the player's army, on the free hex nearest the middle of their starting
- * zone (the zone hex with the least total distance to the rest).
+ * Where new units arrive (#259): the free town (a village, or ruins in an era with none) nearest the player's army, not next to an enemy; nearest
+ * their units, then nearest the middle of their starting zone. With no units left, nearest that middle. Null if
+ * no town is within TOWN_SEARCH; then the caller falls back to the starting zone.
  */
+export function arrivalTown(state: GameState, player: PlayerId, taken: Set<HexKey>): HexKey | null {
+  const live = state.units.filter((u) => u.strength > 0);
+  const middle = zoneMiddle(state, player);
+  const refs = live.filter((u) => u.owner === player).map((u) => u.hex);
+  if (!refs.length && middle) refs.push(middle);
+  const enemies = live.filter((u) => u.owner !== player).map((u) => u.hex);
+  const near = (h: HexKey) => Math.min(...refs.map((r) => distance(r, h)));
+  const seen = new Set<HexKey>();
+  const towns: HexKey[] = [];
+  const town = townTerrain(state.map);
+  for (const r of refs) for (const h of hexesWithin(r, TOWN_SEARCH)) {
+    if (seen.has(h)) continue;
+    seen.add(h);
+    if (terrainTypeAt(state.map, h) === town && !taken.has(h) && !enemies.some((e) => distance(e, h) <= 1)) towns.push(h);
+  }
+  return towns.sort((a, b) => near(a) - near(b) || (middle ? distance(a, middle) - distance(b, middle) : 0) || a.localeCompare(b))[0] ?? null;
+}
+
+/** The free hex nearest the middle of a player's starting zone, for a new unit with no town to go to. */
+function zoneHex(state: GameState, player: PlayerId, taken: Set<HexKey>): HexKey | undefined {
+  const middle = zoneMiddle(state, player);
+  return zoneOf(state, player).filter((h) => !taken.has(h) && !terrainAt(state.map, h).impassable)
+    .sort((a, b) => (middle ? distance(a, middle) - distance(b, middle) : 0) || a.localeCompare(b))[0];
+}
+
+const takenHexes = (state: GameState) => new Set(state.units.filter((u) => u.strength > 0).map((u) => u.hex));
+
+/** A discard's unit (#249): the cheapest of the player's army, in the nearest free town (#259). */
 export function reinforceAtZone(state: GameState, player: PlayerId): ReinforceEvent | null {
   const type = armyByCost(state, player)[0]?.[0];
   if (!type) return null;
-  const side = state.players.find((p) => p.id === player)!.side;
-  const zone = startingZone(MAP_SIZES[state.size], side, state.players.length);
-  if (!zone.length) return null;
-  const middle = [...zone].sort((a, b) => zone.reduce((n, h) => n + distance(a, h), 0) - zone.reduce((n, h) => n + distance(b, h), 0) || a.localeCompare(b))[0];
-  const taken = new Set(state.units.filter((u) => u.strength > 0).map((u) => u.hex));
-  const hex = zone.filter((h) => !taken.has(h) && !terrainAt(state.map, h).impassable)
-    .sort((a, b) => distance(a, middle) - distance(b, middle) || a.localeCompare(b))[0];
+  const taken = takenHexes(state);
+  const hex = arrivalTown(state, player, taken) ?? zoneHex(state, player, taken);
   return hex ? addUnit(state, player, type, hex) : null;
 }
 
 /**
- * Reinforcements: a unit of the player's army next to their weakest unit, on the free hex fewest enemies are next to.
- * The cheapest, or with `best` for a player in last place, the dearest of up to REINFORCE_LAST_POINTS.
+ * Reinforcements: a unit of the player's army in the nearest free town (#259). The cheapest, or with `best` for a
+ * player in last place, the dearest of up to REINFORCE_LAST_POINTS.
  */
 function reinforce(state: GameState, player: PlayerId, best: boolean): ReinforceEvent | null {
   // #235: everyone gets the cheapest unit; the player in last place, the dearest up to REINFORCE_LAST_POINTS.
@@ -290,39 +323,18 @@ function reinforce(state: GameState, player: PlayerId, best: boolean): Reinforce
   const last = best && inLastPlace(state, player);
   const type = (last ? [...byCost].reverse().find(([, u]) => u.points <= REINFORCE_LAST_POINTS) : byCost[0])?.[0] ?? byCost[0]?.[0];
   if (!type) return null;
-  const side = state.players.find((p) => p.id === player)!.side;
-  const live = state.units.filter((u) => u.strength > 0);
-  const taken = new Set(live.map((u) => u.hex));
-  const free = (h: HexKey) => !taken.has(h) && !terrainAt(state.map, h).impassable;
-  // Next to the player's weakest unit (#188): least strength, then cheapest, then lowest id; on the free hex
-  // fewest enemies are next to, then furthest from the nearest enemy, then nearest the centre.
-  const weakest = live.filter((u) => u.owner === player)
-    .sort((a, b) => a.strength - b.strength || state.datasheets[a.type].points - state.datasheets[b.type].points || a.id.localeCompare(b.id))[0];
-  const enemies = live.filter((u) => u.owner !== player);
-  const nextTo = (h: HexKey) => enemies.filter((e) => distance(e.hex, h) === 1).length;
-  const nearest = (h: HexKey) => Math.min(Infinity, ...enemies.map((e) => distance(e.hex, h)));
-  const hex = (weakest ? neighbors(weakest.hex).filter(free) : [])
-    .sort((a, b) => nextTo(a) - nextTo(b) || nearest(b) - nearest(a) || distance(a, CENTRE) - distance(b, CENTRE) || a.localeCompare(b))[0]
-    // With no free hex there, the starting zone, as before.
-    ?? startingZone(MAP_SIZES[state.size], side, state.players.length).filter(free)
-      .sort((a, b) => distance(a, CENTRE) - distance(b, CENTRE) || a.localeCompare(b))[0];
+  const taken = takenHexes(state);
+  const hex = arrivalTown(state, player, taken) ?? zoneHex(state, player, taken);
   if (!hex) return null;
   return addUnit(state, player, type, hex);
 }
 
 /**
- * The order of the round after one that ended with `last` moving (#249): the seating order, except that nobody moves
- * twice in a row. A player who ended the round (having held back) and would lead the next swaps with the next player.
+ * The order of the next round (#259): the order Hold back left, kept from round to round, so nobody moves twice in
+ * a row (#249): the player who ended a round ends the next one too.
  */
-export function nextRoundOrder(state: GameState, last: number): number[] {
-  const order = state.players.map((_, i) => i);
-  const live = order.filter((i) => hasUnits(state, i));
-  if (live.length > 1 && live[0] === last) {
-    const a = order.indexOf(live[0]);
-    const b = order.indexOf(live[1]);
-    [order[a], order[b]] = [order[b], order[a]];
-  }
-  return order;
+export function nextRoundOrder(state: GameState, _last?: number): number[] {
+  return turnOrder(state);
 }
 
 /** The next player after `p` this round, or the first of the next, with units and turns still to come. */

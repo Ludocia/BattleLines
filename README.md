@@ -124,11 +124,11 @@ named on the map, and in games of three or more the bar numbers the players in t
 - **Random events**: each player holds a hand of event cards, hidden from the others until played. You start
   with three; each battle turn you draw one and, at any point in the turn, play one of your hand, whichever you
   choose (it acts on the whole turn, and you can change it until you end the turn), or discard one unseen
-  instead, which brings the cheapest unit of your army into the middle of your starting zone:
+  instead, which brings the cheapest unit of your army into the free town nearest your army:
   Fresh orders or Weary troops (move further or less), Steady aim, Dig in, Rousing drums, Supply wagons (a
-  damaged unit recovers), Rain (no fording, slow marsh), Fog (no fire beyond 2 hexes), Reinforcements (two units beside your
-  weakest unit, one of them stronger if you're in last place), or **Hold back**: you wait, the others move first, and you move last (never twice in a row)
-  that round. Nobody is knocked out: a player with no units left still draws cards and can discard them for new units. A card says exactly what it does before you give orders, so attacks stay
+  damaged unit recovers), Rain (no fording, slow marsh), Fog (no fire beyond 2 hexes), Reinforcements (two units in the towns nearest
+  your army, one of them stronger if you're in last place), or **Hold back**: you wait, the others move first, and you move last
+  from then on, until another player holds back. Nobody is knocked out: a player with no units left still draws cards and can discard them for new units. A card says exactly what it does before you give orders, so attacks stay
   exact; the line above the map has **Your cards**, and names the card you played. Cards
   are drawn with a key your browser holds, so nobody can foresee or choose them; the **📱 Other device** button backs it
   up, to play the game from another device.

@@ -20,8 +20,8 @@ function terrainTable(): string {
 }
 
 function sizesTable(): string {
-  return table(['Map size', 'Centre to each starting zone', 'Rounds (default)', 'Objectives (default)', 'Starting zone'],
-    Object.values(MAP_SIZES).map((s) => [s.name, `${s.radius} hexes`, s.turnLimit, s.objectives, `every hex within ${s.zoneDepth} of its middle`]))
+  return table(['Map size', 'Objectives spread up to', 'Rounds (default)', 'Objectives (default)', 'Starting zone'],
+    Object.values(MAP_SIZES).map((s) => [s.name, `${Math.max(2, Math.round(s.radius * 0.45))} hexes from the centre`, s.turnLimit, s.objectives, `every hex within ${s.zoneDepth} of its middle`]))
     + `\n\nPoint limits: ${POINT_LIMITS.join(', ')}. Rounds: ${ROUND_OPTIONS.join(', ')}${Object.values(MAP_SIZES).filter((s) => s.minRounds).map((s) => ` (at least ${s.minRounds} on a ${s.name} map)`).join('')}. Objectives, where the scenario lets you choose: ${OBJECTIVE_OPTIONS.join(', ')}.`;
 }
 
@@ -57,7 +57,7 @@ function scenariosTable(): string {
 /** Every generated section of rules.md, by the name in its markers. */
 export function generatedSections(): Record<string, string> {
   return {
-    version: `These rules are version **${LINK_VERSION}**, the same as the game's link version: a link from another version won't open. If one doesn't, reload the page first, in case your browser kept an older copy of the game; if it still won't, the game was started before the rules changed and can't be continued, so start a new one.`,
+    version: `These rules are version **${LINK_VERSION}**, the same as the game's link version: a link from another version won't open. If one doesn't, reload the page first, in case your browser kept an older copy of the game; if it still won't, the game was started under earlier rules; start a new one, as the rules are still being playtested and change often.`,
     terrain: terrainTable(),
     sizes: sizesTable(),
     scenarios: scenariosTable(),

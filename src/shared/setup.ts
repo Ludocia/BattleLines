@@ -115,7 +115,7 @@ export const armyOf = (era: Era, unitType: string): Army | undefined => era.armi
 export interface MapSize {
   id: string;
   name: string;
-  /** Hexes from the centre of the battle to the middle of each starting zone. */
+  /** The scale of the map (#259): the objectives' ring is 0.45 of it. The starting zones follow the objectives (`zoneRadius`). */
   radius: number;
   turnLimit: number;
   /** A starting zone is every hex within this many of its middle. */
@@ -156,9 +156,32 @@ export function directionName(degrees: number): string {
   return names[Math.round((((degrees % 360) + 360) % 360) / 22.5) % 16];
 }
 
-/** The hexes a player may deploy in: every hex within the size's zoneDepth of the middle of their zone. */
-export function startingZone(size: MapSize, side: number, players: number): HexKey[] {
-  return hexesWithin(hexAt(CENTRE, zoneAngle(side, players), size.radius), size.zoneDepth);
+/** The hexes a player may deploy in: every hex within the size's zoneDepth of the middle of their zone, `radius` from the centre. */
+export function startingZone(size: MapSize, side: number, players: number, radius = size.radius): HexKey[] {
+  return hexesWithin(hexAt(CENTRE, zoneAngle(side, players), radius), size.zoneDepth);
+}
+
+/** One turn's march (#259): the commonest move, in hexes of open ground. */
+export const ONE_TURN = 4;
+
+/**
+ * How far from the centre the starting zones are (#259): as near as they can be with every zone at least ONE_TURN
+ * from the nearest objective and from every other zone, so the armies start one turn from the objective or from
+ * each other, on any map size. In Capture the Flags the flags stand in front of the zones and move with them: each
+ * zone is one turn from the other players' flags.
+ */
+export function zoneRadius(size: MapSize, scenario: string, objectives: HexKey[], players: number): number {
+  for (let r = size.zoneDepth + 1; r < 4 * size.radius; r++) {
+    const zones = Array.from({ length: players }, (_, s) => startingZone(size, s, players, r));
+    // Capture the Flags: the flags move with the zones, and each player's targets are the others' flags.
+    const flags = scenario === 'flags' ? zones.map((_, s) => flagHex(size, s, players, r)) : [];
+    if (flags.length && new Set(flags).size < flags.length) continue;
+    const targetsOf = (i: number) => (scenario === 'flags' ? flags.filter((_, j) => j !== i) : objectives);
+    const ok = zones.every((z, i) => z.every((h) => targetsOf(i).every((o) => distance(h, o) >= ONE_TURN)
+      && zones.every((w, j) => j === i || w.every((k) => distance(h, k) >= ONE_TURN))));
+    if (ok) return r;
+  }
+  return size.radius;
 }
 
 // ---------------------------------------------------------------- scenarios (#37)
@@ -209,8 +232,8 @@ export const roundOptions = (sizeId: string) => ROUND_OPTIONS.filter((n) => n >=
 export const OBJECTIVE_OPTIONS = [1, 3, 5];
 
 /** Capture the Flags: each player's flag, in front of their starting zone, toward the centre. */
-export function flagHex(size: MapSize, side: number, players: number): HexKey {
-  return hexAt(CENTRE, zoneAngle(side, players), size.radius - size.zoneDepth - 2);
+export function flagHex(size: MapSize, side: number, players: number, radius = size.radius): HexKey {
+  return hexAt(CENTRE, zoneAngle(side, players), radius - size.zoneDepth - 2);
 }
 
 /**
@@ -461,8 +484,9 @@ export function createSetupState(eraId: string, sizeId: string, pointLimit: numb
   const objectives =
     scenario.objectives === 'none' ? [] :
     scenario.objectives === 'centre' ? [CENTRE] :
-    scenario.objectives === 'flags' ? players.map((p) => flagHex(size, p.side, players.length)) :
+    scenario.objectives === 'flags' ? players.map((p) => flagHex(size, p.side, players.length, zoneRadius(size, 'flags', [], players.length))) :
     objectiveHexes(size, opts.objectives ?? size.objectives, players.length);
+  const radius = zoneRadius(size, scenario.id, objectives, players.length);
   const objectiveOwners = scenario.objectives === 'flags' ? players.map((p) => p.id) : objectives.map(() => null);
   return {
     era: eraId,
@@ -474,7 +498,7 @@ export function createSetupState(eraId: string, sizeId: string, pointLimit: numb
     turn: 0,
     current: 0,
     turnLimit: opts.rounds ?? size.turnLimit,
-    ...(() => { const b = battlefield(era, seed, objectives, players.map((p) => startingZone(size, p.side, players.length)), opts.mapTry); return { map: b.map, mapTry: b.mapTry }; })(),
+    ...(() => { const b = battlefield(era, seed, objectives, players.map((p) => startingZone(size, p.side, players.length, radius)), opts.mapTry); return { map: b.map, mapTry: b.mapTry }; })(),
     datasheets: eraDatasheets(era),
     players: players.map((p) => ({ id: p.id, side: p.side })),
     units: [],
@@ -509,7 +533,9 @@ export interface Deployment {
 
 export const zoneOf = (state: GameState, playerId: PlayerId): HexKey[] => {
   const p = state.players.find((x) => x.id === playerId);
-  return p ? startingZone(MAP_SIZES[state.size], p.side, state.players.length) : [];
+  if (!p) return [];
+  const size = MAP_SIZES[state.size];
+  return startingZone(size, p.side, state.players.length, zoneRadius(size, state.scenario, state.objectives, state.players.length));
 };
 
 export const deploymentCost = (state: GameState, d: Pick<Deployment, 'units'>) =>

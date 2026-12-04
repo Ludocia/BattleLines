@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { neighbors, distance, line, label, facingToward, arcOf, FACING_NAMES, inBounds, hexesWithin } from '../src/shared/hex.js';
-import { TERRAIN, RAIN_MARSH_COST, edgeKey, terrainAt, terrainTypeAt, elevationAt, onMap, neighboursOn, featuresIn, stepCost, hasBridge, RIVER_CROSSING_COST, ROAD_STEP_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK } from '../src/shared/terrain.js';
-import { SCENARIOS, HILL_TARGET, HOLD_FLAG_POINTS, holdFlagPoints, flagStageStarts, objectiveCosts, unfairness, FAIR_TOLERANCE, FORD_STOP_COST, MAP_TRIES, FLAG_POINTS, flagHex, CENTRE, clearObjective, OBJECTIVE_TERRAIN, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ERAS, MAP_SIZES, eraDatasheets } from '../src/shared/setup.js';
-import { resolvePlayerTurn, concede, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, PUSHBACK_SHARE, killPoints, SUPPORT_MAX, HEIGHT_CAP, MIN_HITS, HIT_DIVISOR, hitsFor, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody, moveReach, moveRoutes, threatsTo, threatHits, threatTogether } from '../src/shared/engine.js';
+import { TERRAIN, RAIN_MARSH_COST, edgeKey, terrainAt, terrainTypeAt, townTerrain, elevationAt, onMap, neighboursOn, featuresIn, stepCost, hasBridge, RIVER_CROSSING_COST, ROAD_STEP_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK } from '../src/shared/terrain.js';
+import { SCENARIOS, HILL_TARGET, HOLD_FLAG_POINTS, holdFlagPoints, flagStageStarts, objectiveCosts, unfairness, FAIR_TOLERANCE, FORD_STOP_COST, MAP_TRIES, FLAG_POINTS, flagHex, CENTRE, clearObjective, OBJECTIVE_TERRAIN, createSetupState, resolveDeployment, validateDeployment, startingZone, zoneOf, ONE_TURN, ERAS, MAP_SIZES, eraDatasheets } from '../src/shared/setup.js';
+import { resolvePlayerTurn, concede, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, PUSHBACK_SHARE, killPoints, SUPPORT_MAX, HEIGHT_CAP, MIN_HITS, HIT_DIVISOR, hitsFor, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody, moveReach, moveRoutes, threatsTo, threatHits, threatTogether, STRONG_DEFENCE, SUPPORT_BONUS } from '../src/shared/engine.js';
 import { riversOf } from '../src/shared/world.js';
 import { sha256hex, commitmentOf, codeFor, checkCode, handRoot } from '../src/shared/keys.js';
-import { drawEvent, playEvent, handOf, mustDraw, mustPlay, canPlay, HAND_MAX, turnOrder, FIRST_DRAW, HAND_SIZE, DECKS, FOG_MAX_RANGE, weatherOf, inLastPlace, REINFORCE_LAST_POINTS } from '../src/shared/events.js';
+import { drawEvent, playEvent, handOf, mustDraw, mustPlay, canPlay, HAND_MAX, turnOrder, FIRST_DRAW, HAND_SIZE, DECKS, FOG_MAX_RANGE, weatherOf, inLastPlace, REINFORCE_LAST_POINTS, TOWN_SEARCH } from '../src/shared/events.js';
 import type { CardPlay, GameEvent, AttackEvent, MoraleEvent, Datasheet, GameState, GridMap, WorldMap, HexKey, PlayerOrders, Unit } from '../src/shared/types.js';
 
 /** Simple unit types for rule tests (the eras' own units are tested separately). */
@@ -875,7 +875,7 @@ test('scenarios: objectives by scenario, and setup choices for rounds and object
   assert.deepEqual(mk('hill').objectives, [CENTRE]);
   assert.deepEqual(mk('annihilation').objectives, []);
   const f = mk('flags');
-  assert.deepEqual(f.objectives, [flagHex(MAP_SIZES.small, 0, 2), flagHex(MAP_SIZES.small, 1, 2)]);
+  assert.deepEqual(f.objectives, ['-1,0', '1,0'], 'flags move with the zones, one turn from the enemy (#259)');
   assert.deepEqual(f.objectiveOwners, ['p0', 'p1']);
   for (const hex of f.objectives) assert.ok(!terrainAt(f.map, hex).impassable, 'flags are never in a lake');
   assert.equal(mk('decisive', { objectives: 1 }).objectives.length, 1);
@@ -974,7 +974,7 @@ test('objectives are fair by movement, not just distance (#141)', () => {
   let fair = 0; const N = 24;
   for (let seed = 1; seed <= N; seed++) {
     const g = createSetupState('napoleonic', 'small', 150, [{ id: 'p0', side: 0 }, { id: 'p1', side: 1 }], seed * 7717, { scenario: 'hold' });
-    const u = unfairness(g.map, [startingZone(MAP_SIZES.small, 0, 2), startingZone(MAP_SIZES.small, 1, 2)], g.objectives);
+    const u = unfairness(g.map, [zoneOf(g, 'p0'), zoneOf(g, 'p1')], g.objectives);
     if (u <= FAIR_TOLERANCE) fair++;
     assert.ok(g.mapTry! >= 0 && g.mapTry! < MAP_TRIES);
     // Rebuilt from the draw chosen, the map is the same.
@@ -1139,7 +1139,7 @@ function holding(st: GameState, card: string): { state: GameState; play: CardPla
 }
 const playHeld = (st: GameState, card: string) => { const h = holding(st, card); return playEvent(h.state, h.play); };
 
-test('Hold back (#191): the player waits, the others move, their turn comes at the end of the round; next round the usual order returns (#217)', () => {
+test('Hold back (#191): the player waits, the others move, their turn comes at the end of the round; the new order lasts (#259)', () => {
   const s3 = openState(3);
   s3.units = [unit('a', 'p0', 'infantry', '2,2'), unit('b', 'p1', 'infantry', '8,2'), unit('c', 'p2', 'infantry', '14,10')];
   s3.events = { deck: 'mild', keys: ['', '', ''], roots: [0, 1, 2].map((i) => handRoot(testSecret(i))), last: '', active: [], drawn: false, hands: [[], [], []], played: false, deferred: [] };
@@ -1159,16 +1159,16 @@ test('Hold back (#191): the player waits, the others move, their turn comes at t
   assert.equal(mustDraw(st) || canPlay(st), false, 'no second card on the held-back turn');
   st = resolvePlayerTurn(st, {}).state;
   assert.equal(st.turn, s3.turn + 1, 'the round ends with the held-back player');
-  assert.equal(st.current, 1, 'the seating order returns (#217), but p0 moved last, so p1 leads (#249)');
-  assert.deepEqual(st.order, [1, 0, 2], 'p0 moves second: never two turns in a row');
+  assert.equal(st.current, 1, 'the new order lasts (#259): p1 leads, and p0, who ended the round, moves last');
+  assert.deepEqual(st.order, [1, 2, 0], 'never two turns in a row');
   assert.deepEqual(st.events!.deferred, []);
-  // A round later the plain seating order returns.
+  // A round later the order is still the new one.
   st = resolvePlayerTurn(playHeld(st, 'fresh').state, {}).state;
   st = resolvePlayerTurn(playHeld(st, 'fresh').state, {}).state;
   st = resolvePlayerTurn(playHeld(st, 'fresh').state, {}).state;
   assert.equal(st.turn, s3.turn + 2);
-  assert.equal(st.order, undefined);
-  assert.equal(st.current, 0);
+  assert.deepEqual(st.order, [1, 2, 0]);
+  assert.equal(st.current, 1);
   // The player who moves last already gains nothing (#249): they give orders at once, and the order stays.
   const last = playHeld({ ...s3, current: 2 }, 'last');
   assert.equal(last.state.current, 2);
@@ -1192,7 +1192,7 @@ test('Hold back by the last player in a reordered round (playtest 15, #253): no 
   assert.equal(held.state.current, 1, 'p1 gives orders now');
   const after = resolvePlayerTurn(held.state, {}).state;
   assert.equal(after.turn, s3.turn + 1, 'the round ends with p1, not with another turn for p2');
-  assert.equal(after.current, 0);
+  assert.equal(after.current, 2, 'the order lasts into the next round (#259)');
 });
 
 test('nobody is knocked out (#249): a player with no units keeps their turns and can win; conceding can\'t win', () => {
@@ -1269,18 +1269,24 @@ test('events: cards last their owner\'s turns; a new weather card replaces the o
   const usUnits = Object.entries(ERAS.ww2.armies.find((a) => a.id === 'us')!.units).sort((a, b) => a[1].points - b[1].points);
   const dearest = [...usUnits].reverse().find(([, u]) => u.points <= REINFORCE_LAST_POINTS)![0];
   assert.equal(arrived.unitType, dearest, 'in last place, the dearest that fits');
-  assert.equal(distance(arrived.hex, behind.units[0].hex), 1, 'next to its weakest unit (#188)');
+  // #259: in the free town (village) nearest the army, not next to an enemy.
+  const own = behind.units[0].hex;
+  assert.equal(terrainTypeAt(real.map, arrived.hex), townTerrain(real.map), 'in a town (ruins, in this era)');
+  assert.equal(terrainTypeAt(real.map, both[1].hex), townTerrain(real.map));
+  assert.notEqual(arrived.hex, both[1].hex, 'two towns');
+  const towns = hexesWithin(own, TOWN_SEARCH).filter((h) => terrainTypeAt(real.map, h) === townTerrain(real.map) && distance(h, behind.units[1].hex) > 1);
+  assert.equal(distance(arrived.hex, own), Math.min(...towns.map((h) => distance(h, own))), 'the nearest town to the army');
   assert.equal(both[1].unitType, usUnits[0][0], 'and the cheapest');
   assert.equal(r.state.units.length, behind.units.length + 2);
   const ahead = drawWith({ ...behind, scores: { p0: 2, p1: 0 } }, 'reinforce');
   const came = ahead.events.filter((e) => e.type === 'reinforce') as { unitType: string }[];
   assert.deepEqual(came.map((e) => e.unitType), [usUnits[0][0], usUnits[0][0]], 'the leader gets the two cheapest');
-  // A discard (#249) cashes the card in for the cheapest unit, in the middle of the starting zone.
+  // A discard (#249) cashes the card in for the cheapest unit, in the nearest town too (#259).
   const h = holding(behind, 'fresh');
   const dropped = playEvent(h.state, { ...h.play, x: 1 });
   const fresh = dropped.events.find((e) => e.type === 'reinforce') as { unitType: string; hex: string };
   assert.equal(fresh.unitType, usUnits[0][0]);
-  assert.ok(zoneOf(real, 'p0').includes(fresh.hex), 'in the starting zone');
+  assert.equal(terrainTypeAt(real.map, fresh.hex), townTerrain(real.map), 'in a town');
   assert.equal(dropped.state.units.length, behind.units.length + 1);
   assert.equal(inLastPlace({ ...behind, scores: { p0: 1, p1: 1 } }, 'p0'), false, 'not when tied');
 });
@@ -1379,4 +1385,39 @@ test('advancing after combat is optional (#235): an attacker ordered to hold sta
   assert.equal(hold.state.units.find((u) => u.id === 'a')!.hex, '5,5', 'ordered to hold, it stays');
   assert.equal(hold.events.some((e) => e.type === 'advance'), false);
   assert.ok(hold.events.some((e) => e.type === 'destroyed'));
+});
+
+test('a strong defence doubles flank, rear and support (#259)', () => {
+  const s = openState(2);
+  // An open-ground target facing east (toward 6,5): attacked from its flank, with defence raised to 5 or more.
+  const target = unit('t', 'p1', 'infantry', '5,5', { facing: facingToward('5,5', '6,5') });
+  const flankHex = neighbors('5,5').find((h) => arcOf('5,5', target.facing, h) === 'flank' && terrainAt(s.map, h).defense === 0)!;
+  const att = unit('a', 'p0', 'infantry', flankHex);
+  s.units = [att, target];
+  const weak = combatTally(s, att, flankHex, target, 1);
+  const flank = (r: typeof weak) => r.tally.find((t) => t.label.startsWith('flank attack'))!;
+  const support = (r: typeof weak) => r.tally.find((t) => t.label.startsWith('support'))!;
+  const strongDef = { ...s, datasheets: { ...s.datasheets, infantry: { ...s.datasheets.infantry, defence: STRONG_DEFENCE } } };
+  const strong = combatTally(strongDef, att, flankHex, target, 1);
+  const total = (r: typeof weak) => r.tally.filter((t) => t.side === 'defence').reduce((n, t) => n + t.value, 0);
+  if (total(weak) < STRONG_DEFENCE) {
+    assert.equal(flank(weak).value, ARC_BONUS.flank);
+    assert.equal(support(weak).value, SUPPORT_BONUS);
+  }
+  assert.ok(total(strong) >= STRONG_DEFENCE);
+  assert.equal(flank(strong).value, ARC_BONUS.flank * 2, 'flank doubled');
+  assert.match(flank(strong).label, /doubled against a strong defence/);
+  assert.equal(support(strong).value, SUPPORT_BONUS * 2, 'support doubled');
+});
+
+test('starting zones are one turn from the objective or from each other (#259)', () => {
+  for (const size of ['small', 'medium', 'large']) for (const n of [2, 3, 4]) for (const scenario of ['hill', 'hold', 'annihilation', 'flags']) {
+    const players = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, side: i }));
+    const g = createSetupState('ww2', size, 150, players, 5, { scenario });
+    const zones = players.map((p) => zoneOf(g, p.id));
+    const near = Math.min(...zones.map((z, i) => Math.min(...z.map((h) => Math.min(
+      ...(scenario === 'flags' ? g.objectives.filter((_, j) => j !== i) : g.objectives).map((o) => distance(h, o)),
+      ...zones.filter((_, j) => j !== i).flat().map((k) => distance(h, k)))))));
+    assert.equal(near, ONE_TURN, `${size}, ${n} players, ${scenario}: the nearest objective or enemy zone is one turn away`);
+  }
 });

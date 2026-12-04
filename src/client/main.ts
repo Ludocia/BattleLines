@@ -301,7 +301,7 @@ function landingScreen(): void {
 /** The setup form for a new game, at #new. */
 function setupScreen(): void {
   const eraOptions = Object.values(ERAS).map((e) => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('');
-  const sizeOptions = Object.values(MAP_SIZES).map((m) => `<option value="${esc(m.id)}" ${m.id === 'medium' ? 'selected' : ''}>${esc(m.name)} (starting zones ${m.radius} hexes from the centre)</option>`).join('');
+  const sizeOptions = Object.values(MAP_SIZES).map((m) => `<option value="${esc(m.id)}" ${m.id === 'medium' ? 'selected' : ''}>${esc(m.name)} (objectives up to ${Math.max(2, Math.round(m.radius * 0.45))} hexes from the centre)</option>`).join('');
   const scenarioOptions = Object.values(SCENARIOS).map((sc) => `<option value="${esc(sc.id)}">${esc(sc.name)}</option>`).join('');
   const pointOptions = POINT_LIMITS.map((n) => `<option value="${n}" ${n === 150 ? 'selected' : ''}>${n} points</option>`).join('');
   page(`
@@ -325,7 +325,7 @@ function setupScreen(): void {
         <label>Rounds <select name="rounds"></select><span class="small hint rounds-note" hidden></span></label>
         <label>Point limit (per player) <select name="points">${pointOptions}</select></label>
         <label>Random events <select name="events">${(['mild', 'full', 'none'] as const).map((d) => `<option value="${d}">${DECK_NAMES[d]}${d === 'mild' ? ' (smaller effects)' : d === 'full' ? ' (more weather and reinforcements)' : ''}</option>`).join('')}</select></label>
-        <p class="hint">Each player holds a hand of event cards, hidden from the others until played: every turn they draw one and play one, at any point in the turn, such as rain, fresh orders, reinforcements for whoever is last, or Hold back to move last. A card says exactly what it does before you give orders. <a href="rules.html#10-random-events" target="_blank" rel="noopener">The cards</a></p>
+        <p class="hint">Each player holds a hand of event cards, hidden from the others until played: every turn they draw one and play one, at any point in the turn, such as rain, fresh orders, two units of reinforcements (a stronger one for whoever is last), or Hold back to move last from then on. A card you don't want can be discarded instead, unseen, for a new unit. A card says exactly what it does before you give orders. <a href="rules.html#10-random-events" target="_blank" rel="noopener">The cards</a></p>
         <p class="hint">The battlefield has no edges: the players start spaced evenly round the objectives, the first
           in the west (two players: west and east; three: a third of the way round from each other; four: west, north, east
           and south), and the game puts them in a random order. On turn 0, each player in turn picks a different army
@@ -725,7 +725,7 @@ function startTurn(game: Game): void {
   const fresh = hand.slice(hand.length - count).map((h) => `<b>${esc(cardName(h.card, game.state.era))}</b>`);
   openDialog(count > 1 ? 'Your first event cards' : 'You drew an event card', `<p>${count > 1 ? `Your first hand: ${fresh.join(', ')}.` : `You drew ${fresh[0] ?? 'a card'}.`}
       You hold ${hand.length} cards, hidden from the other players. <b>Every turn you play one or discard one</b> (a discarded card
-      brings the cheapest unit of your army, in the middle of your starting zone), at any point in the turn, from the line above the map: a card played acts on all of this turn's moves and attacks, and
+      brings the cheapest unit of your army, in the free town nearest your army), at any point in the turn, from the line above the map: a card played acts on all of this turn's moves and attacks, and
       you can change it until you end the turn. You keep the other ${HAND_MAX - 1}, and draw one at the start of each turn.</p>${wearyLine(drawn.state)}
     <p class="small">Nobody could see your cards coming or change them; the others see only how many you hold.</p>
     <div class="row dlg-buttons"><button data-dialog-close>Look at the map</button></div>`);
@@ -773,7 +773,7 @@ function cardHint(state: GameState, card: string, names: string[] = []): string 
     // #241: where you'd end up, when someone else holds back too.
     const held = rest.filter((i) => state.events?.deferred.includes(i));
     const tail = held.length ? ` You would move after ${held.map((i) => playerName(state, i)).join(' and ')}, who held back already.` : '';
-    return rest.length ? `You would give no orders now: your turn moves to the end of this round, so you move last.${tail}${holdBackNote(state, names)}` : 'You move last already, so Hold back would have no effect: give orders now as usual. You could discard it instead, or keep it for a later round.';
+    return rest.length ? `You would give no orders now: your turn moves to the end of this round, so you move last.${tail}${holdBackNote(state, names)}` : 'You move last already, so Hold back would have no effect: give orders now as usual. Keep it to take last place back if another player holds back, or discard it for a unit.';
   }
   return '';
 }
@@ -788,9 +788,9 @@ function holdBackNote(state: GameState, names: string[] = []): string {
   const me = state.players[p].id;
   const lastRound = !!state.turnLimit && state.turn >= state.turnLimit;
   const alive = (i: number) => state.units.some((u) => u.owner === state.players[i].id && u.strength > 0);
-  // #249: nobody moves twice in a row, so a player who would lead next round moves second instead.
-  const seat = state.players.map((_, i) => i).filter(alive);
-  const next = lastRound ? '' : seat[0] === p && seat.length > 1 ? ` Next round you move second, after ${playerName(seat[1])}, so you don't move twice in a row.` : ' Next round the usual order returns.';
+  // #259: the new order lasts: this player moves last in every round from now on, until someone else holds back.
+  const others = turnOrder(state).filter((i) => i !== p && alive(i));
+  const next = lastRound || !others.length ? '' : ` From now on you move last in every round, after ${others.map(playerName).join(', ')}, until someone else holds back.`;
   const weary = state.events?.active.some((a) => a.card === 'weary' && a.owner === me) ? ' Weary troops is on you, and it still counts on your delayed turn.' : '';
   return next + weary;
 }
@@ -844,6 +844,7 @@ function playScreen(game: Game, turn?: Turn, kept?: PlayerOrders): void {
     ...(turn ? {
       hand: hand.map((h) => h.card),
       handHints: hand.map((h) => cardHint(base, h.card, link.players)),
+      arrivals: played?.events.filter((e) => e.type === 'reinforce'),
       ...(turn.play ? { playedIndex: turn.play.j } : {}),
       onPlayCard: (i: number | null, kept: PlayerOrders, discard?: boolean) => {
         const play = i === null ? undefined : discard ? { ...hand[i], x: 1 as const } : hand[i];

@@ -37,6 +37,8 @@ export interface BoardContext {
   keyBackup?: () => void;
   /** The card the player has played this turn (#192), named in the events line for the whole turn. */
   played?: CardEvent;
+  /** Units the card played this turn brought (#258), named in the review. */
+  arrivals?: GameEvent[];
   /**
    * The player's own hand (#204), hidden from the others: each card's id. With `onPlayCard`, the player can play
    * one (or change the one played) at any point in the turn; it acts on the whole turn, and orders are kept.
@@ -885,7 +887,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const before = prev && prev.target === enemy.id && at > 0 ? prev.before : orders[unit.id] ? JSON.parse(JSON.stringify(orders[unit.id])) : undefined;
     attackMoves.set(unit.id, { target: enemy.id, before, choices, at });
     const path = r.hex === unit.hex ? [] : routeSteps(reachable(unit).routes, r.hex);
-    orders[unit.id] = { path, ...(r.facing !== undefined ? { facing: r.facing } : {}), target: enemy.id };
+    // #258: a unit attacking from an objective holds it by default rather than advancing off it.
+    orders[unit.id] = { path, ...(r.facing !== undefined ? { facing: r.facing } : {}), target: enemy.id, ...(view.objectives.includes(r.hex) ? { hold: true as const } : {}) };
     dirty = true;
     const o = r.option;
     const how = o.ranged ? 'fire at' : 'attack';
@@ -1940,7 +1943,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   /** Order a unit to attack an enemy, or (null) not to attack. Attacks are optional (#31). */
   function setTarget(unitId: UnitId, enemyId: UnitId | null): void {
     saveForUndo();
-    orders[unitId] = { ...orders[unitId], path: pathOf(unitId), target: enemyId ?? undefined };
+    const path = pathOf(unitId);
+    const end = path.length ? path[path.length - 1] : units().find((u) => u.id === unitId)?.hex;
+    // #258: a unit attacking from an objective holds it by default rather than advancing off it.
+    orders[unitId] = { ...orders[unitId], path, target: enemyId ?? undefined, ...(enemyId && end && view.objectives.includes(end) ? { hold: true as const } : {}) };
     dirty = true;
   }
 
@@ -2330,7 +2336,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     });
     const droppedHtml = dropped.length ? `<p class="small warn">⚠ Dropped when you changed the card, and not given again: ${esc(andList(dropped))}. ${dropped.length === 1 ? 'That unit does' : 'Those units do'} nothing about it this turn.</p>` : '';
     // #248: the dangers first (they were read after Copy link), then what each unit was ordered to do, then the results.
-    return atRiskHtml() + `<p class="small">${plural(moving, 'unit')} with orders, ${myUnits().length - moving} staying put (no orders).</p>` + droppedHtml + ordersListHtml() + card + renderPreview() + overkill;
+    return atRiskHtml() + `<p class="small">${plural(moving, 'unit')} with orders, ${myUnits().length - moving} staying put (no orders).</p>` + arrivalsHtml() + droppedHtml + ordersListHtml() + card + renderPreview() + overkill;
   }
 
   /**
@@ -2443,7 +2449,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   function contestLine(): string {
     if (!['hill', 'flags'].includes(view.scenario) || !pv || !ctx.me || pv.events.some((e) => e.type === 'gameover')) return ''; // no round end to come
     // Contesting (#119): an enemy unit stands on an objective, and one of yours will be next to it.
-    const gone = new Set(pv.events.filter((x) => x.type === 'destroyed').map((x) => (x as Extract<GameEvent, { type: 'destroyed' }>).unit));
+    const gone = new Set(pv.events.filter((x) => x.type === 'destroyed' || (x.type === 'morale' && !x.held)).map((x) => (x as { unit: UnitId }).unit));
     const mineEnd = Object.values(pv.endHex);
     const contested = view.objectives.map((hex, i) => {
       if (pv!.holders[i]) return '';
@@ -2518,11 +2524,18 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     return `<p class="small"><b>Score after this turn:</b> ${ctx.players.map((p) => `${esc(p.name)} ${after[p.id] ?? 0}${esc(outMark(p.id))}`).join(', ')}.</p>`;
   }
 
+  /** #258: units arriving this turn (a discard, Reinforcements), named so they aren't mistaken for idle ones. */
+  function arrivalsHtml(): string {
+    const come = [...(ctx.arrivals ?? []), ...(pv?.events ?? [])].filter((e): e is Extract<GameEvent, { type: 'reinforce' }> => e.type === 'reinforce' && e.owner === ctx.me);
+    if (!come.length) return '';
+    return `<p class="small">Arriving this turn: ${esc(andList(come.map((e) => view.datasheets[e.unitType]?.name ?? 'a unit')))}, in ${come.length > 1 ? 'the towns' : 'the town'} nearest your army.</p>`;
+  }
+
   /** The final round (#172): the final score if nobody still to move changes anything. */
   function finalIfIdleLine(): string {
     const f = pv?.finalIfIdle;
     if (!f) return '';
-    return `<p class="small"><b>Final score, if the players still to move give no orders:</b> ${ctx.players.map((p) => `${esc(p.name)} ${f[p.id] ?? 0}${esc(outMark(p.id))}`).join(', ')} (the flags' end-of-battle points included).</p>`;
+    return `<p class="small"><b>Final score, if the players still to move give no orders:</b> ${ctx.players.map((p) => `${esc(p.name)} ${f[p.id] ?? 0}${esc(outMark(p.id))}`).join(', ')}${view.scenario === 'hold' ? " (the flags' end-of-battle points included)" : ''}.</p>`;
   }
 
   /** A few words for each lasting card, for the one-line banner (#181). */
@@ -2601,14 +2614,14 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const on = ctx.playedIndex === i;
       const gone = on && ctx.played?.discard;
       return `<div class="hand-slot"><button class="hand-card${on ? ' new' : ''}" ${canPlay && !on ? `data-play-card="${i}"` : 'disabled'}><b>${esc(cardName(c, view.era))}</b>${on ? ` <span class="small">(${gone ? 'discarded' : 'played'} this turn)</span>` : ''}
-        <span class="small">${esc(CARDS[c]?.text ?? '')}</span>${hint && !gone ? `<span class="small warn">${esc(hint)}</span>` : ''}</button>${canPlay && !gone ? `<button class="link small" data-discard-card="${i}" title="The card leaves your hand unseen, and the cheapest unit of your army arrives in the middle of your starting zone. It counts as this turn's card.">Discard instead</button>` : ''}</div>`;
+        <span class="small">${esc(CARDS[c]?.text ?? '')}</span>${hint && !gone ? `<span class="small warn">${esc(hint)}${/discard/i.test(hint) ? "" : " You can discard it instead for a new unit."}</span>` : ''}</button>${canPlay && !gone ? `<button class="link small" data-discard-card="${i}" title="The card leaves your hand unseen, and the cheapest unit of your army arrives in the free town nearest your army. It counts as this turn's card.">Discard instead</button>` : ''}</div>`;
     }).join('')}</div>` : ctx.hand === undefined && ctx.me && view.handSizes?.[ctx.me]
       // #239: not this player's turn (after sending, say): their cards are kept, shown on their turn.
       ? `<p class="small">You hold ${plural(view.handSizes[ctx.me], 'card')}, kept for your next turn: they show when it starts.</p>`
       : '<p class="small">You hold no cards yet.</p>';
     const others = inOrder().filter((p) => p.id !== ctx.me).map((p) => `<li><span class="swatch" style="background:${SIDE_COLORS[p.side]}"></span> ${esc(p.name)}${esc(outMark(p.id))}: ${view.handSizes?.[p.id] ? `${plural(view.handSizes[p.id], 'card')}, hidden until played` : 'no cards yet'}</li>`).join('');
     const dlg = openDialog(ctx.me ? 'Your event cards' : 'Event cards', `${lead ? `<p class="warn">${esc(lead)}</p>` : ''}${ctx.me ? `<p class="small">${canPlay ? (ctx.playedIndex === undefined
-      ? `Play one card this turn, at any point before you end it: it acts on all of this turn\'s moves and attacks, and the preview takes it into account. Or discard one you don't want: it goes unseen, and the cheapest unit of your army arrives in the middle of your starting zone. You keep the others.`
+      ? `Play one card this turn, at any point before you end it: it acts on all of this turn\'s moves and attacks, and the preview takes it into account. Or discard one you don't want: it goes unseen, and the cheapest unit of your army arrives in the free town nearest your army. You keep the others.`
       : 'You can change the card you play until you end your turn. Your orders stay as they are.') : 'Your cards, hidden from the other players until you play them.'}</p>${own}` : ''}
       <p class="small"><b>The other players' hands:</b></p><ul class="hand">${others}</ul>
       <div class="row dlg-buttons"><button class="secondary" data-dialog-close>Close</button></div>`);

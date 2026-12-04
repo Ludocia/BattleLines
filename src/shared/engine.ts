@@ -261,6 +261,12 @@ export const FIRE_DEFENCE_OFFSET = -1;
 /** Support (#73): +1 attack for each other unit attacking the same target this turn, up to +2. */
 export const SUPPORT_BONUS = 1;
 export const SUPPORT_MAX = 2;
+/**
+ * A strong defence (#259): against a target whose defence, with its cover, is at least this, flank and rear attacks
+ * and support count double, so a well-handled attack can still wear down a tough unit.
+ */
+export const STRONG_DEFENCE = 5;
+export const STRONG_DEFENCE_FACTOR = 2;
 /** High ground (#105): the height modifier counts at most this many levels either way. */
 export const HEIGHT_CAP = 2;
 /** The fewest hits any attack does (#126): a strong defence can't make a unit untouchable. */
@@ -292,6 +298,17 @@ export function combatTally(state: GameState, attacker: Unit, attackerHex: HexKe
   const ranged = range > 1;
   const ds = stats(state, attacker);
   const lost = ds.strength - attacker.strength;
+  // Defence (#73): the target's own defence, one less against fire, and its cover. Worked out first, as a strong
+  // defence doubles flank, rear and support (#259).
+  const td = stats(state, target);
+  const guard: TallyLine[] = [ranged
+    ? { side: 'defence', label: `${target.name} defence against fire`, value: td.defence + FIRE_DEFENCE_OFFSET }
+    : { side: 'defence', label: `${target.name} defence`, value: td.defence }];
+  if (cover.defense > 0) guard.push({ side: 'defence', label: `cover (${cover.name.toLowerCase()})`, value: cover.defense });
+  if (cover.defense < 0) guard.push({ side: 'defence', label: `exposed (${cover.name.toLowerCase()})`, value: cover.defense });
+  const strong = guard.reduce((n, t) => n + t.value, 0) >= STRONG_DEFENCE;
+  const x = strong ? STRONG_DEFENCE_FACTOR : 1;
+  const doubled = strong ? `, doubled against a strong defence` : '';
   const tally: TallyLine[] = ranged
     ? [{ side: 'attack', label: `${attacker.name} fire`, value: ds.fire }]
     // Close combat (#73): the unit's full strength, falling by half the strength it has lost (rounded down).
@@ -300,7 +317,7 @@ export function combatTally(state: GameState, attacker: Unit, attackerHex: HexKe
   // Worn down (#73, and for fire too since #106): −1 for every WEAR_STEP points of strength lost.
   if (lost >= WEAR_STEP) tally.push({ side: 'attack', label: `worn down (lost ${lost} strength)`, value: -Math.floor(lost / WEAR_STEP) });
   if (ranged && range > FIRE_FULL_RANGE) tally.push({ side: 'attack', label: `range (${range} hexes)`, value: FIRE_FULL_RANGE - range });
-  if (ARC_BONUS[arc]) tally.push({ side: 'attack', label: `${arc} attack`, value: ARC_BONUS[arc] });
+  if (ARC_BONUS[arc]) tally.push({ side: 'attack', label: `${arc} attack${doubled}`, value: ARC_BONUS[arc] * x });
   if (!ranged && hasBridge(state.map, attackerHex, target.hex)) tally.push({ side: 'attack', label: 'across a bridge', value: BRIDGE_ATTACK });
   else if (!ranged && hasRiver(state.map, attackerHex, target.hex)) tally.push({ side: 'attack', label: 'across a river', value: RIVER_ATTACK });
   const height = elevationAt(state.map, attackerHex) - elevationAt(state.map, target.hex);
@@ -310,15 +327,9 @@ export function combatTally(state: GameState, attacker: Unit, attackerHex: HexKe
   if (height > 0) tally.push({ side: 'attack', label: `higher ground (${height} above${capNote})`, value: counts });
   if (height < 0) tally.push({ side: 'attack', label: `${ranged ? 'firing' : 'attacking'} uphill (${-height} below${capNote})`, value: counts });
   if (supporters > 0) {
-    tally.push({ side: 'attack', label: `support (${supporters} other unit${supporters === 1 ? '' : 's'} attacking it)`, value: Math.min(supporters * SUPPORT_BONUS, SUPPORT_MAX) });
+    tally.push({ side: 'attack', label: `support (${supporters} other unit${supporters === 1 ? '' : 's'} attacking it${doubled})`, value: Math.min(supporters * SUPPORT_BONUS, SUPPORT_MAX) * x });
   }
-  // Defence (#73): the target's own defence, one less against fire.
-  const td = stats(state, target);
-  tally.push(ranged
-    ? { side: 'defence', label: `${target.name} defence against fire`, value: td.defence + FIRE_DEFENCE_OFFSET }
-    : { side: 'defence', label: `${target.name} defence`, value: td.defence });
-  if (cover.defense > 0) tally.push({ side: 'defence', label: `cover (${cover.name.toLowerCase()})`, value: cover.defense });
-  if (cover.defense < 0) tally.push({ side: 'defence', label: `exposed (${cover.name.toLowerCase()})`, value: cover.defense });
+  tally.push(...guard);
   const attack = tally.filter((t) => t.side === 'attack').reduce((n, t) => n + t.value, 0);
   const defence = tally.filter((t) => t.side === 'defence').reduce((n, t) => n + t.value, 0);
   // Attrition (#72): half the margin, rounded up, so fights take more than one attack; and every attack does
@@ -656,13 +667,8 @@ function finishTurn(state: GameState, events: GameEvent[], conceded = false): vo
     if (inBattle(state, idx)) { next = idx; break; }
   }
   if (wrapped && state.events) state.events.deferred = [];
-  // Hold back lasts the round it's played in (#217): a new round starts in the seating order again, except that
-  // nobody moves twice in a row (#249): a player who ended the round after holding back doesn't lead the next.
-  if (wrapped) {
-    const order = nextRoundOrder(state, state.current);
-    state.order = order.every((x, i) => x === i) ? undefined : order;
-    next = order.find((i) => inBattle(state, i)) ?? next;
-  }
+  // Hold back changes the order for good (#259): a new round keeps it, so nobody moves twice in a row (#249).
+  if (wrapped) next = nextRoundOrder(state).find((i) => inBattle(state, i)) ?? next;
   const ownersAlive = inPlay(state);
   const hillWon = state.scenario === 'hill' && state.players.some((p) => state.scores[p.id] >= HILL_TARGET);
   if (ownersAlive.size <= 1 || hillWon || (wrapped && state.turn >= state.turnLimit)) {

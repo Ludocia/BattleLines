@@ -90,6 +90,12 @@ export function terrainTypeAt(map: GameMap, hex: HexKey): TerrainType {
   return map.terrain[row * map.cols + col];
 }
 
+/** The terrain of a town (#259): a village, or ruins where the map has no villages (as the world's roads count them). */
+export function townTerrain(map: GameMap): TerrainType {
+  if (map.kind === 'world') return map.clusters.some(([t]) => t === 'village') ? 'village' : 'ruins';
+  return map.terrain.includes('village') ? 'village' : 'ruins';
+}
+
 export function terrainAt(map: GameMap, hex: HexKey): Terrain {
   return TERRAIN[terrainTypeAt(map, hex)];
 }
