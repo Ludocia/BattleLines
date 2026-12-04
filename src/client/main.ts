@@ -561,6 +561,8 @@ function threatsFor(state: GameState, viewer: PlayerId): NonNullable<BoardContex
     return {
       byHex,
       twice,
+      // #262: everyone who moves before the viewer's next turn (or before the battle ends), named with a "Safe".
+      movers: again || after.finished ? [] : movers ? [...movers] : undefined,
       // #237: isolation shown on the map, not only in the info boxes.
       isolated: Object.fromEntries(after.units.filter((u) => u.owner === viewer && u.strength > 0).map((u) => [u.id, moraleTally(after, u).tally.find((t) => t.label.startsWith('isolated'))] as const)
         .filter(([, t]) => t).map(([id, t]) => [id, `${t!.label}: morale ${t!.value}`])),
@@ -826,6 +828,20 @@ function playScreen(game: Game, turn?: Turn, kept?: PlayerOrders): void {
       orders = checked.orders;
       const name = (id: string) => state.units.find((u) => u.id === id)?.name ?? id;
       message = `⚠ With ${ev ? cardName(ev.card, state.era) : 'no card'} in play, ${changed.length === 1 ? 'this order no longer stands' : 'these orders no longer stand'}, so ${changed.length === 1 ? 'it was' : 'they were'} dropped: ${changed.map(name).join(', ')}. Give ${changed.length === 1 ? 'it' : 'them'} again, or Undo to bring back every order as it was (changing the card back makes them stand again).`;
+    }
+    // #262: a unit the card brings lands on the hex where one of the player's moves was to end: that move would
+    // stop short (and its attack go from the wrong hex). Drop those orders and say so, naming the unit.
+    const landed = new Map((played?.events ?? []).filter((e): e is Extract<GameEvent, { type: 'reinforce' }> => e.type === 'reinforce' && e.owner === playerId(me)).map((e) => [e.hex, e]));
+    const blocked = Object.entries(orders ?? {}).filter(([, o]) => o.path.length && landed.has(o.path[o.path.length - 1]));
+    if (blocked.length) {
+      orders = Object.fromEntries(Object.entries(orders!).filter(([id]) => !blocked.some(([b]) => b === id)));
+      const unitName = (id: string) => state.units.find((u) => u.id === id)?.name ?? id;
+      const what = blocked.map(([id, o]) => {
+        const r = landed.get(o.path[o.path.length - 1])!;
+        return `${unitName(id)} (${state.units.find((u) => u.id === r.unit)?.name ?? 'a new unit'} arrives on the hex its move ended on)`;
+      });
+      const one = blocked.length === 1;
+      message = `${message ? `${message} ` : '⚠ '}The card brings a unit onto the hex where ${one ? 'a move of yours ended, so that order was' : 'moves of yours ended, so those orders were'} dropped${message ? ' as well' : ''} (${one ? 'the move' : 'each move'} would have stopped short): ${what.join('; ')}. Give ${one ? 'it a new order' : 'them new orders'}, or Undo to bring ${one ? 'it' : 'them'} back.`;
     }
   }
   mountBoard(app, {
