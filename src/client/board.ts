@@ -554,7 +554,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       blockTerrainBox(hex);
       if (cancel) { say(`⚠ Attack cancelled: ${unit.name} will not attack ${sideOf(here.owner)} ${here.name}. ${tapOrClick} it again to attack it, or Undo.`, true); return render(); } // #229
       say(cancel ? ''
-        : !weak(option) ? `${unit.name} will attack ${sideOf(here.owner)} ${here.name}: ${plural(option.hits, 'hit')}, ${tallyShort(option)}.${overkillNote(unit, here)}${joins(option)}${coachAttack(unit, option)}`
+        : !weak(option) ? `${unit.name} will attack ${sideOf(here.owner)} ${here.name}: ${plural(option.hits, 'hit')}, ${tallyShort(option)}.${moraleNow(here.id)}${overkillNote(unit, here)}${joins(option)}${coachAttack(unit, option)}`
           : `${unit.name} will ${option.ranged ? 'fire at' : 'attack'} ${sideOf(here.owner)} ${here.name}, ${weakWhy(option)}: ${tallyShort(option)}.${joins(option)}${coachAttack(unit, option)}`);
       return render();
     }
@@ -658,9 +658,22 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
 
   /** #172: an attack on an enemy the player's other attacks already destroy adds nothing; say so as it's ordered. */
   function overkillNote(u: OwnUnit, enemy: EnemyUnit): string {
-    const others = pvAttacks().filter((e) => !e.free && e.target === enemy.id && e.attacker !== u.id);
+    // #262: worked out again without this attack, as its support (+1 to each other attacker) may be what lets the
+    // others destroy the target: only when they still do, with the same flags and points, does it add nothing.
+    if (!ctx.preview) return '';
+    const o = toOrders();
+    if (o[u.id]?.target !== enemy.id) return '';
+    const { target: _t, hold: _h, ...rest } = o[u.id];
+    const withIt = ctx.preview(o);
+    const without = ctx.preview({ ...o, [u.id]: rest });
+    const gone = (p: TurnPreview) => p.events.some((e) => (e.type === 'destroyed' && e.unit === enemy.id) || (e.type === 'morale' && !e.held && e.unit === enemy.id));
+    const mine = (p: TurnPreview) => p.events.reduce((n, e) => n + (e.type === 'score' && e.player === ctx.me ? e.points : 0), 0);
+    if (!gone(without) || JSON.stringify(without.holders) !== JSON.stringify(withIt.holders) || mine(without) < mine(withIt)) return '';
+    const others = without.events.filter((e): e is AttackEvent => e.type === 'attack' && !e.free && e.target === enemy.id && e.attackerOwner === ctx.me);
+    if (!others.length) return '';
     const hits = others.reduce((n, e) => n + e.hits, 0);
-    return others.length && hits >= enemy.strength ? ` Your other ${others.length === 1 ? 'attack already destroys' : 'attacks already destroy'} it (${plural(hits, 'hit')} against strength ${enemy.strength}): this one adds nothing, so another target may be better.` : '';
+    const how = hits >= enemy.strength ? `${plural(hits, 'hit')} against strength ${enemy.strength}, without this one's support` : 'its morale breaks, even without this one\'s support';
+    return ` Your other ${others.length === 1 ? 'attack already destroys' : 'attacks already destroy'} it (${how}): this one adds nothing, so another target may be better.`;
   }
 
   /** Why a unit can't attack a given enemy this turn, even after moving (#165), in a sentence. */
@@ -901,7 +914,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const leaves = disengageNote(unit) + attackWhereNote(unit, r.hex); // #231: a free attack as it leaves an enemy's side, said with the order
     // #240: what kind of attack, and a second tap for another hex.
     const other = choices.length > 1 ? ` (${attackKind(o)}; place ${at + 1} of ${choices.length}: ${tapOrClick.toLowerCase()} ${enemy.name} again for ${at + 1 < choices.length ? `another, ${attackKind(choices[at + 1].option)}` : 'the choice of cancelling the attack'})` : ` (${attackKind(o)})`;
-    say(!weak(o) ? `${unit.name} will ${where} ${sideOf(enemy.owner)} ${enemy.name}${other}: ${plural(o.hits, 'hit')}, ${tallyShort(o)}.${overkillNote(unit, enemy)}${leaves}${moved}${at > 0 ? '' : path.length && wasEnd === r.hex ? ' It attacks from where you sent it.' : path.length ? ` ${danger === null ? 'The best place to attack from' : danger ? `The safest good place to attack from, though ${plural(danger, 'enemy', 'enemies')} could strike it there ${untilNext()}` : `The safest good place to attack from: no enemy can strike it there ${untilNext()}`}; move it elsewhere to change it.` : ''}${at > 0 ? '' : charge}${coachAttack(unit, o)}`
+    say(!weak(o) ? `${unit.name} will ${where} ${sideOf(enemy.owner)} ${enemy.name}${other}: ${plural(o.hits, 'hit')}, ${tallyShort(o)}.${moraleNow(enemy.id)}${overkillNote(unit, enemy)}${leaves}${moved}${at > 0 ? '' : path.length && wasEnd === r.hex ? ' It attacks from where you sent it.' : path.length ? ` ${danger === null ? 'The best place to attack from' : danger ? `The safest good place to attack from, though ${plural(danger, 'enemy', 'enemies')} could strike it there ${untilNext()}` : `The safest good place to attack from: no enemy can strike it there ${untilNext()}`}; move it elsewhere to change it.` : ''}${at > 0 ? '' : charge}${coachAttack(unit, o)}`
       : `${unit.name} will ${where} ${sideOf(enemy.owner)} ${enemy.name}${other}, ${weakWhy(o)} from anywhere it can reach: ${tallyShort(o)}.${none}${leaves}${moved}${charge}${danger ? ` ⚠ ${plural(danger, 'enemy', 'enemies')} could strike it there ${untilNext()}.` : ''}${coachAttack(unit, o)}`, !!charge);
   }
 
@@ -1618,7 +1631,18 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   function cardNote(e: CardEvent): string {
     if (!e.note) return '';
     if (e.card === 'weary' && e.note.endsWith('|weary')) return `${player(e.note.split('|')[0])?.name ?? 'the next player'}'s units move 1 hex less on their next turn`;
-    return e.effect ? e.note : `nothing happens: ${e.note}`;
+    return e.effect ? supplyNote(e) : `nothing happens: ${e.note}`;
+  }
+  /**
+   * #262: Supply's note is worked out when the card is played, which can be before a free attack later in the turn
+   * damages a unit: say that it describes the army at that moment, so the review doesn't contradict itself.
+   */
+  function supplyNote(e: CardEvent): string {
+    const note = e.note ?? '';
+    if (e.card !== 'supply' || !note.startsWith('no unit is damaged')) return note;
+    const name = player(e.player)?.name;
+    const whose = e.player === ctx.me ? 'your' : name ? `${name}'s` : 'their';
+    return `when the card was played, none of ${whose} units was damaged, so the army dug in${note.slice(note.indexOf(':'))}`;
   }
 
   /** What Hold back did (#191, #202), named for everyone: whose turn moved, and the order for this round (#217). */
@@ -1668,7 +1692,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         if (e.card === 'last') return `${who} played ${cardName(e.card, view.era)}: ${e.note?.startsWith('already last') ? `${who} moves last already, so it has no effect` : holdNote(e)}`; // #202, #249
         // #235: Weary troops lands on the next player.
         if (e.card === 'weary' && e.effect && e.note?.endsWith('|weary')) return `${who} played ${cardName(e.card, view.era)}: ${player(e.note.split('|')[0])?.name ?? 'the next player'}'s units move 1 hex less on their next turn.`;
-        if (e.note && e.effect) return `${who} played ${cardName(e.card, view.era)}: ${e.note}.`;
+        if (e.note && e.effect) return `${who} played ${cardName(e.card, view.era)}: ${supplyNote(e)}.`;
         return `${who} played ${cardName(e.card, view.era)}${e.note ? `, but nothing happens: ${e.note}` : `: ${cardTextFor(e.card, e.player)}`}`;
       }
       case 'idle': return `${player(e.player)?.name ?? 'The player'} gave no orders: all their units stayed where they were.`; // #205
@@ -1962,6 +1986,21 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   const pvMorale = (id: UnitId): MoraleEvent | undefined =>
     (pv?.events ?? []).find((e): e is MoraleEvent => e.type === 'morale' && e.unit === id);
 
+  /**
+   * #262: the morale check an attack's target makes after the turn's attacks (plain text), from a preview of the
+   * given orders: "1 hit" on a damaged unit read as little, when its morale then broke and scored 20.
+   */
+  function moraleAfter(targetId: UnitId, events: GameEvent[]): string {
+    if (events.some((e) => e.type === 'destroyed' && e.unit === targetId)) return '';
+    const m = events.find((e): e is MoraleEvent => e.type === 'morale' && e.unit === targetId);
+    if (!m) return '';
+    const pts = events.reduce((n, e) => n + (e.type === 'score' && e.reason === 'kill' && e.unit === targetId && e.player === ctx.me ? e.points : 0), 0);
+    return m.held ? ` It then checks morale and holds (${m.morale} beats ${m.losses}).`
+      : ` It then checks morale and breaks (${m.morale} does not beat ${m.losses}): it disbands${pts ? `, and you score ${pts}` : ''}.`;
+  }
+  /** The same for the orders as they stand now (the preview on screen may be from before the last order). */
+  const moraleNow = (targetId: UnitId): string => (ctx.preview ? moraleAfter(targetId, ctx.preview(toOrders()).events) : '');
+
   /** What the attacks on one unit add up to this turn. */
   function outcomeOn(targetId: UnitId): string {
     const on = pvAttacks().filter((e) => e.target === targetId);
@@ -2116,17 +2155,21 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     // #240: with attacks already ordered on it, what they would all do together, worked out by the rules engine
     // (each attacker adds support to the others), as the phone's hold shows.
     let together = '';
+    let morale = '';
     const already = pvAttacks().filter((e) => !e.free && e.target === enemy.id && e.attacker !== sel.id);
-    if (already.length && ctx.preview && orders[sel.id]?.target !== enemy.id) {
+    if (ctx.preview && orders[sel.id]?.target !== enemy.id) {
       const plan: Plan = later
         ? { path: later.hex === sel.hex ? [] : routeSteps(reachable(sel).routes, later.hex), ...(later.facing !== undefined ? { facing: later.facing } : {}), target: enemy.id }
         : { ...orders[sel.id], path: pathOf(sel.id), target: enemy.id };
       const events = ctx.preview({ ...toOrders(), [sel.id]: plan } as PlayerOrders).events;
-      const total = events.filter((e): e is AttackEvent => e.type === 'attack' && !e.free && e.target === enemy.id).reduce((n, e) => n + e.hits, 0);
-      const before = already.reduce((n, e) => n + e.hits, 0);
-      together = ` <b>With the ${plural(already.length, 'attack')} already ordered on it: ${plural(total, 'hit')} in all</b> (${before} now), strength ${enemy.strength} → ${Math.max(0, enemy.strength - total)}${total >= enemy.strength ? ': destroyed' : ''}.`;
+      morale = esc(moraleAfter(enemy.id, events)).replace('breaks', '<b>breaks</b>'); // #262: the morale check that follows
+      if (already.length) {
+        const total = events.filter((e): e is AttackEvent => e.type === 'attack' && !e.free && e.target === enemy.id).reduce((n, e) => n + e.hits, 0);
+        const before = already.reduce((n, e) => n + e.hits, 0);
+        together = ` <b>With the ${plural(already.length, 'attack')} already ordered on it: ${plural(total, 'hit')} in all</b> (${before} now), strength ${enemy.strength} → ${Math.max(0, enemy.strength - total)}${total >= enemy.strength ? ': destroyed' : ''}.`;
+      }
     }
-    return `${standsLine(enemy)}<div class="small"><b>If ${esc(sel.name)} ${later ? `moves to attack (${plural(later.steps, 'hex', 'hexes')}, to the hex ringed on the map${later.option.arc !== 'front' ? `, on its ${later.option.arc}` : ''})` : 'attacks'}:</b> it would ${how} for <b>${plural(o.hits, 'hit')}</b>${o.hits >= enemy.strength ? ', enough to destroy it' : ''} (${esc(tallyShort(o))}: ${esc(hitMath(o))}).${together}${leaves ? ` <span class="warn">${esc(leaves.trim())}</span>` : ''} ${tapOrClick} it to order.</div>`;
+    return `${standsLine(enemy)}<div class="small"><b>If ${esc(sel.name)} ${later ? `moves to attack (${plural(later.steps, 'hex', 'hexes')}, to the hex ringed on the map${later.option.arc !== 'front' ? `, on its ${later.option.arc}` : ''})` : 'attacks'}:</b> it would ${how} for <b>${plural(o.hits, 'hit')}</b>${o.hits >= enemy.strength ? ', enough to destroy it' : ''} (${esc(tallyShort(o))}: ${esc(hitMath(o))}).${together}${morale}${leaves ? ` <span class="warn">${esc(leaves.trim())}</span>` : ''} ${tapOrClick} it to order.</div>`;
   }
 
   /** Notes for the selected unit's info box (#39): its planned attack, warnings, and how to give orders. */
@@ -2336,7 +2379,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     });
     const droppedHtml = dropped.length ? `<p class="small warn">⚠ Dropped when you changed the card, and not given again: ${esc(andList(dropped))}. ${dropped.length === 1 ? 'That unit does' : 'Those units do'} nothing about it this turn.</p>` : '';
     // #248: the dangers first (they were read after Copy link), then what each unit was ordered to do, then the results.
-    return atRiskHtml() + `<p class="small">${plural(moving, 'unit')} with orders, ${myUnits().length - moving} staying put (no orders).</p>` + arrivalsHtml() + droppedHtml + ordersListHtml() + card + renderPreview() + overkill;
+    return atRiskHtml() + `<p class="small">${plural(moving, 'unit')} with orders, ${myUnits().length - moving} staying put (no orders).</p>` + arrivalsHtml() + droppedHtml + cancelledHtml() + ordersListHtml() + card + renderPreview() + overkill;
   }
 
   /**
@@ -2361,8 +2404,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       }
       if (o?.target) {
         const t = units().find((x) => x.id === o.target);
-        const ranged = pvAttacks().find((e) => e.attacker === u.id && !e.free)?.ranged;
-        parts.push(`${ranged ? 'fires at' : 'attacks'} ${esc(t ? `${sideOf(t.owner)} ${t.name}` : 'an enemy')}${o.hold ? ', then holds its hex' : ''}`);
+        const made = pvAttacks().find((e) => e.attacker === u.id && !e.free);
+        // #262: an attack that won't happen (a card took its range, its move stops short) isn't listed as made.
+        if (!pv || made) parts.push(`${made?.ranged ? 'fires at' : 'attacks'} ${esc(t ? `${sideOf(t.owner)} ${t.name}` : 'an enemy')}${o.hold ? ', then holds its hex' : ''}`);
+        else parts.push(`<span class="warn">won't attack ${esc(t ? `${sideOf(t.owner)} ${t.name}` : 'its target')}: ${esc(noAttackWhy(u))}</span>`);
       } else if (o?.facing !== undefined || path.length) {
         const f = pv?.endFacing[u.id] ?? o?.facing;
         if (f !== undefined) parts.push(`${path.length ? 'ends ' : ''}facing ${FACING_NAMES[f]} ${FACING_ARROWS[f]}`);
@@ -2371,6 +2416,25 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       return `<li>${esc(u.name)}: ${parts.join(', ')}.${lonely}</li>`;
     });
     return rows.length ? `<ul class="small orders-list">${rows.join('')}</ul>` : '';
+  }
+
+  /** #262: why a unit ordered to attack makes no attack in the preview, in a few words. */
+  function noAttackWhy(u: OwnUnit): string {
+    if (pv?.events.some((e) => e.type === 'destroyed' && e.unit === u.id)) return 'it is destroyed first';
+    if (fogged(u)) return `${cardName('fog', view.era)} limits its fire to ${plural(FOG_MAX_RANGE, 'hex', 'hexes')}, and the target is out of reach`;
+    const path = pathOf(u.id);
+    if (path.length && pv?.endHex[u.id] !== path[path.length - 1]) return 'its move stops short, out of reach of the target';
+    return 'the target is out of reach from where it stands';
+  }
+
+  /** #262: the attacks ordered that won't be made because of the cards in force (Fog), said as cancelled by the card. */
+  function cancelledHtml(): string {
+    if (!pv) return '';
+    const lost = myUnits().filter((u) => orders[u.id]?.target && fogged(u) && !pvAttacks().some((e) => e.attacker === u.id && !e.free));
+    if (!lost.length) return '';
+    const names = lost.map((u) => { const t = units().find((x) => x.id === orders[u.id]!.target); return `${u.name}'s on ${t ? `${sideOf(t.owner)} ${t.name}` : 'its target'}`; });
+    const mine = ctx.played?.card === 'fog' && !ctx.played.discard ? 'Your card' : 'The card in force';
+    return `<p class="small warn">⚠ ${mine}, ${esc(cardName('fog', view.era))}, cancels ${lost.length === 1 ? 'this attack' : 'these attacks'} (fire reaches at most ${plural(FOG_MAX_RANGE, 'hex', 'hexes')}): ${esc(andList(names))}. Give ${lost.length === 1 ? 'that unit' : 'those units'} new orders, or ${lost.length === 1 ? 'it does' : 'they do'} nothing.</p>`;
   }
 
   /**
