@@ -358,7 +358,7 @@ and some a lot:
 | **Supply wagons** (Supply trucks in the Second World War) | 2 of 18 | 2 of 17 | your army | instant | Each of your damaged units regains 1 strength. If none is damaged, your units dig in instead: +1 defence until your next turn ends. |
 | **Rain** | 1 of 18 | 2 of 17 | the battlefield | 2 of your turns | Rivers flood, so no unit can ford one (bridges still cross), and marsh costs 1 more to enter. For everyone, until your next turn ends; it replaces other weather. |
 | **Fog** | 1 of 18 | 1 of 17 | the battlefield | 2 of your turns | No unit can fire further than 2 hexes. For everyone, until your next turn ends; it replaces other weather. |
-| **Reinforcements** | 2 of 18 | 3 of 17 | your army | instant | Two units join you, in the nearest free town to your army: the two cheapest of your army. If you are last in points (a tie counts, unless everyone is level), one is the dearest unit of up to 30 points instead. |
+| **Reinforcements** | 2 of 18 | 3 of 17 | your army | instant | Two units join you, in the free town nearest the centre of your army (keep your army round a town to have them close): the two cheapest of your army. If you are last in points (a tie counts, unless everyone is level), one is the dearest unit of up to 30 points instead. |
 | **Hold back** | 2 of 18 | 2 of 17 | the turn order | this round | You wait: the others move first, and your turn comes at the end of this round. From now on you move last in every round, until someone else holds back. If you move last already, it has no effect, so the last player may keep it to take last place back. |
 <!-- /generated -->
 
