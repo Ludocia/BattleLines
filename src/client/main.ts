@@ -15,7 +15,7 @@ import {
 } from '../shared/game.js';
 import { LinkError } from '../shared/link.js';
 import { newSecret, codeFor, commitmentOf, handRoot } from '../shared/keys.js';
-import { mustDraw, turnOrder, handOf, asIfPlayed, inLastPlace, nextPlayerAfter, nextRoundOrder, HAND_MAX, CARDS as EVENT_CARDS, cardName, DECK_NAMES } from '../shared/events.js';
+import { mustDraw, turnOrder, handOf, asIfPlayed, inLastPlace, nextPlayerAfter, nextRoundOrder, HAND_MAX, CARDS as EVENT_CARDS, cardName, DECK_NAMES, FOG_MAX_RANGE } from '../shared/events.js';
 import { randomBattleName, randomPlayerName } from '../shared/names.js';
 import { distance } from '../shared/hex.js';
 import type { CardEvent, CardPlay, GameEvent, GameState, PlayerId, PlayerOrders } from '../shared/types.js';
@@ -771,10 +771,12 @@ function cardHint(state: GameState, card: string, names: string[] = []): string 
     return next === null ? 'No player moves after you this battle, so it would do nothing.' : `It lands on ${state.players[next].id === me ? 'you' : playerName(state, next)}: their units move 1 hex less on their next turn.`;
   }
   if (card === 'rain' || card === 'fog') { // #241: how long, and what it replaces
+    // #263: Fog is no protection: it caps the range, and enemies can still close in.
+    const cover = card === 'fog' ? `No protection: enemies can still close in to ${FOG_MAX_RANGE} hexes and fire, or attack in close combat.` : '';
     const w = state.events?.active.find((a) => EVENT_CARDS[a.card]?.weather);
-    if (!w) return ''; // #248: the card's own text says how long it lasts
+    if (!w) return cover; // #248: the card's own text says how long it lasts
     const whose = w.owner === me ? 'yours' : `${playerName(state, state.players.findIndex((x) => x.id === w.owner))}'s`;
-    return w.card === card ? `${cardName(card, state.era)} (${whose}) is in force already: playing it starts it again.` : `It ends ${cardName(w.card, state.era)} (${whose}), in force now${w.owner === me ? ', which you may want to keep' : ''}.`;
+    return (w.card === card ? `${cardName(card, state.era)} (${whose}) is in force already: playing it starts it again.` : `It ends ${cardName(w.card, state.era)} (${whose}), in force now${w.owner === me ? ', which you may want to keep' : ''}.`) + (cover ? ` ${cover}` : '');
   }
   if (card === 'last') {
     const order = turnOrder(state);
@@ -782,7 +784,7 @@ function cardHint(state: GameState, card: string, names: string[] = []): string 
     // #241: where you'd end up, when someone else holds back too.
     const held = rest.filter((i) => state.events?.deferred.includes(i));
     const tail = held.length ? ` You would move after ${held.map((i) => playerName(state, i)).join(' and ')}, who held back already.` : '';
-    return rest.length ? `You would give no orders now: your turn moves to the end of this round, so you move last.${tail}${holdBackNote(state, names)}` : 'You move last already, so Hold back would have no effect: give orders now as usual. Keep it to take last place back if another player holds back, or discard it for a unit.';
+    return rest.length ? `You would give no orders now: your turn moves to the end of this round, so you move last, and you play no other card on that turn.${tail}${holdBackNote(state, names)}` : 'You move last already, so Hold back would have no effect: give orders now as usual. Keep it to take last place back if another player holds back, or discard it for a unit.';
   }
   return '';
 }
