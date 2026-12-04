@@ -1842,7 +1842,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const holds = !view.objectives.length ? '' : view.scenario === 'hold'
       ? ''
       : ' You <b>hold</b> an objective when one of your units stands on it with no enemy next to it.';
-    const end = view.scenario === 'hill' ? '' : ` The battle ends after round ${ctx.turnLimit}. Nobody is knocked out: a player with no units left still draws cards, and a discard or Reinforcements brings new units. The most points wins; a player who concedes can't win.`;
+    const end = view.scenario === 'hill' ? '' : ` The battle ends after round ${ctx.turnLimit}. ${view.events ? 'Nobody is knocked out: a player with no units left still draws cards, and a discard or Reinforcements brings new units.' : 'With no event cards, a player who loses every unit gets no more: they can only pass their turns or concede.'} The most points wins; a player who concedes can't win.`;
     return `<p><b>${esc(sc.name)}:</b> ${esc(sc.description)}${holds}${end}</p>`;
   }
   function openHowToWin(): void {
@@ -2096,8 +2096,11 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const m = events.find((e): e is MoraleEvent => e.type === 'morale' && e.unit === targetId);
     if (!m) return '';
     const pts = events.reduce((n, e) => n + (e.type === 'score' && e.reason === 'kill' && e.unit === targetId && e.player === ctx.me ? e.points : 0), 0);
-    return m.held ? ` It then checks morale and holds (${m.morale} beats ${m.losses}).`
-      : ` It then checks morale and breaks (${m.morale} does not beat ${m.losses}): it disbands${pts ? `, and you score ${pts}` : ''}.`;
+    // Playtest 18: name the unit, so "breaks" isn't read as the attacker's.
+    const who = units().find((u) => u.id === targetId);
+    const name = who ? `${sideOf(who.owner)} ${who.name}` : 'The target';
+    return m.held ? ` ${name} then checks morale and holds (${m.morale} beats ${m.losses}).`
+      : ` ${name} then checks morale and breaks (${m.morale} does not beat ${m.losses}): it disbands${pts ? `, and you score ${pts}` : ''}.`;
   }
   /** The same for the orders as they stand now (the preview on screen may be from before the last order). */
   const moraleNow = (targetId: UnitId): string => (ctx.preview ? moraleAfter(targetId, ctx.preview(toOrders()).events) : '');
@@ -2320,7 +2323,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const round = view.finished ? 'Final position' : ctx.round === 0 ? 'Turn 0: deployment' : `Round ${ctx.round} of ${ctx.turnLimit}${last}`;
     const majors = [
       ...(ctx.intro?.play ? [`<button data-play data-major>${esc(ctx.intro.play)}</button>`] : []),
-      ...(canOrder() ? ['<button data-action="end-turn" data-major>End turn</button>'] : []),
+      // Playtest 18: a player with no units still ends their turn (to pass), as in a battle with no event cards.
+      ...(ctx.mode === 'orders' ? ['<button data-action="end-turn" data-major>End turn</button>'] : []),
       ...(ctx.actions ?? []).map((a) => `<button data-action-id="${esc(a.id)}" data-major>${esc(a.label)}</button>`),
       ...(view.finished ? ['<button class="secondary" data-result data-major>Result</button>'] : []), // #78
     ];

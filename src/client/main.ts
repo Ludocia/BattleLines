@@ -473,7 +473,10 @@ function outLine(game: Game): string {
   const { state, link } = game;
   if (state.phase !== 'battle') return '';
   const me = state.players[state.current];
-  return state.units.some((u) => u.owner === me.id && u.strength > 0) ? '' : `${link.players[state.current]} has no units left: discarding a card, or playing Reinforcements, brings new ones. `;
+  if (state.units.some((u) => u.owner === me.id && u.strength > 0)) return '';
+  // Playtest 18: with no event cards there is no way back; say so, and what is left to do.
+  return state.events ? `${link.players[state.current]} has no units left: discarding a card, or playing Reinforcements, brings new ones. `
+    : `${link.players[state.current]} has no units left, and with no event cards in this battle there is no way to get more: end the turn to pass, or concede. `;
 }
 
 /** Someone opened a game link: show the battlefield and whose turn it is. */

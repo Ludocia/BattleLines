@@ -324,7 +324,8 @@ brown high ground.
    - In **King of the Hill** they score nothing: only the hill counts.
 7. **Nobody is knocked out.** A player whose units are all gone stays in the battle: they still take their
    turns, draw and play cards, and score for their flags, and a discard or Reinforcements brings them new
-   units.
+   units. In a battle with **no event cards** there is no way to get more: such a player can only end their
+   turns (to pass) or concede.
    **Conceding**: on your turn you may concede instead of giving orders. Your army leaves the field (its
    units are gone, and score nothing for anyone). A player who concedes **can't win**: they don't keep their points. With one other army left, the battle ends; with more, it goes
    on without you.
