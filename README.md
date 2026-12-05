@@ -94,7 +94,7 @@ named on the map, and in games of three or more the bar numbers the players in t
    and plays their turn. Each link starts with whose turn it is, for example `…/#Deploy-Cara/…` or `…/#Round3-Bob/…`.
 6. **Win.** The scenario decides how points are scored: **Hold the Field**, **King of the Hill**,
    **Annihilation**, **Capture the Flags** or **Decisive Ground** (see the [rules](https://ludocia.github.io/BattleLines/rules.html#9-scenarios-scoring-and-the-end-of-the-battle)).
-   Bringing down an enemy unit scores too: in most scenarios, more for a weaker army (by the value of its units on the field) picking off a stronger one's units.
+   Bringing down an enemy unit scores too: in most scenarios, more the bigger the unit is beside your own army on the field, so an underdog picking off a dear unit scores most.
    After the attacks, your strongest attacker next to a beaten enemy advances into its hex, and an enemy that
    lost more than three quarters of its strength is pushed back a hex. The battle ends after the last round,
    or when only one army is left, and the player with the most points wins. A player whose units are all gone is

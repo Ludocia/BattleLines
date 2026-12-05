@@ -1714,10 +1714,10 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
 
   function scoreWhy(e: Extract<GameEvent, { type: 'score' }>): string {
     if (e.reason === 'kill') {
-      // Which unit earned it (#197), and the two armies' values (#270): a weaker army picking off a stronger one's units scores more.
+      // Which unit earned it (#197), and what it was worth beside the scorer's army (#270): the bigger the share, the more it scores.
       const lost = unitDesc(e.unit ?? null, e.unitOwner ?? '', e.unitType);
-      const armies = e.lostArmy !== undefined && e.byArmy !== undefined
-        ? ` (${sideOf(e.unitOwner ?? '')} army ${e.lostArmy} points on the field, ${sideOf(e.player)} ${e.byArmy})` : '';
+      const worth = e.unitType ? view.datasheets[e.unitType]?.points : undefined;
+      const armies = worth !== undefined && e.byArmy !== undefined ? ` (${worth} points, against ${sideOf(e.player)}'s ${e.byArmy} on the field)` : '';
       if (!e.by) return `for ${lost}${armies}`;
       const by = view.names[e.by] ?? 'a unit';
       return `for ${lost}, brought down by ${by}${armies}`;

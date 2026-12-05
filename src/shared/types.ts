@@ -295,8 +295,7 @@ export interface ScoreEvent {
   unit?: UnitId;
   unitOwner?: PlayerId;
   unitType?: string;
-  /** For 'kill' (#270): the two armies' values on the field as the turn began, the losing one's and the scorer's. */
-  lostArmy?: number;
+  /** For 'kill' (#270): the scorer's army's value on the field as the turn began. */
   byArmy?: number;
   /** For 'kill' (#197): the unit credited, the one that did the most to it, and its type. */
   by?: UnitId;

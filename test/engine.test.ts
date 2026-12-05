@@ -1370,19 +1370,20 @@ test('after combat: a unit losing more than three quarters of its strength is pu
   if (one <= PUSHBACK_SHARE * 6) assert.equal(light.events.some((e) => e.type === 'pushback'), false);
 });
 
-test('kill points: in proportion to the armies\' values on the field, at least 1, and not in King of the Hill (#174, #175, #270)', () => {
+test('kill points: the unit\'s share of the scorer\'s army on the field, at least 1, and not in King of the Hill (#174, #175, #270)', () => {
   const s = openState();
-  assert.equal(killPoints(150, 50), 3, 'a weaker army picking off a stronger one\'s unit scores more');
-  assert.equal(killPoints(50, 150), 1, 'at least 1');
-  assert.equal(killPoints(100, 100), 1);
-  // p0: a 15-point scout. p1: a 40-point heavy and a 20-point infantry, 60 points as the turn begins.
+  assert.equal(killPoints(25, 100), 1, 'even armies');
+  assert.equal(killPoints(25, 50), 2, 'an underdog scores more for the same unit');
+  assert.equal(killPoints(40, 50), 3, 'and more for a dear one');
+  assert.equal(killPoints(25, 150), 1, 'at least 1');
+  // p0: a 15-point scout (its whole army). p1: a 40-point heavy and a 20-point infantry.
   s.units = [unit('a', 'p0', 'scout', '5,5', { facing: facingToward('5,5', '6,5') }), unit('z', 'p1', 'heavy', '6,5', { strength: 1, facing: 3 }), unit('far', 'p1', 'infantry', '15,11')];
   const r = play(s, 0, { a: { path: [], target: 'z' } });
   const kills = scoreEvents(r.events).filter((e) => e.reason === 'kill');
-  assert.deepEqual(kills.map((e) => [e.player, e.points, e.lostArmy, e.byArmy]), [['p0', Math.round(60 / 15), 60, 15]], 'the armies, not the units');
-  // The same kill by a strong army scores 1.
+  assert.deepEqual(kills.map((e) => [e.player, e.points, e.byArmy]), [['p0', Math.round(4 * 40 / 15), 15]], 'the heavy beside the scorer\'s 15-point army');
+  // The same kill by a strong army (15 + 40 + 40 points) scores 4 × 40 / 95, rounded: 2.
   s.units.push(unit('big', 'p0', 'heavy', '1,1'), unit('big2', 'p0', 'heavy', '1,3'));
-  assert.equal(scoreEvents(play(s, 0, { a: { path: [], target: 'z' } }).events).find((e) => e.reason === 'kill')!.points, 1);
+  assert.equal(scoreEvents(play(s, 0, { a: { path: [], target: 'z' } }).events).find((e) => e.reason === 'kill')!.points, Math.round(4 * 40 / 95));
   s.units = s.units.slice(0, 3);
   const hill = openState(2, 'hill');
   hill.units = s.units;

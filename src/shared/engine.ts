@@ -575,7 +575,8 @@ function resolveScoring(state: GameState, scorer: PlayerId, events: GameEvent[],
     }
   }
   // Other scenarios but King of the Hill (#174, #175): a unit destroyed or broken scores for whoever brought it
-  // down, in proportion to the two armies' values on the field (#270), so a weaker army picking off a stronger one's units scores more.
+  // down, by the unit's value beside the scorer's own army on the field (#270): what the kill does for the scorer's
+  // odds, so an underdog picking off a dear unit scores most.
   if (state.scenario !== 'annihilation' && state.scenario !== 'hill') {
     for (const e of events) {
       const lost = e.type === 'destroyed' || (e.type === 'morale' && !e.held) ? e : null;
@@ -590,19 +591,21 @@ function resolveScoring(state: GameState, scorer: PlayerId, events: GameEvent[],
       }
       const killer = [...dealt.entries()].sort((p, q) => q[1].hits - p[1].hits || p[0].localeCompare(q[0]))[0];
       if (!killer) continue;
-      const lostArmy = field[lost.owner] ?? 0;
       const byArmy = field[killer[1].owner] ?? 0;
-      score({ player: killer[1].owner, points: killPoints(lostArmy, byArmy), reason: 'kill', unit: lost.unit, unitOwner: lost.owner, unitType: lost.unitType, by: killer[0], byType: killer[1].type, lostArmy, byArmy });
+      const points = killPoints(state.datasheets[lost.unitType]?.points ?? 0, byArmy);
+      score({ player: killer[1].owner, points, reason: 'kill', unit: lost.unit, unitOwner: lost.owner, unitType: lost.unitType, by: killer[0], byType: killer[1].type, byArmy });
     }
   }
 }
 
+/** #270: kill points are the unit's value as a share of the scorer's army, times this (PLACEHOLDER). */
+export const KILL_SCALE = 4;
 /**
- * Points for bringing down an enemy unit outside Annihilation (#175, #270): the value of the army that lost it over
- * the value of the army that brought it down, each on the field at the start of the turn, rounded, and at least 1.
- * Even armies score 1 a unit; a 50-point army picking off a unit of a 150-point one scores 3.
+ * Points for bringing down an enemy unit outside Annihilation (#175, #270): how much the kill improves the scorer's
+ * odds, measured as the unit's value as a share of the scorer's own army on the field at the start of the turn,
+ * times KILL_SCALE, rounded, and at least 1. A 25-point unit: 1 for a 100-point army, 2 for a 50-point one.
  */
-export const killPoints = (lostArmy: number, byArmy: number) => Math.max(1, Math.round(lostArmy / Math.max(1, byArmy)));
+export const killPoints = (unitValue: number, ownArmy: number) => Math.max(1, Math.round(KILL_SCALE * unitValue / Math.max(1, ownArmy)));
 
 /** Each army's value on the field (#270): the points of its units still standing. */
 export function fieldValues(state: GameState): Record<PlayerId, number> {
