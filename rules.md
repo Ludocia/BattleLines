@@ -6,7 +6,7 @@ battlefield, and there are no dice: the page shows exactly what your orders will
 turn. These rules describe the game as it plays on the [live site](https://ludocia.github.io/BattleLines/).
 
 <!-- generated:version -->
-These rules are version **34**, the same as the game's link version: a link from another version won't open. If one doesn't, reload the page first, in case your browser kept an older copy of the game; if it still won't, the game was started under earlier rules; start a new one, as the rules are still being playtested and change often.
+These rules are version **35**, the same as the game's link version: a link from another version won't open. If one doesn't, reload the page first, in case your browser kept an older copy of the game; if it still won't, the game was started under earlier rules; start a new one, as the rules are still being playtested and change often.
 <!-- /generated -->
 
 The numbers in these rules are placeholders while the game is being playtested, and will change.
@@ -293,11 +293,11 @@ brown high ground.
 <!-- generated:scenarios -->
 | Scenario | How to win |
 | --- | --- |
-| **Hold the Field** | Objectives round the centre of the battle. End a unit's move on an objective to plant your flag there; it stays, even when the unit leaves, until an enemy unit ends its move there. At the end of each of your turns, each of your flags scores for you: 1 a round in the first third of the battle, 2 in the second, 3 in the last. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one. |
+| **Hold the Field** | Objectives round the centre of the battle. End a unit's move on an objective to plant your flag there; it stays, even when the unit leaves, until an enemy unit ends its move there. At the end of each of your turns, each of your flags scores for you: 1 a round in the first third of the battle, 2 in the second, 3 in the last. Bringing down an enemy unit scores too: more for a weaker army picking off units of a stronger one. |
 | **King of the Hill** | One objective at the centre. At the end of your turn, if you hold it, you score 1: the first to 5 wins at once. |
 | **Annihilation** | No objectives. Score the point value of every enemy unit you destroy, or that breaks and disbands. |
-| **Capture the Flags** | Each player has a flag in front of their starting zone. At the end of your turn, you score 2 for each enemy flag you hold. Bringing down an enemy unit scores too: more for a weaker unit beating a stronger one. |
-| **Decisive Ground** | Objectives round the centre of the battle, scored only when the battle ends: each player scores 1 for each objective they hold. Bringing down an enemy unit scores at once: more for a weaker unit beating a stronger one. |
+| **Capture the Flags** | Each player has a flag in front of their starting zone. At the end of your turn, you score 2 for each enemy flag you hold. Bringing down an enemy unit scores too: more for a weaker army picking off units of a stronger one. |
+| **Decisive Ground** | Objectives round the centre of the battle, scored only when the battle ends: each player scores 1 for each objective they hold. Bringing down an enemy unit scores at once: more for a weaker army picking off units of a stronger one. |
 <!-- /generated -->
 
 2. **Flags (Hold the Field).** A unit that **ends its move** on an objective plants its side's flag
@@ -325,9 +325,11 @@ brown high ground.
 6. **Units brought down.** A unit counts when it is destroyed or breaks. Units lost on your turn score for
    you; one of your units destroyed by a free attack as it disengages scores for that enemy.
    - In **Annihilation** each scores its full point value.
-   - In **Hold the Field**, **Capture the Flags** and **Decisive Ground** each scores the lost unit's point
-     value divided by the value of the unit that did the most to it this turn, rounded, and at least 1: so a
-     cheap unit that brings down a dear one scores more (a 15-point unit bringing down a 40-point one scores 3).
+   - In **Hold the Field**, **Capture the Flags** and **Decisive Ground** each scores for the player whose unit
+     did the most to it this turn: the value of the army that lost it divided by the value of the army that
+     brought it down, rounded, and at least 1. An army's value is the points of its units on the field as the
+     turn begins. So a weaker army picking off a stronger one's units scores more: even armies score 1 a unit,
+     and an army worth 50 bringing down a unit of an army worth 150 scores 3. Which units they are doesn't matter.
    - In **King of the Hill** they score nothing: only the hill counts.
 7. **Nobody is knocked out.** A player whose units are all gone stays in the battle: they still take their
    turns, draw and play cards, and score for their flags, and a discard or Reinforcements brings them new

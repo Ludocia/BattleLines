@@ -11,7 +11,7 @@ import type { AttackOption, TurnPreview, Threat } from '../shared/engine.js';
 import type { Army, Deployment, Placement } from '../shared/setup.js';
 import { SCENARIOS, CENTRE, directionName, holdFlagPoints, flagStageStarts, boxedIn, fordBound } from '../shared/setup.js';
 import { CARDS, cardName, FOG_MAX_RANGE } from '../shared/events.js';
-import { FIRE_DEFENCE_OFFSET, MIN_HITS, HIT_DIVISOR, SUPPORT_MAX, MAIN_BODY_RANGE } from '../shared/engine.js';
+import { FIRE_DEFENCE_OFFSET, MIN_HITS, HIT_DIVISOR, SUPPORT_MAX, MAIN_BODY_RANGE, RALLY_RANGE } from '../shared/engine.js';
 /** How support adds up (#73), for the threat totals (#168). */
 const SUPPORT_NOTE = `+1 support for each other attacker, up to +${SUPPORT_MAX}`;
 import type { Datasheet, CardEvent } from '../shared/types.js';
@@ -1714,12 +1714,13 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
 
   function scoreWhy(e: Extract<GameEvent, { type: 'score' }>): string {
     if (e.reason === 'kill') {
-      // Which unit earned it, and the points of both (#197): the dearer the unit brought down, the more it scores.
-      const pts = (t?: string) => (t ? view.datasheets[t]?.points : undefined);
+      // Which unit earned it (#197), and the two armies' values (#270): a weaker army picking off a stronger one's units scores more.
       const lost = unitDesc(e.unit ?? null, e.unitOwner ?? '', e.unitType);
-      if (!e.by) return `for ${lost}`;
+      const armies = e.lostArmy !== undefined && e.byArmy !== undefined
+        ? ` (${sideOf(e.unitOwner ?? '')} army ${e.lostArmy} points on the field, ${sideOf(e.player)} ${e.byArmy})` : '';
+      if (!e.by) return `for ${lost}${armies}`;
       const by = view.names[e.by] ?? 'a unit';
-      return `for ${lost} (${pts(e.unitType)} points), brought down by ${by} (${pts(e.byType)} points)`;
+      return `for ${lost}, brought down by ${by}${armies}`;
     }
     const i = e.hex ? view.objectives.indexOf(e.hex) : -1;
     const owner = i >= 0 ? view.objectiveOwners[i] : null;
@@ -2371,6 +2372,47 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   }
 
   /**
+   * #272: what a unit is, for the info box over a Place button: a line on what it's good for, worked out from its
+   * numbers beside the rest of its army, then its stats.
+   */
+  function unitBrief(type: string): string {
+    const u = army?.units[type];
+    if (!u) return '';
+    const all = Object.values(army!.units);
+    const most = (k: keyof Datasheet) => all.filter((x) => x[k] === Math.max(...all.map((y) => y[k] as number))).length < all.length && u[k] === Math.max(...all.map((y) => y[k] as number));
+    const traits: string[] = [];
+    traits.push(u.range > 1 ? `fires up to ${u.range} hexes` : 'fights only in close combat');
+    if (most('move')) traits.push('the fastest of your army');
+    if (most('strength')) traits.push('the strongest in close combat');
+    if (u.range > 1 && most('range')) traits.push('the longest reach');
+    if (most('defence')) traits.push('the hardest to hurt');
+    if (most('morale')) traits.push('the steadiest');
+    if (u.climb > 1) traits.push(`climbs ${u.climb} levels a step`);
+    if (u.rally) traits.push(`rallies friends within ${RALLY_RANGE} hexes (+${u.rally} morale)`);
+    const line = traits.join('; ');
+    const stat = (k: string, v: string | number, why: string) => `<tr><td>${k}</td><td><b>${v}</b></td><td class="small">${why}</td></tr>`;
+    return `<div class="info-head"><span class="counter mini">${esc(u.code)}</span><b>${esc(u.name)}</b><span class="small">${u.points} points</span></div>
+      <div class="small">${esc(line.charAt(0).toUpperCase() + line.slice(1))}.</div>
+      <table class="brief">${stat('Move', u.move, 'hexes a turn on open ground')}${stat('Strength', u.strength, 'its attack in close combat, and the hits it can take')}${stat('Defence', u.defence, `${u.defence + FIRE_DEFENCE_OFFSET} against fire, plus cover`)}${u.range > 1 ? stat('Fire', u.fire, `up to ${u.range} hexes`) : stat('Fire', '–', 'close combat only')}${stat('Morale', u.morale, 'how well it holds when badly hurt')}</table>`;
+  }
+  // One box for the page, kept from screen to screen (each screen draws the board afresh).
+  const chipInfo = document.querySelector<HTMLDivElement>('.chip-info') ?? document.body.appendChild(Object.assign(document.createElement('div'), { className: 'infobox chip-info' }));
+  chipInfo.hidden = true;
+  function showChipInfo(chip: HTMLElement | null): void {
+    const html = chip?.dataset.type ? unitBrief(chip.dataset.type) : '';
+    if (!chip || !html) { chipInfo.hidden = true; return; }
+    chipInfo.innerHTML = html;
+    chipInfo.hidden = false;
+    const r = chip.getBoundingClientRect();
+    const w = chipInfo.offsetWidth;
+    const h = chipInfo.offsetHeight;
+    const left = Math.max(8, Math.min(r.left, innerWidth - w - 8));
+    const below = r.bottom + 6 + h <= innerHeight;
+    chipInfo.style.left = `${left + scrollX}px`;
+    chipInfo.style.top = `${(below ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + scrollY}px`;
+  }
+
+  /**
    * Deploying (#101): the army's units as a row of buttons right by the map, so choosing the next unit to
    * place doesn't mean scrolling down to the list on a phone. The list below keeps the full stats.
    */
@@ -2380,7 +2422,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const used = spent();
     return `<span class="small">Place:</span>${Object.entries(army.units).map(([type, u]) => {
       const n = placements.filter((pl) => pl.type === type).length;
-      return `<button class="chip${placing === type ? ' on' : ''}" data-action="place" data-type="${esc(type)}" ${used + u.points <= d.pointLimit ? '' : 'disabled'} title="${esc(u.name)}, ${u.points} points">`
+      // #272: not disabled but marked so, so a hover still shows what the unit is.
+      return `<button class="chip${placing === type ? ' on' : ''}${used + u.points <= d.pointLimit ? '' : ' off'}" data-action="place" data-type="${esc(type)}" ${used + u.points <= d.pointLimit ? '' : 'aria-disabled="true"'}>`
         + `<b>${esc(u.code)}</b> ${esc(u.name)} <span class="small">${u.points}</span><span class="small count">${n ? `×${n}` : ''}</span></button>`;
       // Nothing here changes width as units are placed (#129): the count has a fixed slot and the points left
       // a line of their own, so the bar never re-wraps and pushes the map down under the player's finger.
@@ -3358,12 +3401,15 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       placements = [];
       placing = null;
       render();
+      // #271: the map was hidden while choosing: frame the starting zone now it shows, from the top of the page.
+      window.scrollTo(0, 0);
+      openingView();
       // #263: on a phone held sideways, the unit buttons and the map then fill the screen together.
       if (shortScreen()) window.scrollBy(0, app.querySelector('.mapcol')?.getBoundingClientRect().top ?? 0);
       return;
     }
     if (action === 'army-change') {
-      const change = () => { army = null; placements = []; placing = null; selected = null; render(); };
+      const change = () => { army = null; placements = []; placing = null; selected = null; render(); window.scrollTo(0, 0); };
       if (!placements.length) return change();
       // Placed units would be lost (#86): ask first.
       const dlg = openDialog('Change army?', `<p>The ${plural(placements.length, 'unit')} you've placed will be removed, and you'll choose an army again.</p>
@@ -3372,7 +3418,13 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       return;
     }
     if (action === 'place') {
-      const type = target.closest<HTMLElement>('[data-type]')!.dataset.type!;
+      const chip = target.closest<HTMLElement>('[data-type]')!;
+      const type = chip.dataset.type!;
+      if (chip.getAttribute('aria-disabled') === 'true') { // #272: too dear for the points left: say so, and show what it is
+        say(`Not enough points left for ${view.datasheets[type]?.name ?? 'that unit'}: take a unit off to make room.`);
+        if (touch) showChipInfo(chip);
+        return;
+      }
       placing = type; // clicking the active button keeps it active (#138)
       return render();
     }
@@ -3386,6 +3438,15 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   };
   side.addEventListener('click', onPanelClick);
   placebar.addEventListener('click', onPanelClick);
+  // #272: hovering over a Place button shows what the unit is; on a touch screen, tapping it does (see renderPlacebar's caller).
+  placebar.addEventListener('pointerover', (ev) => { if (ev.pointerType === 'mouse') showChipInfo((ev.target as Element).closest<HTMLElement>('.chip[data-type]')); });
+  placebar.addEventListener('pointerout', (ev) => { if (ev.pointerType === 'mouse' && !(ev.relatedTarget as Element | null)?.closest?.('.chip[data-type]')) showChipInfo(null); });
+  placebar.addEventListener('focusin', (ev) => showChipInfo((ev.target as Element).closest<HTMLElement>('.chip[data-type]')));
+  placebar.addEventListener('focusout', () => showChipInfo(null));
+  if (!chipInfo.dataset.wired) { // once for the page, not once per screen
+    chipInfo.dataset.wired = '1';
+    document.addEventListener('pointerdown', (ev) => { if (!(ev.target as Element).closest?.('.placebar, .chip-info')) chipInfo.hidden = true; });
+  }
   gamebar.addEventListener('click', onPanelClick);
   side.addEventListener('change', (ev) => {
     const input = ev.target as HTMLInputElement;
@@ -3460,6 +3521,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const winY = window.scrollY;
     const sideTop = side.scrollTop;
     const scrolls = new Map([...side.querySelectorAll<HTMLElement>('[data-scroll]')].map((el) => [el.dataset.scroll!, el.scrollTop]));
+    // #271: choosing an army is a page of its own; the placement map shows once an army is chosen.
+    app.querySelector('.game')?.classList.toggle('choosing', ctx.mode === 'deploy' && !army);
 
     pv = ctx.mode === 'orders' && ctx.preview ? ctx.preview(toOrders()) : null;
     pvFor = pv ? JSON.stringify(toOrders()) : '';
@@ -3473,6 +3536,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     side.innerHTML = renderSide();
     placebar.innerHTML = renderPlacebar();
     placebar.hidden = !placebar.innerHTML;
+    // #272: on a touch screen, the unit picked to place shows what it is until the next tap elsewhere.
+    showChipInfo(touch && placing ? placebar.querySelector<HTMLElement>('.chip.on') : null);
     side.hidden = !side.innerHTML;
     gamebar.innerHTML = renderGameBar();
     side.querySelectorAll<HTMLElement>('[data-scroll]').forEach((el) => { el.scrollTop = scrolls.get(el.dataset.scroll!) ?? 0; });

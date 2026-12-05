@@ -31,8 +31,9 @@ fog of war was dropped because it complicated play and invited players to dig in
      result matches the link (a warning shows only if it doesn't, #66).
    - They give orders (move paths and end-of-turn facing) and end their turn. Their units move, then attack.
      Units brought down score at once (`resolveScoring`): their point value in Annihilation, and in Hold the
-     Field, Capture the Flags and Decisive Ground their value over the value of the unit that did most to them,
-     rounded, at least 1 (`killPoints`, #174, #175). After the attacks and morale, `resolveAdvances` moves the
+     Field, Capture the Flags and Decisive Ground the losing army's value over the value of the army whose unit
+     did most to them, each the points of its units on the field as the turn began (`fieldValues`), rounded, at
+     least 1 (`killPoints`, #174, #175, #270, version 35). After the attacks and morale, `resolveAdvances` moves the
      strongest adjacent attacker into each hex its target left, and pushes back a target that lost more than
      `PUSHBACK_SHARE` (¾) of its strength, away from its strongest attacker (#173); the preview's `endHex` is
      taken from before the advances, so attacks are planned from where moves end. holding objectives and flags scores at the end of each

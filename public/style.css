@@ -245,6 +245,10 @@ dialog.bl-dialog::backdrop { background: rgba(30, 28, 20, .45); }
 .gamebar .pl.to-move { font-weight: bold; }
 .gamebar .pl.out { text-decoration: line-through; color: var(--muted); }
 .game.no-side { grid-template-columns: minmax(0, 1fr); }
+/* #271: choosing an army is a page of its own, with no map. */
+.game.choosing { grid-template-columns: minmax(0, 1fr); }
+.game.choosing .mapcol { display: none; }
+.game.choosing .side { position: static; max-height: none; max-width: 760px; width: 100%; margin: 0 auto; }
 .side[hidden] { display: none; }
 /* Email cards (#50): a hosted graphic with a call to action, and the sender's message */
 .email-card { margin: 8px 0 10px; }
@@ -332,6 +336,11 @@ table.result td .swatch { vertical-align: middle; }
 .placebar .chip { background: #e7e0d0; color: var(--ink); font-weight: normal; padding: 5px 9px; font-size: 13px; border-radius: 14px; }
 .placebar .chip.on { background: var(--accent); color: var(--accent-ink); }
 .placebar .chip.on .small { color: var(--accent-ink); }
+/* #272: a unit too dear for the points left looks disabled but still shows its info box. */
+.placebar .chip.off { opacity: .5; cursor: not-allowed; }
+.chip-info { width: 300px; pointer-events: none; }
+.chip-info table.brief { border-collapse: collapse; margin-top: 6px; width: 100%; }
+.chip-info table.brief td { padding: 2px 6px 2px 0; vertical-align: top; }
 .placebar .left { flex-basis: 100%; margin-left: 2px; }
 .placebar .chip .count { display: inline-block; min-width: 1.7em; text-align: left; } /* fixed slot (#129) */
 /* Threats (#104): where enemy units could strike next turn */

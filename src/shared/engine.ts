@@ -561,7 +561,7 @@ function scoreHolding(state: GameState, p: PlayerId, events: GameEvent[]): void 
 }
 
 /** Scoring at the end of a turn: points for units brought down. Holding scores in scoreHolding. */
-function resolveScoring(state: GameState, scorer: PlayerId, events: GameEvent[]): void {
+function resolveScoring(state: GameState, scorer: PlayerId, events: GameEvent[], field: Record<PlayerId, number> = fieldValues(state)): void {
   const score = (e: Omit<ScoreEvent, 'type'>) => addScore(state, events, e);
   if (state.scenario === 'annihilation') {
     // Every unit lost this turn scores its point value for whoever brought it down: the active player
@@ -575,7 +575,7 @@ function resolveScoring(state: GameState, scorer: PlayerId, events: GameEvent[])
     }
   }
   // Other scenarios but King of the Hill (#174, #175): a unit destroyed or broken scores for whoever brought it
-  // down, in proportion to the two units' point values, so a weak unit picking off a strong one scores more.
+  // down, in proportion to the two armies' values on the field (#270), so a weaker army picking off a stronger one's units scores more.
   if (state.scenario !== 'annihilation' && state.scenario !== 'hill') {
     for (const e of events) {
       const lost = e.type === 'destroyed' || (e.type === 'morale' && !e.held) ? e : null;
@@ -590,18 +590,26 @@ function resolveScoring(state: GameState, scorer: PlayerId, events: GameEvent[])
       }
       const killer = [...dealt.entries()].sort((p, q) => q[1].hits - p[1].hits || p[0].localeCompare(q[0]))[0];
       if (!killer) continue;
-      score({ player: killer[1].owner, points: killPoints(state, lost.unitType, killer[1].type), reason: 'kill', unit: lost.unit, unitOwner: lost.owner, unitType: lost.unitType, by: killer[0], byType: killer[1].type });
+      const lostArmy = field[lost.owner] ?? 0;
+      const byArmy = field[killer[1].owner] ?? 0;
+      score({ player: killer[1].owner, points: killPoints(lostArmy, byArmy), reason: 'kill', unit: lost.unit, unitOwner: lost.owner, unitType: lost.unitType, by: killer[0], byType: killer[1].type, lostArmy, byArmy });
     }
   }
 }
 
 /**
- * Points for bringing down an enemy unit outside Annihilation (#175): the lost unit's point value over the
- * value of the unit that did most to it, rounded, and at least 1. Even units score 1; a 15-point unit bringing
- * down a 40-point one scores 3.
+ * Points for bringing down an enemy unit outside Annihilation (#175, #270): the value of the army that lost it over
+ * the value of the army that brought it down, each on the field at the start of the turn, rounded, and at least 1.
+ * Even armies score 1 a unit; a 50-point army picking off a unit of a 150-point one scores 3.
  */
-export const killPoints = (state: GameState, lostType: string, byType: string) =>
-  Math.max(1, Math.round((state.datasheets[lostType]?.points ?? 1) / (state.datasheets[byType]?.points ?? 1)));
+export const killPoints = (lostArmy: number, byArmy: number) => Math.max(1, Math.round(lostArmy / Math.max(1, byArmy)));
+
+/** Each army's value on the field (#270): the points of its units still standing. */
+export function fieldValues(state: GameState): Record<PlayerId, number> {
+  const out: Record<PlayerId, number> = Object.fromEntries(state.players.map((p) => [p.id, 0]));
+  for (const u of alive(state)) out[u.owner] = (out[u.owner] ?? 0) + (state.datasheets[u.type]?.points ?? 0);
+  return out;
+}
 
 export interface TurnResolution {
   state: GameState;
@@ -627,9 +635,10 @@ export function resolvePlayerTurn(prevState: GameState, orders: PlayerOrders): T
   const events: GameEvent[] = [];
   const valid = validateOrders(state, active, orders).orders;
   const struck = new Set<UnitId>(); // units hit by free attacks while moving (#33), for morale
+  const field = fieldValues(state); // #270: the armies' values as the turn starts, for kill points
   resolveMovement(state, { [active]: valid }, events, struck);
   resolveCombat(state, active, valid, events, struck);
-  resolveScoring(state, active, events);
+  resolveScoring(state, active, events, field);
   endOfTurnEvents(state, active);
   // #255: the player scores for what they hold at the end of their own turn.
   if (inPlay(state).size > 1) scoreHolding(state, active, events);
