@@ -6,7 +6,7 @@ battlefield, and there are no dice: the page shows exactly what your orders will
 turn. These rules describe the game as it plays on the [live site](https://ludocia.github.io/BattleLines/).
 
 <!-- generated:version -->
-These rules are version **33**, the same as the game's link version: a link from another version won't open. If one doesn't, reload the page first, in case your browser kept an older copy of the game; if it still won't, the game was started under earlier rules; start a new one, as the rules are still being playtested and change often.
+These rules are version **34**, the same as the game's link version: a link from another version won't open. If one doesn't, reload the page first, in case your browser kept an older copy of the game; if it still won't, the game was started under earlier rules; start a new one, as the rules are still being playtested and change often.
 <!-- /generated -->
 
 The numbers in these rules are placeholders while the game is being playtested, and will change.
@@ -155,7 +155,8 @@ strike back on your turn; they act on their own turns.
 7. **Friendly units** may move through each other, but no two may end a move in the same hex. A unit
    that didn't move keeps its hex; otherwise the unit that got there first does, and the other stops on
    the last hex of its path where it can.
-8. A unit that moves faces the direction of its last step, unless it is ordered to face another way.
+8. A unit that moves and isn't ordered to face another way faces **the way it moved** (its last step), or, if
+   an enemy could attack it where it stops, takes **the best defensive stance** (section 5).
 
 <!-- generated:terrain -->
 | Terrain | Move cost | Cover | Blocks sight |
@@ -184,6 +185,12 @@ brown high ground.
    the two beside them, and its **rear** the hexside behind.
 2. A unit may be ordered to face any direction at the end of its move, whether or not it moved. Turning
    is free.
+3. **Facing on its own.** A unit that moves without an ordered facing faces the way it moved, unless an enemy
+   could attack it where it stops (by moving and attacking next turn, or by fire). Then it takes the **best
+   defensive stance**: the facing where the hardest attack any one of those enemies could make on it does the
+   fewest hits, then all of them together. Of facings that are as good, it keeps the way it moved, or else faces
+   the strongest of those enemies. A unit that advances after combat (section 8) turns the same way. A unit that
+   doesn't move keeps its facing unless ordered to turn. The preview shows which way each unit will end up facing.
 
 ## 6. Close combat
 
@@ -324,8 +331,9 @@ brown high ground.
    - In **King of the Hill** they score nothing: only the hill counts.
 7. **Nobody is knocked out.** A player whose units are all gone stays in the battle: they still take their
    turns, draw and play cards, and score for their flags, and a discard or Reinforcements brings them new
-   units. In a battle with **no event cards** there is no way to get more: such a player can only end their
-   turns (to pass) or concede.
+   units. In a battle with **no event cards**, a player with no units left gets one at the start of their turn,
+   as a discarded card would bring them: the cheapest unit of their army, in the free town nearest the centre of
+   their starting zone (or the free hex nearest it).
    **Conceding**: on your turn you may concede instead of giving orders. Your army leaves the field (its
    units are gone, and score nothing for anyone). A player who concedes **can't win**: they don't keep their points. With one other army left, the battle ends; with more, it goes
    on without you.

@@ -274,6 +274,14 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     .map(([id, o]) => [id, { path: o.path, ...(o.facing !== undefined ? { facing: o.facing } : {}), ...(o.target ? { target: o.target } : {}), ...(o.target && o.hold ? { hold: true as const } : {}) }]));
   let pv: TurnPreview | null = null; // what ending the turn now would do
   let pvFor = ''; // the orders pv was worked out for: a message written before the redraw mustn't read an old preview
+  /** The preview for the orders as they stand now (#268: it knows which way a moved unit will face), worked out if stale. */
+  function livePreview(): TurnPreview | null {
+    const key = JSON.stringify(toOrders());
+    if (pv && pvFor === key) return pv;
+    if (ctx.mode !== 'orders' || !ctx.preview) return null;
+    try { pv = ctx.preview(toOrders()); pvFor = key; } catch { return null; }
+    return pv;
+  }
   /** Threats (#104), worked out once per set of orders while the display is on. */
   let th: ReturnType<NonNullable<BoardContext['threats']>> | null = null;
   /** Threats worked out on demand (#151, #153), overlay on or off, once per set of orders. */
@@ -325,7 +333,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const p = plannedEnd(u);
     // Playtest 18: a move message is written before the redraw works the preview out again; with orders changed since,
     // the old preview would put the unit where it was, so use where its orders now leave it.
-    const live = pv && pvFor === JSON.stringify(toOrders()) ? pv : null;
+    const live = livePreview();
     return { hex: live?.endHex[u.id] ?? p.hex, facing: live?.endFacing[u.id] ?? p.facing };
   }
   function plannedEnd(u: OwnUnit): { hex: HexKey; facing: Facing; auto: boolean } {
@@ -333,7 +341,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const hex = path.length ? path[path.length - 1] : u.hex;
     const ordered = orders[u.id]?.facing;
     if (ordered !== undefined) return { hex, facing: ordered, auto: false };
-    if (path.length) return { hex, facing: facingToward(path.length > 1 ? path[path.length - 2] : u.hex, hex), auto: true };
+    // #268: a unit that moves faces the way it went, or its best stance where an enemy could attack it; the preview knows which.
+    const live = path.length ? livePreview() : null;
+    if (path.length) return { hex, facing: live?.endFacing[u.id] ?? facingToward(path.length > 1 ? path[path.length - 2] : u.hex, hex), auto: true };
     return { hex, facing: u.facing, auto: true };
   }
 
@@ -513,7 +523,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       if (stops.has(hex)) {
         const prev = orders[unit.id]?.target;
         routeTo(unit, hex, routes);
-        // Playtest 12: a unit ends facing its last step, which can turn its back to the enemy: say which way.
+        // Playtest 12: say which way it will end facing (#268: the way it moved, or its best stance near an enemy).
         const endFace = plannedEnd(unit).facing;
         const faces = ` It ends facing ${FACING_NAMES[endFace]} ${FACING_ARROWS[endFace]} (⟲ ⟳ or a drag on it turns it).`;
         const kept = faces + disengageNote(unit) + keepTarget(unit, prev) + dangerNote(unit) + isolationNote(unit) + coachMove(unit);
@@ -1842,7 +1852,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const holds = !view.objectives.length ? '' : view.scenario === 'hold'
       ? ''
       : ' You <b>hold</b> an objective when one of your units stands on it with no enemy next to it.';
-    const end = view.scenario === 'hill' ? '' : ` The battle ends after round ${ctx.turnLimit}. ${view.events ? 'Nobody is knocked out: a player with no units left still draws cards, and a discard or Reinforcements brings new units.' : 'With no event cards, a player who loses every unit gets no more: they can only pass their turns or concede.'} The most points wins; a player who concedes can't win.`;
+    const end = view.scenario === 'hill' ? '' : ` The battle ends after round ${ctx.turnLimit}. ${view.events ? 'Nobody is knocked out: a player with no units left still draws cards, and a discard or Reinforcements brings new units.' : 'Nobody is knocked out: with no event cards, a player with no units left gets the cheapest unit of their army at the start of their turn.'} The most points wins; a player who concedes can't win.`;
     return `<p><b>${esc(sc.name)}:</b> ${esc(sc.description)}${holds}${end}</p>`;
   }
   function openHowToWin(): void {

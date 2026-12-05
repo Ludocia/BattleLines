@@ -171,7 +171,11 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   - **Bridges** are where a road crosses a river.
   - A `GridMap` stores both as pairs of adjacent hexes (`roads`, `rivers`); a pair in both lists is a bridge.
 
-- Every unit faces one of the six hexsides.
+- Every unit faces one of the six hexsides. A unit that moves with no ordered facing faces the way it moved,
+  or, where an enemy could attack it (`threatsTo`), the facing that keeps the hardest single blow, then all of
+  them together (`threatHits`), lowest (`autoFacing`, #268, version 34); ties keep the way it moved, then face
+  the strongest of those enemies. A unit advancing after combat turns the same way. The board reads the end
+  facing from the preview.
 - Objectives stand on clear ground (#107): the map is redrawn from related seeds, in a fixed order, until no
   objective has a cliff on its edges and each has two sides a unit can come in by without fording; an
   objective's hex is made open ground (an override) unless it is open, a hill or a village, and dense forest
@@ -289,7 +293,8 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   on the free hex of the player's starting zone nearest its middle; Reinforcements brings two (`reinforce`): the
   cheapest, and if the player is last in points one of up to `REINFORCE_LAST_POINTS` instead of a second cheap
   one. Nobody is knocked out: only a concession takes a player out of the battle (`inBattle`, `inPlay`), and a
-  player with no units still draws, plays and discards cards.
+  player with no units still draws, plays and discards cards. In a battle with no event cards, `finishTurn`
+  gives a player with no units the discard's unit (`reinforceAtZone`) as their turn starts (#268, version 34).
 - Holding scores at the end of each player's own turn (#255, version 31): `scoreHolding` runs for the active
   player in `resolvePlayerTurn`, in King of the Hill, Capture the Flags and Hold the Field. Fire falls off only
   beyond `FIRE_FULL_RANGE` (3) hexes, −1 a hex.

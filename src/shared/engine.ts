@@ -6,7 +6,7 @@
 import { neighbors, distance, line, isFacing, facingToward, arcOf } from './hex.js';
 import { terrainAt, elevationAt, onMap, neighboursOn, stepCost, stepProblem, hasRiver, hasBridge, fordsRiver, RIVER_ATTACK, BRIDGE_ATTACK } from './terrain.js';
 import { HILL_TARGET, FLAG_POINTS, holdFlagPoints } from './setup.js';
-import { armyCentre, withEvents, weatherOf, mustDraw, mustPlay, endOfTurnEvents, turnOrder, nextRoundOrder, inBattle } from './events.js';
+import { armyCentre, withEvents, weatherOf, mustDraw, mustPlay, endOfTurnEvents, turnOrder, nextRoundOrder, inBattle, reinforceAtZone } from './events.js';
 import type {
   AttackEvent, Datasheet, Facing, GameEvent, GameState, MoraleEvent, ScoreEvent, TallyLine, HexKey, PlayerId, PlayerOrders, PlayerView, Unit, UnitId, VisibleUnit,
 } from './types.js';
@@ -221,7 +221,8 @@ function resolveMovement(state: GameState, ordersByPlayer: Record<PlayerId, Play
   }
 
   // Units turn to their ordered facing at the end of movement (PLACEHOLDER: turning is free,
-  // even for units halted by contact). Otherwise a unit that moved faces its last step.
+  // even for units halted by contact). Otherwise a unit that moved faces the way it moved, or, where an enemy
+  // could attack it, takes the best defensive stance (#268).
   for (const orders of Object.values(ordersByPlayer)) {
     for (const [unitId, order] of Object.entries(orders)) {
       const u = byId.get(unitId);
@@ -229,6 +230,16 @@ function resolveMovement(state: GameState, ordersByPlayer: Record<PlayerId, Play
         u.facing = order.facing;
         if (!movers.has(unitId)) events.push({ type: 'turn', unit: u.id, owner: u.owner, unitType: u.type, hex: u.hex, facing: u.facing });
       }
+    }
+  }
+
+  const facingFree = [...movers.values()].filter((m) => m.traversed.length > 1 && m.unit.strength > 0
+    && ordersByPlayer[m.unit.owner]?.[m.unit.id]?.facing === undefined);
+  if (facingFree.length) {
+    const threats = new Map<PlayerId, Record<HexKey, Threat[]>>();
+    for (const m of facingFree) {
+      if (!threats.has(m.unit.owner)) threats.set(m.unit.owner, threatsTo(state, m.unit.owner));
+      m.unit.facing = autoFacing(state, m.unit, m.unit.facing, threats.get(m.unit.owner)![m.unit.hex] ?? []);
     }
   }
 
@@ -445,7 +456,7 @@ function resolveAdvances(state: GameState, attacks: [Unit, Unit][], before: Map<
     const from = a.hex;
     const fromFacing = a.facing;
     a.hex = at;
-    a.facing = facingToward(from, at);
+    a.facing = autoFacing(state, a, facingToward(from, at)); // #268: the way it advanced, or its best stance
     events.push({ type: 'advance', unit: a.id, owner: a.owner, unitType: a.type, from, to: at, fromFacing });
     // Hold the Field: advancing onto an objective plants the flag, like ending a move there (#131).
     const i = state.scenario === 'hold' ? state.objectives.indexOf(at) : -1;
@@ -688,6 +699,13 @@ function finishTurn(state: GameState, events: GameEvent[], conceded = false): vo
   if (!state.finished) {
     if (wrapped) state.turn += 1;
     state.current = next;
+    // #268: with no event deck, a player whose units are all gone gets a unit at the start of their turn, as a card
+    // discarded would bring them (#249), so they stay in the battle.
+    const id = state.players[next].id;
+    if (!state.events && !alive(state).some((u) => u.owner === id)) {
+      const arrived = reinforceAtZone(state, id);
+      if (arrived) events.push(arrived);
+    }
   }
 }
 
@@ -842,6 +860,27 @@ export function moveRoutes(state: GameState, unit: Unit): Map<HexKey, HexKey[]> 
 }
 
 /** One enemy unit that could strike a hex on its next turn (#104), how, and from which hexes. */
+/**
+ * The way a unit that moved faces when its orders give no facing (#268): the way it moved, unless an enemy could
+ * attack it there, when it takes the best defensive stance: the facing that leaves the hardest blow any one enemy
+ * could strike, then all of them together, as low as it can. Of facings that are as good, it keeps the way it moved,
+ * or else faces the strongest of those enemies.
+ */
+export function autoFacing(state: GameState, unit: Unit, moved: Facing, threats: Threat[] = threatsTo(state, unit.owner)[unit.hex] ?? []): Facing {
+  if (!threats.length) return moved;
+  const scored = threats.map((t) => ({ t, hits: threatHits(state, t, unit) })).sort((a, b) => b.hits - a.hits || a.t.unit.localeCompare(b.t.unit));
+  const foe = state.units.find((u) => u.id === scored[0].t.unit)!;
+  const toward = foe.hex === unit.hex ? moved : facingToward(unit.hex, foe.hex);
+  const score = (f: Facing) => {
+    const hits = threats.map((t) => threatHits(state, t, { ...unit, facing: f }));
+    return [Math.max(...hits), hits.reduce((n, h) => n + h, 0), f === moved ? 0 : 1, f === toward ? 0 : 1, f];
+  };
+  const better = (a: number[], b: number[]) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
+  let best = score(moved);
+  for (const f of [0, 1, 2, 3, 4, 5] as Facing[]) { const s = score(f); if (better(s, best)) best = s; }
+  return best[4] as Facing;
+}
+
 export interface Threat { unit: UnitId; owner: PlayerId; name: string; close: boolean; fire: boolean; from: HexKey[] }
 
 /**

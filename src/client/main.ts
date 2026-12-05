@@ -474,9 +474,9 @@ function outLine(game: Game): string {
   if (state.phase !== 'battle') return '';
   const me = state.players[state.current];
   if (state.units.some((u) => u.owner === me.id && u.strength > 0)) return '';
-  // Playtest 18: with no event cards there is no way back; say so, and what is left to do.
+  // #268: with no event cards, a unit arrives at the start of the turn; this shows only if there was nowhere for it.
   return state.events ? `${link.players[state.current]} has no units left: discarding a card, or playing Reinforcements, brings new ones. `
-    : `${link.players[state.current]} has no units left, and with no event cards in this battle there is no way to get more: end the turn to pass, or concede. `;
+    : `${link.players[state.current]} has no units left, and there was no free hex for a new one this turn: end the turn to pass, or concede. `;
 }
 
 /** Someone opened a game link: show the battlefield and whose turn it is. */

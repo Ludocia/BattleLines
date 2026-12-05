@@ -290,6 +290,25 @@ test('facing: moving units face their last step unless ordered otherwise', () =>
   assert.equal(validateOrders(s, 'p0', { a: { path: [], facing: 1 } }).ok, true);
 });
 
+test('facing (#268): a unit moved without a facing takes its best defensive stance where an enemy could attack it', () => {
+  const s = openState();
+  // a steps back west, away from z: facing its last step would turn its back on z.
+  s.units = [unit('a', 'p0', 'infantry', '6,5', { facing: 0 }), unit('z', 'p1', 'heavy', '9,5', { facing: 3 })];
+  const back = play(s, 0, { a: { path: ['5,5'] } });
+  const a = back.state.units.find((u) => u.id === 'a')!;
+  assert.equal(arcOf(a.hex, a.facing, '9,5'), 'front', 'it faces the enemy that could attack it, not the way it went');
+  assert.equal(a.facing, facingToward('5,5', '9,5'));
+  assert.equal(previewTurn(s, { a: { path: ['5,5'] } }).endFacing.a, a.facing, 'the preview shows it');
+  // Moving towards the enemy: the way it moved is as good a stance, so it keeps it.
+  const on = play(s, 0, { a: { path: ['7,5'] } }).state.units.find((u) => u.id === 'a')!;
+  assert.equal(on.facing, 0);
+  // An ordered facing always wins.
+  assert.equal(play(s, 0, { a: { path: ['5,5'], facing: 3 } }).state.units.find((u) => u.id === 'a')!.facing, 3);
+  // Far from any enemy that could reach it, it faces the way it moved.
+  const far = { ...s, units: [s.units[0], unit('z', 'p1', 'heavy', '15,11', { facing: 3 })] };
+  assert.equal(play(far, 0, { a: { path: ['5,5'] } }).state.units.find((u) => u.id === 'a')!.facing, 3);
+});
+
 test('combat: no dice, hits = attack - defence, every modifier on the tally', () => {
   const s = openState();
   s.units = [unit('a', 'p0', 'heavy', '5,5'), unit('b', 'p1', 'scout', '6,5')]; // a is directly behind b
@@ -1204,11 +1223,20 @@ test('nobody is knocked out (#249): a player with no units keeps their turns and
   const s = openState(3);
   s.units = [unit('a', 'p0', 'heavy', '5,5', { facing: facingToward('5,5', '6,5') }), unit('z', 'p1', 'infantry', '6,5', { strength: 1, facing: 3 }), unit('c', 'p2', 'infantry', '15,11')];
   s.scores = { p0: 0, p1: 9, p2: 1 };
+  s.armies = { p0: 'us', p1: 'us', p2: 'us' };
+  s.map.terrain[1 * 16 + 8] = 'village'; // a town for new units (the starting zones lie off this small test map)
+  s.datasheets = { ...TEST_UNITS, ...eraDatasheets(ERAS.ww2) };
   s.turn = s.turnLimit;
   const r = play(s, 0, { a: { path: [], target: 'z' } });
   assert.equal(r.events.some((e) => e.type === 'out'), false, 'no "out" event');
   assert.equal(r.state.finished, false);
   assert.equal(r.state.current, 1, 'p1, with no units, still takes their turn');
+  // #268: with no event cards, p1 gets the cheapest unit of their army at the start of the turn.
+  const came = r.events.filter((e) => e.type === 'reinforce');
+  assert.deepEqual(came.map((e) => e.type === 'reinforce' && e.owner), ['p1']);
+  assert.ok(r.state.units.some((u) => u.owner === 'p1' && u.strength > 0 && u.hex === '8,1'), 'in the town');
+  assert.equal((r.events.find((e) => e.type === 'reinforce') as { unitType: string }).unitType,
+    Object.entries(ERAS.ww2.armies.find((a) => a.id === 'us')!.units).sort((a, b) => a[1].points - b[1].points)[0][0], 'the cheapest');
   assert.deepEqual(boardView(r.state, null).eliminated, []);
   let st = r.state;
   while (!st.finished) st = resolvePlayerTurn(st, {}).state;

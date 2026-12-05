@@ -132,7 +132,7 @@ named on the map, and in games of three or more the bar numbers the players in t
   Fresh orders or Weary troops (move further or less), Steady aim, Dig in, Rousing drums, Supply wagons (a
   damaged unit recovers), Rain (no fording, slow marsh), Fog (no fire beyond 2 hexes), Reinforcements (two units in the towns nearest
   your army's centre, one of them stronger if you're in last place), or **Hold back**: you wait, the others move first, and you move last
-  from then on, until another player holds back. Two of the same card in force don't add up. Nobody is knocked out: a player with no units left still draws cards and can discard them for new units. A card says exactly what it does before you give orders, so attacks stay
+  from then on, until another player holds back. Two of the same card in force don't add up. Nobody is knocked out: a player with no units left still draws cards and can discard them for new units, and in a battle with no event cards they get a unit at the start of each turn they begin with none. A card says exactly what it does before you give orders, so attacks stay
   exact; the line above the map has **Your cards**, and names the card you played. Cards
   are drawn with a key your browser holds, so nobody can foresee or choose them; the **📱 Other device** button backs it
   up, to play the game from another device.
@@ -142,7 +142,7 @@ named on the map, and in games of three or more the bar numbers the players in t
 - **Units with datasheets**: each with its own point cost, move, climb, strength, defence, fire, range and morale. Light troops
   climb two levels per step; the rest climb one. The game shows each unit's stats in plain words, with a line on
   what it's good at (for example, cavalry: fast, close combat only, for objectives and flank attacks).
-  Every unit faces one of the six hexsides; attacks on a unit's flank or rear are stronger.
+  Every unit faces one of the six hexsides; attacks on a unit's flank or rear are stronger. A unit that moves faces the way it went, or, if an enemy could attack it, its best defensive stance, unless you order a facing.
 - **Ranged attacks**: muskets, rifles and guns fire at enemies within range, in front of them and in line
   of sight. Fire weakens with distance; units with an enemy next to them fight in close combat instead.
 - **Morale**: a unit battered down to half strength or less checks its morale. Rallying elites nearby
