@@ -52,13 +52,20 @@ export const CARDS: Record<string, EventCard> = {
     text: `No unit can fire further than ${FOG_MAX_RANGE} hexes. It only shortens fire: it hides no one, and enemies can still close in and fire from ${FOG_MAX_RANGE} hexes, or attack in close combat. For everyone, until your next turn ends; it replaces other weather.` },
   reinforce: { id: 'reinforce', name: 'Reinforcements', scope: 'army', turns: 0,
     text: `Two units join you, in the free town nearest the centre of your army (keep your army round a town to have them close): the two cheapest of your army. If you are last in points (a tie counts, unless everyone is level), one is the dearest unit of up to ${REINFORCE_LAST_POINTS} points instead.` },
+  // #273: three more kinds, so any one kind is a smaller share of the deck (PLACEHOLDER effects).
+  charge: { id: 'charge', name: 'Charge!', names: { ww2: 'Assault' }, scope: 'army', turns: 1,
+    text: 'Your units have +1 attack in close combat this turn.' },
+  smoke: { id: 'smoke', name: 'Smoke', scope: 'army', turns: 2,
+    text: 'Your units have +1 defence against fire until your next turn ends.' },
+  marksmen: { id: 'marksmen', name: 'Marksmen', names: { ww2: 'Snipers' }, scope: 'army', turns: 1,
+    text: 'Your fire this turn ignores 1 point of the target\'s cover.' },
   last: { id: 'last', name: 'Hold back', scope: 'none', turns: 0,
     text: 'You wait: the others move first, and your turn comes at the end of this round. From now on you move last in every round, until someone else holds back. If you move last already, it has no effect, so the last player may keep it to take last place back.' },
 };
 /** The decks (#176, #188): how many of each card. The mild deck is the default; the full one has more weather and catch-up. */
 export const DECKS: Record<EventsState['deck'], Record<string, number>> = {
-  mild: { fresh: 2, weary: 2, aim: 2, digin: 2, drums: 2, supply: 2, rain: 1, fog: 1, reinforce: 2, last: 2 },
-  full: { fresh: 2, weary: 1, aim: 2, digin: 1, drums: 1, supply: 2, rain: 2, fog: 1, reinforce: 3, last: 2 }, // #261: one Fog, not two
+  mild: { fresh: 2, weary: 2, aim: 2, digin: 2, drums: 2, supply: 2, rain: 1, fog: 1, reinforce: 2, last: 2, charge: 2, smoke: 2, marksmen: 2 },
+  full: { fresh: 2, weary: 1, aim: 2, digin: 1, drums: 1, supply: 2, rain: 2, fog: 1, reinforce: 3, last: 2, charge: 2, smoke: 1, marksmen: 2 }, // #261: one Fog, not two; #273: three more kinds
 };
 export const DECK_NAMES: Record<'none' | EventsState['deck'], string> = { none: 'No events', mild: 'Mild', full: 'Full' };
 
@@ -129,8 +136,25 @@ export function inLastPlace(state: GameState, player: PlayerId): boolean {
 
 /** The card a hand slot holds (#204), from its secret: only its player knows the secret until they play it. */
 export function cardAt(state: GameState, player: number, slot: HandSlot, s: string): string {
-  const deck = deckList(state.events!.deck);
+  const deck = deckFor(state.events!, slot.u ?? 0);
   return deck[drawNumber(slot.r, s, slot.t, player, slot.i) % deck.length];
+}
+
+/**
+ * The deck a card is drawn from (#273): the full deck less the cards played (seen by everyone) before it was drawn,
+ * the first `used` of them. A card played with every copy already out reshuffles the deck whole, as does emptying it.
+ * Discards stay unseen, so they don't leave the deck.
+ */
+export function deckFor(ev: Pick<EventsState, 'deck' | 'used'>, used: number): string[] {
+  const full = deckList(ev.deck);
+  let left = [...full];
+  for (const card of (ev.used ?? []).slice(0, used)) {
+    let i = left.indexOf(card);
+    if (i < 0) { left = [...full]; i = left.indexOf(card); }
+    if (i >= 0) left.splice(i, 1);
+    if (!left.length) left = [...full];
+  }
+  return left;
 }
 
 /** A player's hand as they see it (#204): each card with the proof that plays it, worked out from their secret. */
@@ -157,7 +181,8 @@ export function drawEvent(prev: GameState, code: string): { state: GameState; ev
   const r = sha256hex(ev.last || ev.keys.join('')).slice(0, 16);
   const hand = ev.hands[p];
   const count = hand.length ? 1 : FIRST_DRAW;
-  for (let i = 0; i < count; i++) hand.push({ t: state.turn, i, r });
+  const u = ev.used?.length ?? 0; // #273: the cards played so far are out of the deck for this draw
+  for (let i = 0; i < count; i++) hand.push({ t: state.turn, i, r, ...(u ? { u } : {}) });
   ev.last = code;
   ev.drawn = true;
   ev.played = false;
@@ -192,6 +217,7 @@ export function playEvent(prev: GameState, play: CardPlay): { state: GameState; 
   if (!slot || !CARDS[play.card] || !checkProof(root, slot.t, slot.i, play) || cardAt(state, p, slot, play.s) !== play.card) throw new Error('That card isn\'t in this player\'s hand.');
   const card = play.card;
   ev.hands[p].splice(play.j, 1);
+  (ev.used ??= []).push(card); // #273: seen by everyone, so out of the deck for later draws
   ev.played = true;
   // The turn's draw is past once a card is played (#223): a hand that was full, now short, draws next turn.
   ev.drawn = true;

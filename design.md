@@ -172,6 +172,8 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   - **Bridges** are where a road crosses a river.
   - A `GridMap` stores both as pairs of adjacent hexes (`roads`, `rivers`); a pair in both lists is a bridge.
 
+- Event cards (#273, version 35): each card is drawn from `deckFor`, the deck less the cards played (public, in
+  `events.used`) before it was drawn; its hand slot records that count (`u`), so a held card never changes.
 - Every unit faces one of the six hexsides. A unit that moves with no ordered facing faces the way it moved,
   or, where an enemy could attack it (`threatsTo`), the facing that keeps the hardest single blow, then all of
   them together (`threatHits`), lowest (`autoFacing`, #268, version 34); ties keep the way it moved, then face

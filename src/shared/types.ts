@@ -160,10 +160,12 @@ export interface EventsState {
   played: boolean;
   /** Players who played Hold back this round (#191): their turn comes at the end of the round, without another card. */
   deferred: number[];
+  /** #273: every card played so far, in order (discards aren't seen, so aren't here): out of the deck for later draws. */
+  used?: string[];
 }
 
 /** A card in a hand (#204): drawn in round `t`, the `i`th of that draw, against the code `r` (16 hex digits). */
-export interface HandSlot { t: number; i: number; r: string }
+export interface HandSlot { t: number; i: number; r: string; /** #273: how many played cards were out of the deck when it was drawn. */ u?: number }
 
 /** What playing a hidden card reveals (#204): which card of the hand, what it is, and the proof that it was drawn. */
 export interface CardPlay {

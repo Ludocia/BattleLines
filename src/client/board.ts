@@ -2829,6 +2829,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   const SHORT: Record<string, string> = {
     rain: 'no fording, marsh slower', fog: `fire range at most ${FOG_MAX_RANGE}, but enemies can still close in`, fresh: "{who}'s units move +1",
     weary: "{who}'s units move −1", aim: "{who}'s fire +1, reaching +1 hex", digin: "{who}'s units defence +1", drums: "{who}'s units morale +2",
+    charge: "{who}'s close combat +1", smoke: "{who}'s units defence against fire +1", marksmen: "{who}'s fire ignores 1 cover",
   };
   /**
    * Every army in the battle, unit by unit (#237): Sam learned the Rifles' range only by hovering one. Each player's

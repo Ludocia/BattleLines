@@ -361,16 +361,19 @@ and some a lot:
 <!-- generated:events -->
 | Card | Mild deck | Full deck | Touches | Lasts | What it does |
 | --- | --- | --- | --- | --- | --- |
-| **Fresh orders** (Fuel arrives in the Second World War) | 2 of 18 | 2 of 17 | your army | this turn | Your units move 1 hex further this turn. |
-| **Weary troops** (Fuel shortage in the Second World War) | 2 of 18 | 1 of 17 | the next player's army | their next turn | The next player's units move 1 hex less on their next turn (at least 1). |
-| **Steady aim** | 2 of 18 | 2 of 17 | your army | this turn | Your units that fire have +1 fire and reach 1 hex further this turn. Fire beyond 3 hexes is weaker (−1 a hex), and Fog still caps the range at 2. |
-| **Dig in** | 2 of 18 | 1 of 17 | your army | 2 of your turns | Your units have +1 defence until your next turn ends. |
-| **Rousing drums** (Good news from home in the Second World War) | 2 of 18 | 1 of 17 | your army | 2 of your turns | Your units have +2 morale until your next turn ends. |
-| **Supply wagons** (Supply trucks in the Second World War) | 2 of 18 | 2 of 17 | your army | instant | Each of your damaged units regains 1 strength. If none is damaged, your units dig in instead: +1 defence until your next turn ends. |
-| **Rain** | 1 of 18 | 2 of 17 | the battlefield | 2 of your turns | Rivers flood, so no unit can ford one (bridges still cross), and marsh costs 1 more to enter. For everyone, until your next turn ends; it replaces other weather. |
-| **Fog** | 1 of 18 | 1 of 17 | the battlefield | 2 of your turns | No unit can fire further than 2 hexes. It only shortens fire: it hides no one, and enemies can still close in and fire from 2 hexes, or attack in close combat. For everyone, until your next turn ends; it replaces other weather. |
-| **Reinforcements** | 2 of 18 | 3 of 17 | your army | instant | Two units join you, in the free town nearest the centre of your army (keep your army round a town to have them close): the two cheapest of your army. If you are last in points (a tie counts, unless everyone is level), one is the dearest unit of up to 30 points instead. |
-| **Hold back** | 2 of 18 | 2 of 17 | the turn order | this round | You wait: the others move first, and your turn comes at the end of this round. From now on you move last in every round, until someone else holds back. If you move last already, it has no effect, so the last player may keep it to take last place back. |
+| **Fresh orders** (Fuel arrives in the Second World War) | 2 of 24 | 2 of 22 | your army | this turn | Your units move 1 hex further this turn. |
+| **Weary troops** (Fuel shortage in the Second World War) | 2 of 24 | 1 of 22 | the next player's army | their next turn | The next player's units move 1 hex less on their next turn (at least 1). |
+| **Steady aim** | 2 of 24 | 2 of 22 | your army | this turn | Your units that fire have +1 fire and reach 1 hex further this turn. Fire beyond 3 hexes is weaker (−1 a hex), and Fog still caps the range at 2. |
+| **Dig in** | 2 of 24 | 1 of 22 | your army | 2 of your turns | Your units have +1 defence until your next turn ends. |
+| **Rousing drums** (Good news from home in the Second World War) | 2 of 24 | 1 of 22 | your army | 2 of your turns | Your units have +2 morale until your next turn ends. |
+| **Supply wagons** (Supply trucks in the Second World War) | 2 of 24 | 2 of 22 | your army | instant | Each of your damaged units regains 1 strength. If none is damaged, your units dig in instead: +1 defence until your next turn ends. |
+| **Rain** | 1 of 24 | 2 of 22 | the battlefield | 2 of your turns | Rivers flood, so no unit can ford one (bridges still cross), and marsh costs 1 more to enter. For everyone, until your next turn ends; it replaces other weather. |
+| **Fog** | 1 of 24 | 1 of 22 | the battlefield | 2 of your turns | No unit can fire further than 2 hexes. It only shortens fire: it hides no one, and enemies can still close in and fire from 2 hexes, or attack in close combat. For everyone, until your next turn ends; it replaces other weather. |
+| **Reinforcements** | 2 of 24 | 3 of 22 | your army | instant | Two units join you, in the free town nearest the centre of your army (keep your army round a town to have them close): the two cheapest of your army. If you are last in points (a tie counts, unless everyone is level), one is the dearest unit of up to 30 points instead. |
+| **Charge!** (Assault in the Second World War) | 2 of 24 | 2 of 22 | your army | this turn | Your units have +1 attack in close combat this turn. |
+| **Smoke** | 2 of 24 | 1 of 22 | your army | 2 of your turns | Your units have +1 defence against fire until your next turn ends. |
+| **Marksmen** (Snipers in the Second World War) | 2 of 24 | 2 of 22 | your army | this turn | Your fire this turn ignores 1 point of the target's cover. |
+| **Hold back** | 2 of 24 | 2 of 22 | the turn order | this round | You wait: the others move first, and your turn comes at the end of this round. From now on you move last in every round, until someone else holds back. If you move last already, it has no effect, so the last player may keep it to take last place back. |
 <!-- /generated -->
 
 1. **A card says exactly what it does, and for how long, as soon as it is played.** The card you played is
@@ -411,6 +414,11 @@ and some a lot:
    can play a card they didn't draw; your other cards stay hidden. Because the key lives in your
    browser, you play a game from that browser; the **📱 Other device** button gives a backup to paste into another
    one.
+8. **Played cards leave the deck.** Each card is drawn from the deck less every card played before it was drawn
+   (by anyone: played cards are seen by everyone), so a card played is less likely to come up again. Cards in
+   hands are unknown to the others, so they don't leave the deck, and neither do discards; you can still draw a
+   card you already hold. When a card is played with every copy already out, or the deck runs out, the deck starts
+   again whole. A card you hold never changes when others are played.
 
 ## 11. Armies and units
 

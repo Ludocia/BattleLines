@@ -6,7 +6,7 @@ import { SCENARIOS, HILL_TARGET, HOLD_FLAG_POINTS, holdFlagPoints, flagStageStar
 import { resolvePlayerTurn, concede, validateOrders, boardView, canSee, combatTally, previewTurn, attackOptions, FIRE_DEFENCE_OFFSET, PUSHBACK_SHARE, killPoints, SUPPORT_MAX, HEIGHT_CAP, MIN_HITS, HIT_DIVISOR, hitsFor, engagedBy, ARC_BONUS, canFireAt, pinnedBy, moraleTally, mustCheckMorale, mainBody, moveReach, moveRoutes, threatsTo, threatHits, threatTogether, STRONG_DEFENCE, SUPPORT_BONUS } from '../src/shared/engine.js';
 import { riversOf } from '../src/shared/world.js';
 import { sha256hex, commitmentOf, codeFor, checkCode, handRoot } from '../src/shared/keys.js';
-import { drawEvent, playEvent, handOf, mustDraw, mustPlay, canPlay, HAND_MAX, turnOrder, FIRST_DRAW, HAND_SIZE, DECKS, FOG_MAX_RANGE, weatherOf, inLastPlace, REINFORCE_LAST_POINTS, TOWN_SEARCH } from '../src/shared/events.js';
+import { deckFor, CARDS, drawEvent, playEvent, handOf, mustDraw, mustPlay, canPlay, HAND_MAX, turnOrder, FIRST_DRAW, HAND_SIZE, DECKS, FOG_MAX_RANGE, weatherOf, inLastPlace, REINFORCE_LAST_POINTS, TOWN_SEARCH } from '../src/shared/events.js';
 import type { CardPlay, GameEvent, AttackEvent, MoraleEvent, Datasheet, GameState, GridMap, WorldMap, HexKey, PlayerOrders, Unit } from '../src/shared/types.js';
 
 /** Simple unit types for rule tests (the eras' own units are tested separately). */
@@ -1388,6 +1388,32 @@ test('kill points: the unit\'s share of the scorer\'s army on the field, at leas
   const hill = openState(2, 'hill');
   hill.units = s.units;
   assert.equal(scoreEvents(play(hill, 0, { a: { path: [], target: 'z' } }).events).some((e) => e.reason === 'kill'), false);
+});
+
+test('event cards (#273): played cards leave the deck; Charge!, Smoke and Marksmen', () => {
+  const ev = { deck: 'mild' as const, used: ['digin', 'digin', 'fog'] };
+  const full = deckFor(ev, 0);
+  assert.equal(full.length, Object.values(DECKS.mild).reduce((n, k) => n + k, 0));
+  assert.ok(Object.keys(DECKS.mild).every((c) => c in CARDS), 'every card in the deck is a card');
+  assert.equal(deckFor(ev, 2).filter((c) => c === 'digin').length, 0, 'both Dig in played: none left');
+  assert.equal(deckFor(ev, 3).length, full.length - 3);
+  assert.equal(deckFor(ev, 1).filter((c) => c === 'digin').length, 1, 'a slot drawn after one play sees only that one gone');
+  assert.equal(deckFor({ deck: 'mild', used: ['fog', 'fog'] }, 2).length, full.length - 1, 'a card with no copy left starts the deck again');
+  // The new cards on the tally.
+  const s = openState();
+  s.map.terrain[5 * 16 + 9] = 'light_forest';
+  const withCard = (card: string, owner: string) => ({ ...s, events: { deck: 'mild' as const, keys: ['', ''], last: '', active: [{ card, owner, turns: 1 }], drawn: true, hands: [[], []], played: true, deferred: [] } });
+  const a = unit('a', 'p0', 'heavy', '5,5', { facing: 0 });
+  const r = unit('r', 'p0', 'rifle', '6,5', { facing: 0 });
+  const z = unit('z', 'p1', 'infantry', '6,5');
+  const zf = unit('zf', 'p1', 'infantry', '9,5');
+  const close = (st: GameState) => combatTally(st, a, '5,5', z).attack;
+  assert.equal(close(withCard('charge', 'p0')), close(s) + 1, 'Charge!: +1 in close combat');
+  assert.equal(close(withCard('charge', 'p1')), close(s), 'only for the side that played it');
+  const fire = (st: GameState) => combatTally(st, r, '6,5', zf);
+  assert.equal(fire(withCard('smoke', 'p1')).defence, fire(s).defence + 1, 'Smoke: +1 defence against fire');
+  assert.equal(combatTally(withCard('smoke', 'p1'), a, '5,5', z).defence, combatTally(s, a, '5,5', z).defence, 'not in close combat');
+  assert.equal(fire(withCard('marksmen', 'p0')).attack, fire(s).attack + 1, 'Marksmen: cover counts 1 less');
 });
 
 test('event cards (#188): weary troops, dig in, drums, steady aim and supply wagons', () => {

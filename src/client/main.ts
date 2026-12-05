@@ -763,7 +763,7 @@ function cardHint(state: GameState, card: string, names: string[] = []): string 
     const could = mine.some((u) => foes.some((e) => distance(u.hex, e.hex) <= state.datasheets[u.type].move + state.datasheets[u.type].range + 1));
     if (!could) return 'Does nothing now: no enemy is near enough for your units that fire, even 1 hex further.';
   }
-  if (['fresh', 'aim', 'digin', 'drums'].includes(card) && state.events?.active.some((a) => a.card === card && a.owner === me)) {
+  if (['fresh', 'aim', 'digin', 'drums', 'charge', 'smoke', 'marksmen'].includes(card) && state.events?.active.some((a) => a.card === card && a.owner === me)) {
     // #261: two of the same card don't add up.
     return `${cardName(card, state.era)} is in force for you already: two don't add up, so this one only makes it last longer.`;
   }

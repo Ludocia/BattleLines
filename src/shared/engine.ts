@@ -6,7 +6,7 @@
 import { neighbors, distance, line, isFacing, facingToward, arcOf } from './hex.js';
 import { terrainAt, elevationAt, onMap, neighboursOn, stepCost, stepProblem, hasRiver, hasBridge, fordsRiver, RIVER_ATTACK, BRIDGE_ATTACK } from './terrain.js';
 import { HILL_TARGET, FLAG_POINTS, holdFlagPoints } from './setup.js';
-import { armyCentre, withEvents, weatherOf, mustDraw, mustPlay, endOfTurnEvents, turnOrder, nextRoundOrder, inBattle, reinforceAtZone } from './events.js';
+import { armyCentre, withEvents, weatherOf, mustDraw, mustPlay, endOfTurnEvents, turnOrder, nextRoundOrder, inBattle, reinforceAtZone, cardName } from './events.js';
 import type {
   AttackEvent, Datasheet, Facing, GameEvent, GameState, MoraleEvent, ScoreEvent, TallyLine, HexKey, PlayerId, PlayerOrders, PlayerView, Unit, UnitId, VisibleUnit,
 } from './types.js';
@@ -317,6 +317,9 @@ export function combatTally(state: GameState, attacker: Unit, attackerHex: HexKe
     : { side: 'defence', label: `${target.name} defence`, value: td.defence }];
   if (cover.defense > 0) guard.push({ side: 'defence', label: `cover (${cover.name.toLowerCase()})`, value: cover.defense });
   if (cover.defense < 0) guard.push({ side: 'defence', label: `exposed (${cover.name.toLowerCase()})`, value: cover.defense });
+  // #273: cards in force on the attack or the defence.
+  const inForce = (card: string, owner: PlayerId) => !!state.events?.active.some((a) => a.card === card && a.owner === owner);
+  if (ranged && inForce('smoke', target.owner)) guard.push({ side: 'defence', label: 'smoke (card)', value: 1 });
   const strong = guard.reduce((n, t) => n + t.value, 0) >= STRONG_DEFENCE;
   const x = strong ? STRONG_DEFENCE_FACTOR : 1;
   // Worded so it never ends in "defence": the page shortens a label ending in it to the defence line (#257).
@@ -329,6 +332,8 @@ export function combatTally(state: GameState, attacker: Unit, attackerHex: HexKe
   // Worn down (#73, and for fire too since #106): −1 for every WEAR_STEP points of strength lost.
   if (lost >= WEAR_STEP) tally.push({ side: 'attack', label: `worn down (lost ${lost} strength)`, value: -Math.floor(lost / WEAR_STEP) });
   if (ranged && range > FIRE_FULL_RANGE) tally.push({ side: 'attack', label: `range (${range} hexes)`, value: FIRE_FULL_RANGE - range });
+  if (!ranged && inForce('charge', attacker.owner)) tally.push({ side: 'attack', label: `${cardName('charge', state.era)} (card)`, value: 1 });
+  if (ranged && cover.defense > 0 && inForce('marksmen', attacker.owner)) tally.push({ side: 'attack', label: `${cardName('marksmen', state.era).toLowerCase()} (card): cover counts 1 less`, value: 1 });
   if (ARC_BONUS[arc]) tally.push({ side: 'attack', label: `${arc} attack${doubled}`, value: ARC_BONUS[arc] * x });
   if (!ranged && hasBridge(state.map, attackerHex, target.hex)) tally.push({ side: 'attack', label: 'across a bridge', value: BRIDGE_ATTACK });
   else if (!ranged && hasRiver(state.map, attackerHex, target.hex)) tally.push({ side: 'attack', label: 'across a river', value: RIVER_ATTACK });
