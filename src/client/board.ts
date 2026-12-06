@@ -2929,7 +2929,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
    */
   function openHands(lead = ''): void {
     const mine = ctx.hand ?? [];
-    const canPlay = !!ctx.onPlayCard && canOrder();
+    // #277: not canOrder(): a player with no units must still play or discard a card (a discard or Reinforcements brings units).
+    const canPlay = !!ctx.onPlayCard && ctx.mode === 'orders';
     const own = mine.length ? `<div class="hand-choice">${mine.map((c, i) => {
       const hint = ctx.handHints?.[i];
       const on = ctx.playedIndex === i;
