@@ -190,7 +190,8 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   then a highlighted hex to move it (planned from where it started the turn, so clicking again re-plans
   the move), drag sideways on its new position to turn it, and click a marked enemy to attack (moving or
   turning the unit clears its attack order). Orders are never dropped silently (#74): a click that can't be
-  carried out keeps the selection and a short message over the map says why, and every change can be undone
+  carried out keeps the selection and a warning in the header says why (#279: no box over the map; a message
+  that only confirms an order is not shown), and every change can be undone
   (Undo keeps the orders as they were before each change; Clear all empties them). A unit ordered to move is
   drawn, and clicked, where it will end (`shownHex`, from the preview's `endHex`), with a phantom where it starts
   (#117); so a click on one of the player's units always selects it, and the hex it is leaving is empty and can

@@ -289,16 +289,7 @@ svg .ticon { pointer-events: none; }
 /* While a dialog is open the page behind it can't be used: hide the header's copies of its buttons, so a
    dialog's own button isn't shown twice (#79). */
 body:has(dialog.bl-dialog[open]) .header-actions { visibility: hidden; }
-/* Order feedback (#74): a short message over the map, and Undo / Clear all */
-.map-msg { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 16; max-width: min(520px, calc(100% - 24px));
-  background: var(--header); color: var(--bg); padding: 8px 14px; border-radius: 6px; font-size: 14px; line-height: 1.35;
-  box-shadow: 0 4px 14px rgba(0,0,0,.25); pointer-events: none; text-align: center; }
-.map-msg[hidden] { display: none; }
-/* #171, #239: on a phone a message takes at most six lines, and taps go through it to the map (it covered units). */
-@media (max-width: 600px) {
-  .map-msg { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; pointer-events: none; font-size: 12.5px; line-height: 1.3; padding: 6px 10px; opacity: .94; }
-  .map-msg.open { display: block; }
-}
+/* Order feedback (#74): Undo / Clear all. #279: no message box over the map; warnings show in the header. */
 .maptools .undo { display: inline-flex; gap: 4px; margin-left: 8px; }
 .not-sent { background: #f8efd6; color: #7a5b0d; padding: 6px 10px; border-radius: 4px; }
 /* Phones (#75): the info box spans the map, at the top or bottom; deploying keeps the unit list in reach */
@@ -519,3 +510,6 @@ body:has(dialog.bl-dialog[open]) .header-notices { visibility: hidden; }
   .header-notices .banner { padding: 4px 8px; font-size: 13px; }
 }
 @media (max-height: 500px) and (min-width: 601px) { .header-notices #banner { max-height: 18vh; } }
+.header-notices .head-msg { background: #fdf3e2; border: 1px solid #d9a441; color: var(--ink); border-radius: 4px; padding: 5px 10px; font-size: 13.5px; margin-top: 4px; }
+.header-notices .head-msg[hidden] { display: none; }
+@media (max-width: 600px) { .header-notices .head-msg { font-size: 13px; padding: 4px 8px; max-height: 5.4em; overflow-y: auto; } }

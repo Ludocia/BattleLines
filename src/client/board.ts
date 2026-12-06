@@ -1046,20 +1046,19 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   /** A tap on a target already attacked (playtest 12): asked first, cancelled on a second tap. */
   let cancelAsk: { unit: UnitId; target: UnitId; at: number } | null = null;
   let msgSticky = false;
+  /**
+   * #279: no message box over the map (it got in the way). A message that only confirms an order is dropped, as the
+   * map shows the order; one that matters (a refused, cancelled or dropped order: those that stay up, or start ⚠)
+   * shows in the header's notice row.
+   */
   function say(text: string, sticky = false, brief = false): void {
     const box = document.getElementById('mapmsg');
     if (!box) return;
+    if (text && !sticky && !text.startsWith('⚠')) text = '';
     clearTimeout(msgTimer);
     msgSticky = sticky;
-    box.classList.remove('open');
     box.textContent = text;
     box.hidden = !text;
-    // Playtest 12: a message under the bottom of the window went unseen ("a click did nothing"); lift it into view.
-    box.style.bottom = '';
-    if (text) {
-      const over = box.getBoundingClientRect().bottom - (window.innerHeight - 8);
-      if (over > 0) box.style.bottom = `${12 + over}px`;
-    }
     // Long enough to read on a phone (#182), where a message is folded to three lines.
     // A note about the view (#218) goes sooner: on a phone it sits over the map.
     if (text && !sticky) msgTimer = window.setTimeout(() => { box.hidden = true; }, brief ? 3000 : smallScreen() ? 8000 : 5000);
@@ -3003,7 +3002,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
 
   // #278: the notices and the events line (with the cards button) go in the header, which stays in view.
   const notices = document.getElementById('header-notices');
-  if (notices) notices.innerHTML = '<div id="banner"></div>';
+  // #279: and the warnings that used to sit in a box over the map.
+  if (notices) notices.innerHTML = '<div id="banner"></div><div class="head-msg" id="mapmsg" role="status" hidden></div>';
   app.innerHTML = `
 ${notices ? '' : '<div id="banner"></div>'}
 <div class="gamebar" id="gamebar"></div>
@@ -3029,7 +3029,6 @@ ${notices ? '' : '<div id="banner"></div>'}
     <div class="placebar" id="placebar" hidden></div>
     <div class="mapframe">
       <div class="mapwrap${view.weather && !view.finished ? ` weather-${view.weather}` : ''}" id="mapwrap"></div>
-      <div class="map-msg" id="mapmsg" role="status" hidden></div>
       <div class="infobox" id="infobox" hidden></div>
     </div>
     <div class="legend">${(Object.keys(TERRAIN) as (keyof typeof TERRAIN)[]).map((id) => `<span>${legendIcon(id)}${TERRAIN[id].name}</span>`).join('')}
@@ -3633,19 +3632,6 @@ ${notices ? '' : '<div id="banner"></div>'}
   else if (ctx.showResult && view.finished) openResult(); // the battle is over: who won (#78)
   openingView();
   wrap.addEventListener('scroll', () => rememberView(), { passive: true });
-  // #171: a tap on a long map message (cut to three lines on a phone) shows the rest and keeps it up.
-  // #218: on a phone, touching the map puts away a passing message that sits over it.
-  wrap.addEventListener('pointerdown', () => {
-    const box = document.getElementById('mapmsg');
-    if (box && !box.hidden && !msgSticky && !box.classList.contains('open') && smallScreen()) { clearTimeout(msgTimer); box.hidden = true; }
-  }, { passive: true });
-  document.getElementById('mapmsg')?.addEventListener('click', (ev) => {
-    const box = ev.currentTarget as HTMLElement;
-    box.classList.toggle('open');
-    clearTimeout(msgTimer);
-    if (!box.classList.contains('open')) msgTimer = window.setTimeout(() => { box.hidden = true; }, 4000);
-  });
-
   /**
    * Where the map opens (#75): the screen before's view, when this screen continues it (keepView); otherwise
    * fitted to the screen, unless hexes would get too small to tap, and centred on the forces of the player

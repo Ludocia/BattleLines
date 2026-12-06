@@ -44,8 +44,8 @@ named on the map, and in games of three or more the bar numbers the players in t
    adds a tip to an order when it could go better (a unit left next to an enemy it isn't attacking, one that
    several enemies could gang up on, a flank attack in reach, a friend that could join in); the Coach button
    turns it on or off.
-   A short message over the map says what each click did, or why it did nothing (for example, a hex too far to
-   reach); the unit stays selected. A unit ordered to move is drawn where it will end, with a faded phantom where
+   When a click does nothing, a warning in the header says why (for example, a hex too far to reach); the unit
+   stays selected. Nothing covers the map. A unit ordered to move is drawn where it will end, with a faded phantom where
    it starts, so clicking one of your units always selects it, and the hex a unit is leaving can be clicked to
    move another unit in. **Undo** takes back the last change and says
    what it was (several re-plans of one unit's move count as one change), and **↷** (Redo) puts it back;
