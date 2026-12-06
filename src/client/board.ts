@@ -1774,6 +1774,27 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     return `${who}'s turn comes at the end of this round, so for this round the order is ${andList(order)}; from now on ${who} moves last in every round, until someone else holds back.`;
   }
 
+  /**
+   * #276: an attack's headline, "Blue Line Infantry 2 attacked Red Light Dragoons 2 for 1 hit", shown in bold before
+   * the working-out. #241: a free attack says what it is.
+   */
+  function attackHead(e: AttackEvent): string {
+    const tu = ctx.mode === 'orders' ? view.units.find((u) => u.id === e.target) : undefined;
+    const on = tu && view.objectives.includes(tu.hex) ? ` (on ${objectiveName(tu.hex)})` : ''; // #194
+    const target = unitDesc(e.target, e.targetOwner, e.targetType) + on;
+    const arc = e.arc === 'front' ? '' : ` in the ${e.arc}`;
+    const who = unitDesc(e.attacker, e.attackerOwner, e.attackerType);
+    if (e.free) return `${who} made a free attack on ${target}${arc} as it disengaged, for ${plural(e.hits, 'hit')}`;
+    return `${who} ${e.ranged ? 'fired at' : 'attacked'} ${target}${arc} for ${plural(e.hits, 'hit')}`;
+  }
+
+  /** #276: a report line as HTML: attacks with their headline in bold, units lost in bold. */
+  function describeHtml(e: GameEvent): string {
+    if (e.type === 'attack') return `<b>${esc(attackHead(e))}:</b> ${esc(tallyShort(e))}${e.free ? '. A unit leaving an enemy\'s front draws a free attack' : ''}.`;
+    const text = describe(e);
+    return e.type === 'destroyed' || (e.type === 'morale' && !e.held) ? `<b>${esc(text)}</b>` : esc(text);
+  }
+
   function describe(e: GameEvent): string {
     switch (e.type) {
       case 'deploy': return `${player(e.player)?.name ?? 'Someone'} deployed the ${player(e.player)?.army ?? e.army}: ${plural(e.units, 'unit')}, ${e.points} points.`;
@@ -1784,14 +1805,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       case 'turn': return `${unitDesc(e.unit, e.owner, e.unitType)} turned to face ${FACING_NAMES[e.facing]}.`;
       case 'clash': return 'Opposing units collided.';
       case 'attack': {
-        // In the preview of the player's own turn, where the target stands, when on an objective (#194).
-        const tu = ctx.mode === 'orders' ? view.units.find((u) => u.id === e.target) : undefined;
-        const on = tu && view.objectives.includes(tu.hex) ? ` (on ${objectiveName(tu.hex)})` : '';
-        const target = unitDesc(e.target, e.targetOwner, e.targetType) + on;
-        const arc = e.arc === 'front' ? '' : ` in the ${e.arc}`;
-        // #241: what a free attack is, said where it appears.
-        if (e.free) return `${unitDesc(e.attacker, e.attackerOwner, e.attackerType)} made a free attack on ${target}${arc} as it disengaged (a unit leaving an enemy's front draws one): ${tallyShort(e)}, ${plural(e.hits, 'hit')}.`;
-        return `${unitDesc(e.attacker, e.attackerOwner, e.attackerType)} ${e.ranged ? 'fired at' : 'attacked'} ${target}${arc}: ${tallyShort(e)}, ${plural(e.hits, 'hit')}.`;
+        // #276: who attacked whom and the hits first (bold in the reports), then the working-out.
+        return `${attackHead(e)}: ${tallyShort(e)}${e.free ? '. A unit leaving an enemy\'s front draws a free attack' : ''}.`;
       }
       case 'destroyed': return `${unitDesc(e.unit, e.owner, e.unitType)} destroyed.`;
       case 'morale': { // its modifiers in the line itself (#168), not only in the tally it opens
@@ -2367,9 +2382,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         const items = r.events.map((e) => {
           const text = describe(e);
           if (!text) return '';
-          if (e.type === 'morale') return `<li><details><summary>${esc(text)}</summary>${moraleHtml(e)}</details></li>`;
-          if (e.type === 'attack') return `<li><details><summary>${esc(text)}</summary>${tallyHtml(e)}</details></li>`;
-          return `<li>${esc(text)}</li>`;
+          if (e.type === 'morale') return `<li><details><summary>${describeHtml(e)}</summary>${moraleHtml(e)}</details></li>`;
+          if (e.type === 'attack') return `<li><details><summary>${describeHtml(e)}</summary>${tallyHtml(e)}</details></li>`;
+          return `<li>${describeHtml(e)}</li>`;
         }).filter(Boolean);
         return `<h3>${esc(r.title)}</h3>${items.length ? `<ol class="log">${items.join('')}</ol>` : '<p class="small">No orders: no unit moved, turned or attacked.</p>'}`; }).join('')
         : `<p class="small">${ctx.round > 1 ? 'Nothing: no other player has moved since your last turn.' : 'No turns have been played yet.'}</p>`}
@@ -2736,7 +2751,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         const holds = !e.free && e.attackerOwner === ctx.me && orders[e.attacker]?.hold ? `<div class="small">Then it holds its hex: it won't advance into a hex its target leaves.</div>` : '';
         const tu = view.units.find((u) => u.id === e.target);
         const on = tu && view.objectives.includes(tu.hex) ? ` on ${objectiveName(tu.hex)}` : ''; // #194
-        return `<li><details><summary>${esc(unitDesc(e.attacker, e.attackerOwner, e.attackerType))} ${e.free ? 'free attack on' : e.ranged ? 'fires at' : 'attacks'} ${esc(unitDesc(e.target, e.targetOwner, e.targetType))}${esc(on)}${arc}${e.free ? ' as it disengages' : ''}: <b>${plural(e.hits, 'hit')}</b><div class="small why">${esc(tallyShort(e))}: ${esc(hitMath(e))}</div>${holds}</summary>${tallyHtml(e)}</details></li>`;
+        return `<li><details><summary><b>${esc(unitDesc(e.attacker, e.attackerOwner, e.attackerType))} ${e.free ? 'free attack on' : e.ranged ? 'fires at' : 'attacks'} ${esc(unitDesc(e.target, e.targetOwner, e.targetType))}${esc(on)}${arc}${e.free ? ' as it disengages' : ''} for ${plural(e.hits, 'hit')}</b><div class="small why">${esc(tallyShort(e))}: ${esc(hitMath(e))}</div>${holds}</summary>${tallyHtml(e)}</details></li>`;
       }
       if (e.type === 'claim') return `<li>${esc(describe(e).replace(' planted', ' will plant').replace(', replacing', ', replacing'))}</li>`;
       if (e.type === 'advance') { // #173; #196: and what could strike it there
