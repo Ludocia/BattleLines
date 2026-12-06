@@ -3001,8 +3001,11 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   // arrows. The screen before a turn starts (review with an intro) keeps them: orders are about to be given.
   const viewOnly = view.finished || (ctx.mode === 'review' && !ctx.intro);
 
+  // #278: the notices and the events line (with the cards button) go in the header, which stays in view.
+  const notices = document.getElementById('header-notices');
+  if (notices) notices.innerHTML = '<div id="banner"></div>';
   app.innerHTML = `
-<div id="banner"></div>
+${notices ? '' : '<div id="banner"></div>'}
 <div class="gamebar" id="gamebar"></div>
 <div class="game${ctx.mode === 'deploy' ? '' : ' no-side'}">
   <div class="mapcol">

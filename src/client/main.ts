@@ -44,6 +44,9 @@ function syncHeaderActions(): void {
   }));
 }
 new MutationObserver(syncHeaderActions).observe(app, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['disabled', 'class'] });
+// #278: the board puts its notices in the header; any other screen clears them.
+const headerNotices = document.getElementById('header-notices');
+new MutationObserver(() => { if (headerNotices && !app.querySelector('.mapcol')) headerNotices.replaceChildren(); }).observe(app, { childList: true });
 
 // ---------------------------------------------------------------- remembered games (this browser only)
 

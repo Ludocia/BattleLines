@@ -329,7 +329,10 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   zoom about the selected unit (#100); while deploying, the army's units are buttons above the map (#101).
 - The header stays at the top of the screen and carries each screen's main buttons (#40). A screen marks
   its main buttons with `data-major`; `main.ts` shows a copy of each in the header, and pressing a copy
-  presses the original, so the screens keep their own logic.
+  presses the original, so the screens keep their own logic. It stays pinned on phones too (#278). The board puts
+  its `#banner` (the notices and the events line with the cards button) in the header's `#header-notices` row,
+  capped in height so a long notice scrolls there. `main.ts` clears that row whenever another screen replaces
+  the board.
 
 ## Turn Resolution
 The rules of play, with every number, are in [rules.md](rules.md), published as the

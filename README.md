@@ -10,8 +10,9 @@ turn at a time.
 
 ## How a game works
 
-The main button for each step (Create game, Deploy, Finish deployment, End turn) is always in the header
-at the top of the page, so you never need to scroll to find it. The map has the whole screen: the game,
+The main button for each step (Create game, Deploy, Finish deployment, End turn) is always in the header,
+which stays at the top of the page on every screen, phones included. During a battle it also holds the notices and
+the line of event cards, with the **Your cards** button. The map has the whole screen: the game,
 round, scenario and scores are in a slim bar above it, and the **Report** button shows what has happened.
 The map opens on the forces of the player whose turn it is (their starting zone while deploying), fitted to the
 screen where the hexes stay big enough to tap. The **focus** picker beside the zoom buttons frames any
@@ -64,7 +65,7 @@ named on the map, and in games of three or more the bar numbers the players in t
    explains every mark on the map and lists every army in the battle, unit by unit. **⚠ Threats** pressed again shows
    one enemy player's threats at a time, to judge a truce; the button names what it shows, and ✕ beside it turns
    the outlines off. On a touch screen two fingers zoom the map. On a phone held sideways the controls stand in a
-   column beside the map, which takes the screen's full height (the header and the line of cards are a scroll up);
+   column beside the map, which takes the screen's full height (less the pinned header, which keeps End turn and the line of cards);
    choosing the next unit with ◀ ▶ frames it with the enemy it is ordered to attack. A unit of yours
    isolated from its main body has an amber dashed ring. Starting zone hexes a river or a cliff cuts off from the
    objectives are marked ≋ while you deploy, and new battlefields avoid them. **⇥ Face** turns the selected unit toward the
