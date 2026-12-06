@@ -3,7 +3,7 @@
 // happen to it this turn (#34). Clicking one of your units selects it: a small orders strip gives its
 // move, facing and attack controls, and the map marks where it can go and whom it can attack.
 import { parse, neighbors, distance, arcOf, toPixel, facingToward, FACING_ANGLES, FACING_ARROWS, FACING_NAMES } from '../shared/hex.js';
-import { TERRAIN, stepCost, fordsRiver, edgeKey, ROAD_STEP_COST, RIVER_CROSSING_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK, hasRoad, hasRiver, terrainAt as mapTerrain, terrainTypeAt, elevationAt as mapElevation, onMap, neighboursOn, featuresIn } from '../shared/terrain.js';
+import { TERRAIN, stepCost, fordsRiver, edgeKey, ROAD_STEP_COST, RIVER_CROSSING_COST, CLIMB_COST, RIVER_ATTACK, BRIDGE_ATTACK, hasRoad, hasRiver, terrainAt as mapTerrain, terrainTypeAt, elevationAt as mapElevation, onMap, neighboursOn, featuresIn, townTerrain } from '../shared/terrain.js';
 import type {
   AttackEvent, MoraleEvent, Facing, GameEvent, HexKey, PlayerId, PlayerOrders, PlayerView, Terrain, UnitId, VisibleUnit,
 } from '../shared/types.js';
@@ -1484,7 +1484,18 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         out.push(`<polyline class="bridge" points="${at(0.3)} ${at(0.7)}"/>`);
       }
     }
-    for (const k of feats.roads) out.push(`<polyline class="road" points="${polyline(k.split('|'))}"/>`);
+    // #274: a road stops at the edge of a town's hex (the hexside it comes in by), not over the town's icon.
+    const town = townTerrain(view.map);
+    for (const k of feats.roads) {
+      const [a, b] = k.split('|');
+      const ta = terrainTypeAt(view.map, a) === town ? 0.5 : 0;
+      const tb = terrainTypeAt(view.map, b) === town ? 0.5 : 1;
+      if (tb - ta <= 0) continue; // two towns side by side: the road is all inside them
+      const pa = px(a);
+      const pb = px(b);
+      const at = (f: number) => `${(pa.x + (pb.x - pa.x) * f).toFixed(1)},${(pa.y + (pb.y - pa.y) * f).toFixed(1)}`;
+      out.push(`<polyline class="road" points="${at(ta)} ${at(tb)}"/>`);
+    }
     view.objectives.forEach((hex, i) => {
       const p = px(hex);
       const owner = view.objectiveOwners[i];
