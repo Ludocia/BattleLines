@@ -14,7 +14,7 @@ You play on a **{desktop / laptop / phone with a touch screen / tablet}**. This 
 
 - Learn the game ONLY as a real player could: the site at https://ludocia.github.io/BattleLines/, its Rules page at https://ludocia.github.io/BattleLines/rules.html, and what the game screens tell you.
 - Do NOT read the game's source code or any file in the repository, and don't search the web for the game. You are a new player, not a developer.
-- You play through a real Chromium browser, controlled with the driver below. Don't start other browsers: yours keeps your secret event cards.
+- You play through a real Chromium browser, controlled with the driver below. Keep to this one browser.
 
 ## The browser driver (your eyes and hands)
 

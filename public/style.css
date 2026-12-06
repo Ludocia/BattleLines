@@ -394,7 +394,6 @@ svg .danger-dot.safe { fill: #2e7d32; } svg .danger-dot.risky { fill: #d08a00; }
 .mapwrap.weather-fog { box-shadow: inset 0 0 0 3px #a8adb3; }
 .card-drawn { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: #fbf8f1; margin: 8px 0; }
 .card-drawn h3 { margin: 0 0 4px; }
-.key-backup { width: 100%; font-family: monospace; font-size: 12px; }
 /* The hand (#199): choosing the card to play. */
 .hand-choice { display: grid; gap: 8px; margin: 10px 0; }
 .hand-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: #fbf8f1; color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }

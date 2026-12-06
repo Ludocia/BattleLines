@@ -29,12 +29,11 @@ export interface PackedState {
   /** Hold the Field (#127): each objective's flag, as a player index, or -1 for none. Left out while there are none. */
   o?: number[];
   /**
-   * Random events (#176): the players' key commitments, the code revealed last, the cards in force as
-   * [card, owner index, turns left], whether the player to move has drawn, and (#199, #191, #204) each player's hand root and hidden hand
-   * (where each card was drawn, as [round, place in the draw, code]),
-   * whether the player to move has played a card, and the players held back this round. Left out for a game without events.
+   * Random events (#176): how many cards have been dealt (#275), the cards in force as [card, owner index, turns left],
+   * whether the player to move has drawn, each player's open hand of card ids (#199, #275), whether the player to move
+   * has played a card, and the players held back this round (#191). Left out for a game without events.
    */
-  e?: { k: string[]; q: string[]; l: string; a: [string, number, number][]; d: 0 | 1; h: [number, number, string, number?][][]; p: 0 | 1; b: number[]; f?: number; /** #273: the cards played so far. */ u?: string[] };
+  e?: { n: number; a: [string, number, number][]; d: 0 | 1; h: string[][]; p: 0 | 1; b: number[] };
   /** The turn order (#191), as player indices; left out while it is the seating order. */
   r?: number[];
   /** Players who conceded (#191), as indices; left out while none has. */
@@ -42,11 +41,11 @@ export interface PackedState {
 }
 
 /**
- * One player-turn: orders given (or, on turn 0, the deployment) and what happened. `k`: the event code revealed
- * (#176); `c`: the card played (#199). A turn held back by Hold back (#191) has a card and no orders: the same
+ * One player-turn: orders given (or, on turn 0, the deployment) and what happened. `c`: the card played or
+ * discarded (#199, #275). A turn held back by Hold back (#191) has a card and no orders: the same
  * player's orders come in a later record of the same round.
  */
-export interface TurnRecord { t: number; p: number; o?: PlayerOrders; d?: Deployment; x?: 1; k?: string; c?: CardPlay; e: GameEvent[] }
+export interface TurnRecord { t: number; p: number; o?: PlayerOrders; d?: Deployment; x?: 1; c?: CardPlay; e: GameEvent[] }
 
 /** Everything in a link. */
 export interface GameLink {
@@ -88,9 +87,8 @@ export function packState(state: GameState): PackedState {
     f: state.finished ? 1 : 0,
     w: state.result,
     ...(state.claims.some(Boolean) ? { o: state.claims.map((c) => (c ? playerIndex(c) : -1)) } : {}),
-    ...(state.events ? { e: { k: state.events.keys, q: state.events.roots ?? state.players.map(() => ''), l: state.events.last, a: state.events.active.map((a) => [a.card, playerIndex(a.owner), a.turns] as [string, number, number]), d: state.events.drawn ? 1 : 0,
-      h: state.events.hands.map((h) => h.map((x) => (x.u ? [x.t, x.i, x.r, x.u] : [x.t, x.i, x.r]) as [number, number, string, number?])), p: state.events.played ? 1 : 0, b: state.events.deferred,
-      ...(state.events.used?.length ? { u: state.events.used } : {}) } } : {}),
+    ...(state.events ? { e: { n: state.events.dealt, a: state.events.active.map((a) => [a.card, playerIndex(a.owner), a.turns] as [string, number, number]), d: state.events.drawn ? 1 : 0,
+      h: state.events.hands.map((h) => [...h]), p: state.events.played ? 1 : 0, b: state.events.deferred } } : {}),
     ...(state.order ? { r: state.order } : {}),
     ...(state.conceded?.length ? { x: state.conceded.map(playerIndex) } : {}),
   };
@@ -129,9 +127,8 @@ export function unpackState(g: Setup, packed: PackedState): GameState {
   state.result = packed.w;
   if (state.events) {
     const e = packed.e;
-    if (!e || !Array.isArray(e.k) || e.k.length !== state.players.length || typeof e.l !== 'string' || !Array.isArray(e.a)) throw new LinkError('The link\'s random events are damaged.');
-    state.events.keys = e.k.map(String);
-    state.events.last = e.l;
+    if (!e || !Number.isInteger(e.n) || e.n < 0 || !Array.isArray(e.a)) throw new LinkError('The link\'s random events are damaged.');
+    state.events.dealt = e.n;
     state.events.active = e.a.map(([card, owner, turns]) => {
       if (!CARDS[card] || !(owner >= 0 && owner < state.players.length) || !Number.isInteger(turns)) throw new LinkError('The link names an event card this version doesn\'t have.');
       return { card, owner: playerId(owner), turns };
@@ -139,12 +136,8 @@ export function unpackState(g: Setup, packed: PackedState): GameState {
     state.events.drawn = e.d === 1;
     const n = state.players.length;
     const isPlayer = (i: unknown) => Number.isInteger(i) && (i as number) >= 0 && (i as number) < n;
-    const isSlot = (x: unknown) => Array.isArray(x) && Number.isInteger(x[0]) && Number.isInteger(x[1]) && typeof x[2] === 'string';
-    if (!Array.isArray(e.h) || e.h.length !== n || !e.h.every((h) => Array.isArray(h) && h.every(isSlot)) || !Array.isArray(e.b) || !e.b.every(isPlayer)
-      || !Array.isArray(e.q) || e.q.length !== n) throw new LinkError('The link\'s event cards are damaged.');
-    state.events.hands = e.h.map((h) => h.map(([t, i, r, u]) => ({ t, i, r, ...(typeof u === 'number' && u > 0 ? { u } : {}) })));
-    state.events.used = Array.isArray(e.u) ? e.u.map(String).filter((c) => c in CARDS) : [];
-    state.events.roots = e.q.map(String);
+    if (!Array.isArray(e.h) || e.h.length !== n || !e.h.every((h) => Array.isArray(h) && h.every((c) => typeof c === 'string' && c in CARDS)) || !Array.isArray(e.b) || !e.b.every(isPlayer)) throw new LinkError('The link\'s event cards are damaged.');
+    state.events.hands = e.h.map((h) => [...h]);
     state.events.played = e.p === 1;
     state.events.deferred = [...e.b];
   }
@@ -275,12 +268,11 @@ export function deploy(game: Game, d: Deployment): EndedTurn {
 }
 
 /**
- * The current player's event card (#176), drawn into their hand with the code their browser reveals (#199):
- * the game as it stands once drawn, for choosing the card to play. The turn is ended from the game before the
- * draw, with the same code.
+ * The current player's event cards (#176, #199), dealt into their hand from the deck (#275): the game as it stands
+ * once drawn, for choosing the card to play. The turn is ended from the game before the draw, which deals the same cards.
  */
-export function drawCard(game: Game, code: string): EndedTurn {
-  const { state, events } = drawEvent(game.state, code);
+export function drawCard(game: Game): EndedTurn {
+  const { state, events } = drawEvent(game.state);
   return { link: game.link, state, events };
 }
 
@@ -291,16 +283,15 @@ export function playCard(game: Game, card: CardPlay): EndedTurn {
 }
 
 /**
- * Resolve the current player's orders and produce the link for the next player. With events, `code` draws their
- * card and `card` is the one they play first (#199). If that card is Hold back (#191) and the player waits, the
+ * Resolve the current player's orders and produce the link for the next player. With events, their cards are dealt
+ * and `card` is the one they play or discard first (#199). If that card is Hold back (#191) and the player waits, the
  * link goes on with no orders, and their orders come at the end of the round.
  */
-export function endTurn(game: Game, orders: PlayerOrders, code?: string, card?: CardPlay): EndedTurn {
+export function endTurn(game: Game, orders: PlayerOrders, card?: CardPlay): EndedTurn {
   let before = game.state;
   const first: GameEvent[] = [];
   if (mustDraw(before)) {
-    if (!code) throw new Error('This turn needs the player\'s key, to draw their event card.');
-    const d = drawEvent(before, code);
+    const d = drawEvent(before);
     before = d.state;
     first.push(...d.events);
   }
@@ -312,7 +303,7 @@ export function endTurn(game: Game, orders: PlayerOrders, code?: string, card?: 
   }
   const t = game.state.turn;
   const p = game.state.current;
-  const keys = { ...(code && game.state.events && mustDraw(game.state) ? { k: code } : {}), ...(card && first.some((e) => e.type === 'card') ? { c: card.x ? ({ j: card.j, x: 1 } as CardPlay) : card } : {}) };
+  const keys = card && first.some((e) => e.type === 'card') ? { c: { j: card.j, card: card.card, ...(card.x ? { x: 1 as const } : {}) } } : {};
   if (before.current !== p) {
     // Held back (#191): the round goes on, and this player's orders come at its end.
     const h = record(game, { t, p, ...keys, e: first });
@@ -359,7 +350,7 @@ export function verifyReplay(link: GameLink, mine: PackedState | null, player?: 
       if (entry.d) state = resolveDeployment(state, entry.d).state;
       else if (entry.x) state = concede(state).state;
       else {
-        if (entry.k) state = drawEvent(state, entry.k).state; // the event card, checked against the player's key (#176)
+        if (mustDraw(state)) state = drawEvent(state).state; // the cards dealt from the deck (#176, #275)
         if (entry.c) state = playEvent(state, entry.c).state; // the card played from the hand (#199)
         if (state.current === entry.p) state = resolvePlayerTurn(state, entry.o ?? {}).state; // unless held back (#191)
       }

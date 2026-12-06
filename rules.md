@@ -347,11 +347,9 @@ brown high ground.
 ## 10. Random events
 
 Most games have **random events** (the setup's choice: a mild deck by default, a full deck, or none). Each
-player holds a **hand of event cards**, hidden from the other players until played: they see only how many you
-hold. On your first battle turn you draw three cards; on each turn after, you **draw** one. **At any point in
+player holds a **hand of event cards**, open for every player to see. On your first battle turn you draw three cards; on each turn after, you **draw** one. **At any point in
 the turn** you **play** one card from your hand, whichever you choose: one every turn, so you always choose from
-three and keep two. Or you **discard** a card you don't want instead: it leaves your hand unseen (the other
-players learn only that you discarded one), and **the cheapest unit of your army arrives** in the free town (a
+three and keep two. Or you **discard** a card you don't want instead: it leaves your hand, and **the cheapest unit of your army arrives** in the free town (a
 village, or ruins where there are no villages, with no unit on it) nearest your army's **main body**, the centre of your
 army weighted by unit points (section 8); it counts as your card for the turn. The card played acts on all of that turn's moves and attacks, and you can change it until you
 end the turn. Some
@@ -406,19 +404,10 @@ and some a lot:
 6. **Every card does something.** Weary troops lands on the **next player**, not on you: their units move 1 less on
    their next turn. Supply wagons mends every damaged unit, or, with none damaged, digs your army in. Hold back is the
    exception: played by the player who moves last already, it does nothing.
-7. **Nobody can foresee or choose a draw, and nobody can see your hand.** Each player's browser holds a secret
-   key, made when they deploy, and the link carries public commitments to it. Each card you draw is worked out
-   from a secret of your key's for that card and the code the player before you revealed: neither of you knew
-   the other's part in advance, and only your browser can work out what the card is. When you play a card, your
-   browser reveals that card's secret, which every player's browser checks against your commitment, so nobody
-   can play a card they didn't draw; your other cards stay hidden. Because the key lives in your
-   browser, you play a game from that browser; the **📱 Other device** button gives a backup to paste into another
-   one.
-8. **Played cards leave the deck.** Each card is drawn from the deck less every card played before it was drawn
-   (by anyone: played cards are seen by everyone), so a card played is less likely to come up again. Cards in
-   hands are unknown to the others, so they don't leave the deck, and neither do discards; you can still draw a
-   card you already hold. When a card is played with every copy already out, or the deck runs out, the deck starts
-   again whole. A card you hold never changes when others are played.
+7. **The deck is shuffled when the game is made and dealt in order.** The shuffle comes from the game's seed,
+   so nobody chooses the cards, and each card dealt leaves the deck until it has all been dealt; then it is
+   shuffled again. Every hand is open: everyone can see everyone's cards, and anyone can open any player's link,
+   on any phone or computer.
 
 ## 11. Armies and units
 

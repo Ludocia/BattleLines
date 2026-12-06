@@ -51,8 +51,6 @@ export interface BoardPlayer { id: PlayerId; name: string; side: number; army?: 
 
 export interface BoardContext {
   gameName: string;
-  /** Random events (#176): show the player's key backup (a button in the map tools). */
-  keyBackup?: () => void;
   /** The card the player has played this turn (#192), named in the events line for the whole turn. */
   played?: CardEvent;
   /** Units the card played this turn brought (#258), named in the review. */
@@ -68,7 +66,7 @@ export interface BoardContext {
   playedIndex?: number;
   /** For each card in `hand`, a warning when playing it now would do nothing (#204, #209), or empty. */
   handHints?: string[];
-  /** Play the card at `index` (or none), or with `discard`, discard it unseen instead (#242). */
+  /** Play the card at `index` (or none), or with `discard`, discard it instead (#242). */
   onPlayCard?: (index: number | null, orders: PlayerOrders, discard?: boolean) => void;
   /** Orders to start with (#204): those given before a card was played or changed. */
   initialOrders?: PlayerOrders;
@@ -1805,13 +1803,13 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       }
       case 'score': return `${player(e.player)?.name ?? 'Someone'} scored ${e.points} ${scoreWhy(e)}.`;
       case 'concede': return `${player(e.player)?.name ?? 'A player'} conceded: their army left the field.`;
-      case 'draw': { // the hand (#199), hidden until played (#204)
+      case 'draw': { // the hand (#199), open to all (#275)
         const who = player(e.player)?.name ?? 'Someone';
-        return `${who} drew ${e.count === 1 ? 'a card' : `${e.count} cards`} (hidden until played).`;
+        return e.cards?.length ? `${who} drew ${e.cards.map((c) => cardName(c, view.era)).join(', ')}.` : `${who} drew ${e.count === 1 ? 'a card' : `${e.count} cards`}.`;
       }
       case 'card': { // random events (#176), played from the hand (#199)
         const who = player(e.player)?.name ?? 'Someone';
-        if (e.discard) return e.card ? `${e.player === ctx.me ? 'You' : who} discarded ${cardName(e.card, view.era)}, for a new unit.` : `${who} discarded a card, unseen, for a new unit.`; // #242
+        if (e.discard) return e.card ? `${e.player === ctx.me ? 'You' : who} discarded ${cardName(e.card, view.era)}, for a new unit.` : `${who} discarded a card for a new unit.`; // #242
         if (e.card === 'last') return `${who} played ${cardName(e.card, view.era)}: ${e.note?.startsWith('already last') ? `${who} moves last already, so it has no effect` : holdNote(e)}`; // #202, #249
         // #235: Weary troops lands on the next player.
         if (e.card === 'weary' && e.effect && e.note?.endsWith('|weary')) return `${who} played ${cardName(e.card, view.era)}: ${player(e.note.split('|')[0])?.name ?? 'the next player'}'s units move 1 hex less on their next turn.`;
@@ -2445,7 +2443,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   function renderDeploy(): string {
     const d = ctx.deploy!;
     if (!army) {
-      return `<div class="card deploy"><h3>Choose your army</h3>${ctx.keyBackup || view.events ? '<p class="small"><b>Tip:</b> play each turn of this game in this same browser: it keeps your event cards. Switching to another phone or computer? On your first battle turn, press <b>📱 Other device</b> in the tools over the map (in the ⋯ menu on a phone) and follow the steps.</p>' : ''}
+      return `<div class="card deploy"><h3>Choose your army</h3>
         ${d.armies.map((a) => `<div class="army"><div><b>${esc(a.name)}</b><div class="small">${esc(a.description)}</div>
           <div class="small">${Object.values(a.units).map((u) => `${esc(u.name)} (${u.points})`).join(' · ')}</div></div>
           ${d.taken[a.id] ? `<span class="small">Taken by ${esc(d.taken[a.id])}</span>` : `<button data-action="army" data-army="${esc(a.id)}">Choose</button>`}</div>`).join('')}</div>`;
@@ -2912,7 +2910,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
 
   /**
    * The hands (#199, #204): the player's own cards, each with what it does and a button to play it (or change the card
-   * played) at any point in the turn; the other players' hands only as a count, as they're hidden until played.
+   * played) at any point in the turn; the other players' hands too, as every hand is open (#275).
    */
   function openHands(lead = ''): void {
     const mine = ctx.hand ?? [];
@@ -2922,15 +2920,15 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const on = ctx.playedIndex === i;
       const gone = on && ctx.played?.discard;
       return `<div class="hand-slot"><button class="hand-card${on ? ' new' : ''}" ${canPlay && !on ? `data-play-card="${i}"` : 'disabled'}><b>${esc(cardName(c, view.era))}</b>${on ? ` <span class="small">(${gone ? 'discarded' : 'played'} this turn)</span>` : ''}
-        <span class="small">${esc(CARDS[c]?.text ?? '')}</span>${hint && !gone ? `<span class="small warn">${esc(hint)}${/discard/i.test(hint) ? "" : " You can discard it instead for a new unit."}</span>` : ''}</button>${canPlay && !gone ? `<button class="link small" data-discard-card="${i}" title="The card leaves your hand unseen, and the cheapest unit of your army arrives in the free town nearest your army. It counts as this turn's card.">Discard instead</button>` : ''}</div>`;
+        <span class="small">${esc(CARDS[c]?.text ?? '')}</span>${hint && !gone ? `<span class="small warn">${esc(hint)}${/discard/i.test(hint) ? "" : " You can discard it instead for a new unit."}</span>` : ''}</button>${canPlay && !gone ? `<button class="link small" data-discard-card="${i}" title="The card leaves your hand, and the cheapest unit of your army arrives in the free town nearest your army. It counts as this turn's card.">Discard instead</button>` : ''}</div>`;
     }).join('')}</div>` : ctx.hand === undefined && ctx.me && view.handSizes?.[ctx.me]
       // #239: not this player's turn (after sending, say): their cards are kept, shown on their turn.
       ? `<p class="small">You hold ${plural(view.handSizes[ctx.me], 'card')}, kept for your next turn: they show when it starts.</p>`
       : '<p class="small">You hold no cards yet.</p>';
-    const others = inOrder().filter((p) => p.id !== ctx.me).map((p) => `<li><span class="swatch" style="background:${SIDE_COLORS[p.side]}"></span> ${esc(p.name)}${esc(outMark(p.id))}: ${view.handSizes?.[p.id] ? `${plural(view.handSizes[p.id], 'card')}, hidden until played` : 'no cards yet'}</li>`).join('');
+    const others = inOrder().filter((p) => p.id !== ctx.me).map((p) => `<li><span class="swatch" style="background:${SIDE_COLORS[p.side]}"></span> ${esc(p.name)}${esc(outMark(p.id))}: ${view.hands?.[p.id]?.length ? view.hands[p.id].map((c) => `<b title="${esc(CARDS[c]?.text ?? '')}">${esc(cardName(c, view.era))}</b>`).join(', ') : 'no cards yet'}</li>`).join('');
     const dlg = openDialog(ctx.me ? 'Your event cards' : 'Event cards', `${lead ? `<p class="warn">${esc(lead)}</p>` : ''}${ctx.me ? `<p class="small">${canPlay ? (ctx.playedIndex === undefined
-      ? `Play one card this turn, at any point before you end it: it acts on all of this turn\'s moves and attacks, and the preview takes it into account. Or discard one you don't want: it goes unseen, and the cheapest unit of your army arrives in the free town nearest your main body (the ✚ at the centre of your army, weighted by points): keep your army round a town to have new units close. You keep the others.`
-      : 'You can change the card you play until you end your turn. Your orders stay as they are.') : 'Your cards, hidden from the other players until you play them.'}</p>${own}` : ''}
+      ? `Play one card this turn, at any point before you end it: it acts on all of this turn\'s moves and attacks, and the preview takes it into account. Or discard one you don't want: the cheapest unit of your army arrives in the free town nearest your main body (the ✚ at the centre of your army, weighted by points): keep your army round a town to have new units close. You keep the others.`
+      : 'You can change the card you play until you end your turn. Your orders stay as they are.') : 'Your cards. Every player can see every hand.'}</p>${own}` : ''}
       <p class="small"><b>The other players' hands:</b></p><ul class="hand">${others}</ul>
       <div class="row dlg-buttons"><button class="secondary" data-dialog-close>Close</button></div>`);
     dlg.querySelectorAll<HTMLElement>('[data-play-card]').forEach((btn) => btn.addEventListener('click', () => {
@@ -3000,7 +2998,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       <button class="secondary small-btn" data-zoom="fit">Fit map</button>
       <label class="focus-label small">Show: <select class="focus-pick small-btn" data-focus aria-label="What Fit map frames" title="What Fit map frames: a player's units, the objectives or the whole battle">${focusOptions()}</select></label>
       ${ctx.mode === 'orders' ? `<button class="secondary small-btn" data-reach-all aria-pressed="${reachAllOn}" title="Outline every hex your units could move to this turn">Reach: ${reachAllOn ? 'on' : 'off'}</button>` : ''}${ctx.threats && !view.finished ? `<span class="threat-group"><button class="secondary small-btn threat-toggle" data-threats aria-pressed="${threatsOn}" title="${esc(threatTitle())}">⚠ Threats: ${esc(threatLabel())}</button><button class="secondary small-btn threat-off" data-threats-off title="Turn the threat outlines off" aria-label="Turn threats off" ${threatsOn ? '' : 'hidden'}>✕</button></span>` : ''}
-      ${ctx.mode === 'orders' ? /* #195 */ `<span class="turn-btns"><button class="secondary small-btn" data-turn="left" title="Turn the selected unit one hexside anticlockwise" ${ownUnit(selected) ? '' : 'disabled'}>⟲</button><button class="secondary small-btn" data-turn="right" title="Turn the selected unit one hexside clockwise" ${ownUnit(selected) ? '' : 'disabled'}>⟳</button><button class="secondary small-btn" data-face-enemy title="Turn the selected unit to face the nearest enemy" ${ownUnit(selected) ? '' : 'disabled'}>⇥ Face</button><button class="secondary small-btn" data-deselect title="Put the unit down (deselect it): its orders stay. To clear them, Undo, or click its starting hex to keep it there" ${ownUnit(selected) ? '' : 'disabled'}>✕</button><button class="secondary small-btn" data-hold title="After its attack: advance into the hex the enemy leaves, or hold this one. Tap to switch." hidden>Then: <b>✓ advance</b> · hold</button></span>` : ''}${ctx.mode === 'orders' ? /* #74 */ '<span class="undo"><button class="secondary small-btn" data-undo title="Undo the last change to your orders">↶ Undo</button><button class="secondary small-btn" data-redo title="Redo: put back what Undo took back" hidden>↷</button></span>' : ''}<button class="secondary small-btn more-toggle" data-more aria-expanded="false" title="More controls">⋯</button><span class="extra">${ctx.mode === 'orders' ? '<button class="secondary small-btn" data-clear title="Clear all your orders this turn (a card you played stays played)">Clear all</button>' : ''}<button class="secondary small-btn" data-legend title="What the marks on the map mean">Key</button>${ctx.mode === 'orders' ? `<button class="secondary small-btn coach-toggle" data-coach aria-pressed="${coachOn}" title="Tips for a first battle, at the moment they matter">Coach: ${coachOn ? 'on' : 'off'}</button>` : ''}${ctx.onConcede ? '<button class="secondary small-btn concede" data-concede title="Give up the battle">Concede</button>' : ''}${ctx.keyBackup ? '<button class="secondary small-btn" data-key title="To play this game on another phone or computer: a backup of what this browser keeps for your event cards">📱 Other device</button>' : ''}</span>
+      ${ctx.mode === 'orders' ? /* #195 */ `<span class="turn-btns"><button class="secondary small-btn" data-turn="left" title="Turn the selected unit one hexside anticlockwise" ${ownUnit(selected) ? '' : 'disabled'}>⟲</button><button class="secondary small-btn" data-turn="right" title="Turn the selected unit one hexside clockwise" ${ownUnit(selected) ? '' : 'disabled'}>⟳</button><button class="secondary small-btn" data-face-enemy title="Turn the selected unit to face the nearest enemy" ${ownUnit(selected) ? '' : 'disabled'}>⇥ Face</button><button class="secondary small-btn" data-deselect title="Put the unit down (deselect it): its orders stay. To clear them, Undo, or click its starting hex to keep it there" ${ownUnit(selected) ? '' : 'disabled'}>✕</button><button class="secondary small-btn" data-hold title="After its attack: advance into the hex the enemy leaves, or hold this one. Tap to switch." hidden>Then: <b>✓ advance</b> · hold</button></span>` : ''}${ctx.mode === 'orders' ? /* #74 */ '<span class="undo"><button class="secondary small-btn" data-undo title="Undo the last change to your orders">↶ Undo</button><button class="secondary small-btn" data-redo title="Redo: put back what Undo took back" hidden>↷</button></span>' : ''}<button class="secondary small-btn more-toggle" data-more aria-expanded="false" title="More controls">⋯</button><span class="extra">${ctx.mode === 'orders' ? '<button class="secondary small-btn" data-clear title="Clear all your orders this turn (a card you played stays played)">Clear all</button>' : ''}<button class="secondary small-btn" data-legend title="What the marks on the map mean">Key</button>${ctx.mode === 'orders' ? `<button class="secondary small-btn coach-toggle" data-coach aria-pressed="${coachOn}" title="Tips for a first battle, at the moment they matter">Coach: ${coachOn ? 'on' : 'off'}</button>` : ''}${ctx.onConcede ? '<button class="secondary small-btn concede" data-concede title="Give up the battle">Concede</button>' : ''}</span>
       ${!setup && !viewOnly ? /* no use during deployment (#62), once the battle is over (#82) or the turn is sent (#83) */ `<span class="cycle"><button class="secondary small-btn" data-cycle="-1" aria-label="Previous unit" title="Previous unit">◀</button><span class="small">your units</span><button class="secondary small-btn" data-cycle="1" aria-label="Next unit" title="Next unit">▶</button></span>` : ''}
       ${setup /* deployment has its own hint (#63) */ ? `<span class="small hint-inline hint-hover">Hover over a unit or terrain for details${ctx.mode === 'deploy' ? ' · press Place, then click a hex in your starting zone · click a placed unit to take it off' : ''}</span>
       <span class="small hint-inline hint-touch">Tap a unit for its details, hold on terrain for its effects${ctx.mode === 'deploy' ? ' · tap Place, then a hex in your starting zone · tap a placed unit to take it off' : ''}</span>`
@@ -3365,7 +3363,6 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     }
     if ((ev.target as Element).closest('[data-clear]')) return clearOrders();
     if ((ev.target as Element).closest('[data-concede]')) return askConcede();
-    if ((ev.target as Element).closest('[data-key]')) return ctx.keyBackup?.();
     const more = (ev.target as Element).closest<HTMLElement>('[data-more]');
     if (more) { const open = more.getAttribute('aria-expanded') !== 'true'; more.setAttribute('aria-expanded', String(open)); app.querySelector('.maptools')!.classList.toggle('show-extra', open); return; } // #207
     const turnBtn = (ev.target as Element).closest<HTMLElement>('[data-turn]');

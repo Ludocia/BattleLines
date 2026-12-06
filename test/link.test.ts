@@ -7,22 +7,18 @@ import { ERAS, zoneOf } from '../src/shared/setup.js';
 import { randomBattleName, randomPlayerName } from '../src/shared/names.js';
 import { encodeFragment, fromB64u, toB64u, LinkError } from '../src/shared/link.js';
 import { terrainAt, elevationAt, neighboursOn } from '../src/shared/terrain.js';
-import { codeFor, commitmentOf, sha256hex, handRoot } from '../src/shared/keys.js';
 import { mustDraw, handOf } from '../src/shared/events.js';
 import type { GameState, PlayerOrders } from '../src/shared/types.js';
 
-/** Each player's secret for random events (#176): fixed for the tests (a browser makes a random one). */
-const secretOf = (player: number) => sha256hex(`test player ${player}`);
 /**
- * End the current player's turn: with events, draw with their code, then play a card from the hand (#199):
+ * End the current player's turn: with events, draw from the deck, then play a card from the hand (#199, #275):
  * `card` if given, else the first that isn't Hold back.
  */
 function turn(g: Game, orders: PlayerOrders, card?: string) {
   if (!mustDraw(g.state)) return endTurn(g, orders);
   const p = g.state.current;
-  const code = codeFor(secretOf(p), g.state.turn);
-  const hand = handOf(drawCard(g, code).state, p, secretOf(p)); // #204: the player's own, hidden hand
-  return endTurn(g, orders, code, hand.find((h) => (card ? h.card === card : h.card !== 'last')) ?? hand[0]);
+  const hand = handOf(drawCard(g).state, p);
+  return endTurn(g, orders, hand.find((h) => (card ? h.card === card : h.card !== 'last')) ?? hand[0]);
 }
 
 const NAMES = ['Alice', 'Bob', 'Cara', 'Dev'];
@@ -45,7 +41,7 @@ function autoDeploy(state: GameState) {
     units.push({ type, hex });
     spent += ds.points;
   }
-  return { army: army.id, units, key: commitmentOf(secretOf(state.current)), root: handRoot(secretOf(state.current)) };
+  return { army: army.id, units };
 }
 
 /** Send a game through a link and read it back, as the next player would. */
@@ -263,47 +259,44 @@ test('conceding (#143): with two players the other wins at once; with three the 
   assert.notEqual(c3.state.current, three.state.current);
 });
 
-test('random events (#176): on by default (mild), each turn draws a card with the player\'s code, and replays check it', async () => {
+test('random events (#176, #275): on by default (mild), each turn deals from the deck, hands are open, and replays check them', async () => {
   let g = await deployedGame(2);
   assert.equal(g.link.ev, 'mild');
-  assert.equal(g.state.events?.keys.every((k) => /^[0-9a-f]{64}$/.test(k)), true, 'every player\'s key commitment, made as they deployed');
-  assert.throws(() => endTurn(g, {}), /key/, 'a turn needs the player\'s code');
   const mine = packState(g.state);
   const first = turn(g, {});
   assert.deepEqual(first.events.slice(0, 2).map((e) => e.type), ['draw', 'card'], 'the draw and the card played come first in the turn\'s report');
-  assert.match(first.link.h.at(-1)!.k ?? '', /^[0-9a-f]{64}$/, 'the code travels with the turn');
-  assert.ok(first.link.h.at(-1)!.c?.path.length, 'and the card played, with its proof (#199, #204)');
+  assert.deepEqual(drawCard(g), drawCard(g), 'anyone opening the link deals the same cards');
+  const c = first.link.h.at(-1)!.c!;
+  assert.equal(c.card, handOf(drawCard(g).state, 0)[c.j].card, 'the card played travels with the turn');
   assert.equal(first.state.events!.hands[0].length, 2, 'the hand travels in the link');
-  assert.ok(!JSON.stringify(first.link.s).includes(handOf(first.state, 0, secretOf(0))[0].card), 'but not what the cards are');
+  assert.deepEqual(first.link.s.e?.h[0], first.state.events!.hands[0], 'open: the cards themselves');
   g = await viaLink(first);
   assert.equal(verifyReplay(g.link, mine), 'verified');
-  const forged = structuredClone(g.link);
-  forged.h.at(-1)!.k = codeFor(secretOf(1), 1);
-  assert.equal(verifyReplay(forged, mine), 'mismatch', 'someone else\'s code doesn\'t replay');
-  // #245: a remembered position older than the link's history (a turn sent without Copy, Email or Share): no turn
-  // follows on from it, so it can't be checked, which is not the same as altered.
   const older = { ...mine, t: mine.t - 1 };
-  assert.equal(verifyReplay(g.link, older), 'unknown', 'nothing to replay from an older position');
+  assert.equal(verifyReplay(g.link, older), 'unknown', 'nothing to replay from an older position (#245)');
   const swapped = structuredClone(g.link);
   swapped.h.at(-1)!.c = { ...swapped.h.at(-1)!.c!, card: swapped.h.at(-1)!.c!.card === 'rain' ? 'fog' : 'rain' };
   assert.equal(verifyReplay(swapped, mine), 'mismatch', 'nor a card the player didn\'t hold or didn\'t play');
+  const dealt = structuredClone(g.link);
+  dealt.s.e!.n += 1;
+  await assert.doesNotReject(async () => readGame(await encodeGame(dealt)), 'a changed deal reads');
+  assert.equal(verifyReplay(dealt, mine), 'mismatch', 'but doesn\'t replay');
   assert.equal(createGame({ gameName: 'x', era: 'ww2', size: 'small', points: 150, players: ['A', 'B'], events: 'none' }).link.ev, undefined);
   const none = createGame({ gameName: 'x', era: 'ww2', size: 'small', points: 150, players: ['A', 'B'], events: 'none' });
-  assert.equal(none.state.events, undefined, 'a game without events needs no keys');
+  assert.equal(none.state.events, undefined);
 });
 
-test('a card can be discarded unseen instead of played (#242): it does nothing, and the link names only its place', async () => {
+test('a card can be discarded instead of played (#242): it does nothing, and the link names it (#275)', async () => {
   let g = await deployedGame(2);
   const mine = packState(g.state);
   const p = g.state.current;
-  const code = codeFor(secretOf(p), g.state.turn);
-  const hand = handOf(drawCard(g, code).state, p, secretOf(p));
-  const ended = endTurn(g, {}, code, { ...hand[1], x: 1 });
-  assert.deepEqual(ended.link.h.at(-1)!.c, { j: 1, x: 1 }, 'no card, secret or proof in the link');
+  const hand = handOf(drawCard(g).state, p);
+  const ended = endTurn(g, {}, { ...hand[1], x: 1 });
+  assert.deepEqual(ended.link.h.at(-1)!.c, { j: 1, card: hand[1].card, x: 1 });
   const card = ended.events.find((e) => e.type === 'card');
-  assert.deepEqual(card, { type: 'card', player: g.state.players[p].id, card: '', round: g.state.turn, discard: true });
+  assert.deepEqual(card, { type: 'card', player: g.state.players[p].id, card: hand[1].card, round: g.state.turn, discard: true });
   assert.equal(ended.state.events!.hands[p].length, hand.length - 1, 'the card has left the hand');
-  assert.deepEqual(handOf(ended.state, p, secretOf(p)).map((h) => h.card), hand.filter((_, i) => i !== 1).map((h) => h.card), 'the others are kept');
+  assert.deepEqual(handOf(ended.state, p).map((h) => h.card), hand.filter((_, i) => i !== 1).map((h) => h.card), 'the others are kept');
   assert.deepEqual(ended.state.events!.active, [], 'and nothing is in force');
   g = await viaLink(ended);
   assert.equal(verifyReplay(g.link, mine), 'verified', 'the discard replays');
@@ -314,16 +307,11 @@ test('Hold back through the link (#191): the turn waits, the order changes, and 
   {
     let g = await deployedGame(3);
     const first = g.state.current;
-    // A slot that deals Hold back from this player's key (from a later round, so it can't clash with this draw).
-    for (let k = 0; ; k++) {
-      g.state.events!.hands[first] = [{ t: 5, i: 0, r: sha256hex(`r ${k}`).slice(0, 16) }, { t: 5, i: 1, r: 'ab' }];
-      if (handOf(g.state, first, secretOf(first))[0].card === 'last') break;
-    }
+    g.state.events!.hands[first] = ['last', 'fog'];
     g = { ...g, link: { ...g.link, s: packState(g.state) } };
-    const code = codeFor(secretOf(first), g.state.turn);
     const mine = packState(g.state);
-    const hold = handOf(drawCard(g, code).state, first, secretOf(first))[0];
-    const held = endTurn(g, {}, code, hold);
+    const hold = handOf(drawCard(g).state, first)[0];
+    const held = endTurn(g, {}, hold);
     assert.equal(held.link.h.at(-1)!.o, undefined, 'no orders yet');
     assert.notEqual(held.state.current, first);
     g = await viaLink(held);
@@ -346,18 +334,12 @@ test('two held-back turns in a round replay cleanly from each player\'s own posi
   // held-back turn comes next, then the third's.
   let g = await deployedGame(3);
   const [x, a, b] = [g.state.current, (g.state.current + 1) % 3, (g.state.current + 2) % 3];
-  for (const p of [a, b]) {
-    for (let k = 0; ; k++) {
-      g.state.events!.hands[p] = [{ t: 7, i: 0, r: sha256hex(`r ${p} ${k}`).slice(0, 16) }, { t: 7, i: 1, r: 'cd' }];
-      if (handOf(g.state, p, secretOf(p))[0].card === 'last') break;
-    }
-  }
+  for (const p of [a, b]) g.state.events!.hands[p] = ['last', 'fog'];
   g = { ...g, link: { ...g.link, s: packState(g.state) } };
   const holdBack = (y: typeof g) => {
     const p = y.state.current;
-    const code = codeFor(secretOf(p), y.state.turn);
-    const hold = handOf(drawCard(y, code).state, p, secretOf(p)).find((h) => h.card === 'last')!;
-    return endTurn(y, {}, code, hold);
+    const hold = handOf(drawCard(y).state, p).find((h) => h.card === 'last')!;
+    return endTurn(y, {}, hold);
   };
   g = await viaLink(turn(g, {}));
   assert.equal(g.state.current, a);

@@ -125,17 +125,16 @@ named on the map, and in games of three or more the bar numbers the players in t
   following one doubles a unit's speed whatever the ground. Rivers run along hex edges from higher ground into lakes, always downhill or level:
   troops must stop at a river before crossing, and attacking across it is hard. Where a road crosses a
   river there is a bridge.
-- **Random events**: each player holds a hand of event cards, hidden from the others until played. You start
+- **Random events**: each player holds a hand of event cards, open for every player to see. You start
   with three; each battle turn you draw one and, at any point in the turn, play one of your hand, whichever you
-  choose (it acts on the whole turn, and you can change it until you end the turn), or discard one unseen
+  choose (it acts on the whole turn, and you can change it until you end the turn), or discard one
   instead, which brings the cheapest unit of your army into the free town nearest your army's centre (so keep your army round a town):
   Fresh orders or Weary troops (move further or less), Steady aim, Dig in, Rousing drums, Supply wagons (a
   damaged unit recovers), Rain (no fording, slow marsh), Fog (no fire beyond 2 hexes), Reinforcements (two units in the towns nearest
   your army's centre, one of them stronger if you're in last place), or **Hold back**: you wait, the others move first, and you move last
   from then on, until another player holds back. Two of the same card in force don't add up. Nobody is knocked out: a player with no units left still draws cards and can discard them for new units, and in a battle with no event cards they get a unit at the start of each turn they begin with none. A card says exactly what it does before you give orders, so attacks stay
-  exact; the line above the map has **Your cards**, and names the card you played. Cards
-  are drawn with a key your browser holds, so nobody can foresee or choose them; the **📱 Other device** button backs it
-  up, to play the game from another device.
+  exact; the line above the map has **Your cards**, and names the card you played. The deck
+  is shuffled from the game's seed when the game is made and dealt in order, so anyone can open any link, on any device.
 - **Elevation**: every hex has a height. Most units can climb or descend only one level per step
   (light troops can manage two), so steep drops act as cliffs. Attacking from higher ground is stronger;
   attacking uphill is weaker.
@@ -200,7 +199,7 @@ pull requests are tested by `.github/workflows/tests.yml`. See [AD-03](Procedure
   - `engine.ts`: the rules engine (pure functions). Resolves a player's turn.
   - `setup.ts`: eras, armies and unit datasheets (placeholders), battle sizes, point limits, starting zones and objectives round the centre, the fair-battlefield search, and turn 0 (deployment).
   - `world.ts`: the boundless battlefield (#145): terrain, heights, rivers and roads worked out for any hex from the seed.
-  - `events.ts`: random event cards and decks, the hands, the draw, playing a card and its effects, Hold back and the turn order (#176, #191, #199). `keys.ts`: the players' keys for the draw, and SHA-256.
+  - `events.ts`: random event cards and decks, the hands, the draw, playing a card and its effects, Hold back and the turn order (#176, #191, #199); the deck is shuffled from the seed and dealt in order (#275).
   - `hex.ts`: hex maths and facing. `terrain.ts`: terrain table. `names.ts`: random battle and commander names for each era.
   - `link.ts`: the link encoding (compression, base64url).
   - `game.ts`: set up a game, deploy, end a turn, read a link, check the other players' turns by replay.

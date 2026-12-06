@@ -14,7 +14,6 @@ import {
   type Game, type GameLink, type PackedState, type TurnRecord,
 } from '../shared/game.js';
 import { LinkError } from '../shared/link.js';
-import { newSecret, codeFor, commitmentOf, handRoot } from '../shared/keys.js';
 import { mustDraw, turnOrder, handOf, asIfPlayed, inLastPlace, nextPlayerAfter, nextRoundOrder, HAND_MAX, CARDS as EVENT_CARDS, cardName, DECK_NAMES, FOG_MAX_RANGE } from '../shared/events.js';
 import { randomBattleName, randomPlayerName } from '../shared/names.js';
 import { distance } from '../shared/hex.js';
@@ -325,7 +324,7 @@ function setupScreen(): void {
         <label>Rounds <select name="rounds"></select><span class="small hint rounds-note" hidden></span></label>
         <label>Point limit (per player) <select name="points">${pointOptions}</select></label>
         <label>Random events <select name="events">${(['mild', 'full', 'none'] as const).map((d) => `<option value="${d}">${DECK_NAMES[d]}${d === 'mild' ? ' (smaller effects)' : d === 'full' ? ' (more weather and reinforcements)' : ''}</option>`).join('')}</select></label>
-        <p class="hint">Each player holds a hand of event cards, hidden from the others until played: every turn they draw one and play one, at any point in the turn, such as rain, fresh orders, two units of reinforcements (a stronger one for whoever is last), or Hold back to move last from then on. A card you don't want can be discarded instead, unseen, for a new unit. A card says exactly what it does before you give orders. <a href="rules.html#10-random-events" target="_blank" rel="noopener">The cards</a></p>
+        <p class="hint">Each player holds a hand of event cards, open for all to see: every turn they draw one and play one, at any point in the turn, such as rain, fresh orders, two units of reinforcements (a stronger one for whoever is last), or Hold back to move last from then on. A card you don't want can be discarded instead, for a new unit. A card says exactly what it does before you give orders. <a href="rules.html#10-random-events" target="_blank" rel="noopener">The cards</a></p>
         <p class="hint">The battlefield has no edges: the players start spaced evenly round the objectives, the first
           in the west (two players: west and east; three: a third of the way round from each other; four: west, north, east
           and south), and the game puts them in a random order. On turn 0, each player in turn picks a different army
@@ -485,10 +484,6 @@ function gameScreen(game: Game, hash: string): void {
   remember(link, hash, statusOf(game));
   if (state.finished) return finalScreen(game);
   const who = link.players[state.current];
-  // #247: a player out of the battle follows it by link; their browser holds their own hand's secret but not this
-  // player's, so it's theirs watching: no "Play X's turn" button (a shared browser holds every player's).
-  const outIds = state.phase === 'battle' ? state.players.filter((p) => (state.conceded ?? []).includes(p.id)).map((p) => playerIndex(p.id)) : [];
-  const watcher = !!link.ev && !secretFor(link, state.current) ? outIds.find((i) => i !== state.current && secretFor(link, i)) : undefined;
   mountBoard(app, {
     gameName: link.name,
     round: state.turn,
@@ -505,8 +500,6 @@ function gameScreen(game: Game, hash: string): void {
     intro: state.phase === 'deploy'
       ? { title: `Turn 0 · ${who} deploys`, play: `Deploy ${who}'s army`,
         text: `${who} picks an army from the ${ERAS[state.era].name} and places units in their starting zone, up to ${state.pointLimit} points.` }
-      : watcher !== undefined ? { title: `Round ${state.turn} · ${who}'s turn`, play: '',
-        text: `${link.players[watcher]}, you're out of the battle and watching it: this is ${who}'s turn to play, on ${who}'s own phone or computer. You keep your ${state.scores[state.players[watcher].id]} point${state.scores[state.players[watcher].id] === 1 ? '' : 's'}. What has happened since ${who} last moved:` }
       : { title: `Round ${state.turn} · ${who}'s turn`, play: `Play ${who}'s turn`,
         text: `${outLine(game)}${mustDraw(state) ? `${who} draws an event card, and plays one during the turn. ` : state.events?.deferred.includes(state.current) ? `${who} held back earlier this round: no card this time. ` : ''}${wearyLine(state, who)}What has happened since ${who} last moved:` },
     afterRender: (root) => {
@@ -632,10 +625,7 @@ function deployScreen(game: Game): void {
       others: state.players.filter((p) => p.id !== playerId(me)).map((p) => ({ player: p.id, hexes: zoneOf(state, p.id) })), // #185
       pointLimit: state.pointLimit,
       onFinish: async (d, summaryHtml) => {
-        // Random events (#176): this browser makes the player's secret, and the link gets their key commitment.
-        // #204: and the root that binds their hidden cards.
-        const secret = link.ev ? secretFor(link, me, true)! : '';
-        const ended = deploy(game, link.ev ? { ...d, key: commitmentOf(secret), root: handRoot(secret) } : d);
+        const ended = deploy(game, d);
         const hash = await encodeGame(ended.link);
         const t = sendText(ended.state, ended.link, ended.events);
         sendDialog('Review and send your deployment', summaryHtml, hash, t, () => commitTurn(ended, hash, me), () => sentScreen(ended, hash, me, ended.events), 'Back to deployment');
@@ -644,58 +634,10 @@ function deployScreen(game: Game): void {
   });
 }
 
-// ---------------------------------------------------------------- random events: keys and the draw (#176)
-
-/** Where this browser keeps a player's secret for a game's random events. */
-const keyName = (link: GameLink, p: number) => `battlelines:key:${link.id}|${p}`;
-/** The player's secret, made now if `create` and there is none yet. */
-function secretFor(link: GameLink, p: number, create = false): string | null {
-  let secret = store.get<string>(keyName(link, p));
-  if (!secret && create) { secret = newSecret(); store.set(keyName(link, p), secret); }
-  return secret;
-}
-/** A key backup: everything another browser needs to play this player's turns. */
-const backupOf = (link: GameLink, p: number, secret: string) => `BLKEY1.${link.id}.${p}.${secret}`;
-
-/** Show a player's key backup, to copy and keep (or paste into another browser). */
-function keyBackupDialog(link: GameLink, p: number): void {
-  const secret = secretFor(link, p);
-  openDialog('Play on another device', secret
-    ? `<p>Your event cards are drawn with a secret this browser keeps, so nobody can see them coming or change them.
-        To play <b>${esc(link.players[p])}</b>'s turns in <b>${esc(link.name)}</b> on another phone or computer, copy this
-        backup and paste it there when it asks. Keep it to yourself: it lets anyone play your turns.</p>
-      <textarea class="key-backup" rows="3" readonly>${esc(backupOf(link, p, secret))}</textarea>
-      <div class="row dlg-buttons"><button data-copy-key>Copy</button><button class="secondary" data-dialog-close>Close</button></div>`
-    : '<p>This browser doesn\'t hold your key for this game.</p><div class="row dlg-buttons"><button class="secondary" data-dialog-close>Close</button></div>');
-  const dlg = document.querySelector('dialog.bl-dialog');
-  dlg?.querySelector('[data-copy-key]')?.addEventListener('click', async (ev) => {
-    const ta = dlg.querySelector<HTMLTextAreaElement>('textarea')!;
-    try { await navigator.clipboard.writeText(ta.value); (ev.target as HTMLButtonElement).textContent = 'Copied'; } catch { ta.select(); }
-  });
-}
-
-/** This browser has no key (or the wrong one) for the player whose turn it is: paste a backup to go on. */
-function restoreKeyDialog(game: Game, p: number, then: () => void, why = ''): void {
-  const { link } = game;
-  const dlg = openDialog(`Play ${link.players[p]}'s turn here?`, `<p>${why || `This browser isn't the one <b>${esc(link.players[p])}</b> plays this game on.`}
-      Each turn starts with an event card drawn with a secret only ${esc(link.players[p])}'s own browser keeps (so nobody can
-      see it coming). Open this link on that phone or computer, or paste the backup from its <b>📱 Other device</b> button here.</p>
-    <textarea class="key-backup" rows="3" placeholder="BLKEY1...."></textarea><p class="error" hidden></p>
-    <div class="row dlg-buttons"><button data-use-key>Use this backup</button><button class="secondary" data-dialog-close>Cancel</button></div>`);
-  dlg.querySelector('[data-use-key]')!.addEventListener('click', () => {
-    const text = dlg.querySelector<HTMLTextAreaElement>('textarea')!.value.trim();
-    const [tag, id, who, secret] = text.split('.');
-    const err = dlg.querySelector<HTMLElement>('.error')!;
-    const fits = tag === 'BLKEY1' && id === link.id && Number(who) === p && /^[0-9a-f]{64}$/.test(secret ?? '') && commitmentOf(secret) === game.state.events?.keys[p];
-    if (!fits) { err.hidden = false; err.textContent = `That isn't ${link.players[p]}'s backup for this game.`; return; }
-    store.set(keyName(link, p), secret);
-    dlg.close();
-    then();
-  });
-}
+// ---------------------------------------------------------------- random events: the draw (#176)
 
 /**
- * Start a battle turn (#176, #199, #204): draw into the player's hidden hand with their key, then give orders; the
+ * Start a battle turn (#176, #199, #275): deal into the player's open hand from the deck, then give orders; the
  * player plays a card from their hand at any point before ending the turn. A held-back turn (#191) has no card.
  */
 /** #248: Weary troops on the player whose turn it is, said when the turn opens (it was easy to miss). */
@@ -713,27 +655,19 @@ function startTurn(game: Game): void {
   const ev = game.state.events;
   // A held-back turn (#191), or a game without events: no cards.
   if (!ev || ev.deferred.includes(p) || game.state.phase !== 'battle') return playScreen(game);
-  const secret = secretFor(game.link, p);
-  if (!secret) return restoreKeyDialog(game, p, () => startTurn(game));
   // A draw only while the hand isn't full (#217); otherwise the turn starts with the hand as it is.
   let drawn: EndedTurn = { ...game, events: [] };
-  let code: string | undefined;
-  if (mustDraw(game.state)) {
-    code = codeFor(secret, game.state.turn);
-    try { drawn = drawCard(game, code); } catch {
-      return restoreKeyDialog(game, p, () => startTurn(game), `What this browser keeps for <b>${esc(game.link.players[p])}</b> doesn't fit this game.`);
-    }
-  }
-  const turn: Turn = { drawn: drawn.state, code, secret };
+  if (mustDraw(game.state)) drawn = drawCard(game);
+  const turn: Turn = { drawn: drawn.state };
   playScreen(game, turn);
-  const hand = handOf(drawn.state, p, secret);
+  const hand = handOf(drawn.state, p);
   const count = (drawn.events.find((e) => e.type === 'draw') as { count: number } | undefined)?.count ?? 0;
   const fresh = hand.slice(hand.length - count).map((h) => `<b>${esc(cardName(h.card, game.state.era))}</b>`);
   openDialog(count > 1 ? 'Your first event cards' : 'You drew an event card', `<p>${count > 1 ? `Your first hand: ${fresh.join(', ')}.` : `You drew ${fresh[0] ?? 'a card'}.`}
-      You hold ${hand.length} cards, hidden from the other players. <b>Every turn you play one or discard one</b> (a discarded card
+      You hold ${hand.length} cards; every player can see every hand. <b>Every turn you play one or discard one</b> (a discarded card
       brings the cheapest unit of your army, in the free town nearest your army's centre, so keep your army round a town), at any point in the turn, from the line above the map: a card played acts on all of this turn's moves and attacks, and
       you can change it until you end the turn. You keep the other ${HAND_MAX - 1}, and draw one at the start of each turn.</p>${wearyLine(drawn.state)}
-    <p class="small">Nobody could see your cards coming or change them; the others see only how many you hold.</p>
+    <p class="small">The deck was shuffled when the game began and is dealt in order, the same for everyone who opens the link.</p>
     <div class="row dlg-buttons"><button data-dialog-close>Look at the map</button></div>`);
 }
 
@@ -744,8 +678,8 @@ function cardText(id: string): string {
   return `${c.text}${c.turns === 1 ? ' This turn only.' : ''}`;
 }
 
-/** A battle turn under way (#204): the position once drawn, the code revealed, and the secret that shows the hand. */
-interface Turn { drawn: GameState; code?: string; secret: string; play?: CardPlay }
+/** A battle turn under way (#204): the position once drawn, and the card chosen. */
+interface Turn { drawn: GameState; play?: CardPlay }
 
 /** When playing a card now would do nothing (#204, #209), a warning to show beside it. */
 function cardHint(state: GameState, card: string, names: string[] = []): string {
@@ -819,8 +753,8 @@ function playScreen(game: Game, turn?: Turn, kept?: PlayerOrders): void {
   const state = played ? played.state : asIfPlayed(base);
   const me = base.current;
   const notice = checkNotice(game, me);
-  const hand = turn ? handOf(turn.drawn, me, turn.secret) : [];
-  // A discard (#242) is unseen by the others, but its player knows which card went.
+  const hand = turn ? handOf(turn.drawn, me) : [];
+  // A discard (#242): which card went, said beside it.
   const found = played?.events.find((e) => e.type === 'card') as CardEvent | undefined;
   const ev = found?.discard && turn?.play ? { ...found, card: turn.play.card, note: 'discarded, for a new unit', effect: true } : found;
   // A card changed mid-turn (#212): check the orders kept against the new position, and say which no longer stand.
@@ -866,7 +800,6 @@ function playScreen(game: Game, turn?: Turn, kept?: PlayerOrders): void {
     attackOptions: (unitId, hex, facing, supporters) => attackOptions(state, unitId, hex, facing, supporters),
     // The first-game coach (#144) starts on until this browser has seen a battle through to the end.
     coach: !recentGames().some((g) => g.status === 'finished'),
-    ...(link.ev ? { keyBackup: () => keyBackupDialog(link, me) } : {}),
     ...(ev ? { played: ev } : {}),
     ...(base.events?.deferred.includes(me) && base.phase === 'battle' ? { heldBack: true } : {}),
     ...(turn ? {
@@ -888,7 +821,7 @@ function playScreen(game: Game, turn?: Turn, kept?: PlayerOrders): void {
     ...(message ? { message } : {}),
     ...(message && kept ? { droppedFrom: kept } : {}),
     onEndTurn: async (o, summaryHtml) => {
-      const ended = endTurn(game, o, turn?.code, turn?.play);
+      const ended = endTurn(game, o, turn?.play);
       const hash = await encodeGame(ended.link);
       const t = sendText(ended.state, ended.link, ended.events);
       // #228: the next turn is this player's own (a held-back turn, then the first of the next round): nothing to
@@ -909,7 +842,7 @@ function playScreen(game: Game, turn?: Turn, kept?: PlayerOrders): void {
 function holdBack(game: Game, turn: Turn, play: CardPlay, kept: PlayerOrders): void {
   void (async () => {
     const p = game.state.current;
-    const ended = endTurn(game, {}, turn.code, play);
+    const ended = endTurn(game, {}, play);
     const hash = await encodeGame(ended.link);
     const t = sendText(ended.state, ended.link, ended.events);
     const after = turnOrder(ended.state).map((i) => game.link.players[i]);
@@ -968,11 +901,10 @@ function sentScreen(game: Game, hash: string, me: number, events: GameEvent[]): 
     mode: 'review',
     reports: [{ title: events.some((e) => e.type === 'deploy') ? 'Your deployment' : 'Your turn', events }],
     keepView: true,
-    ...(link.ev ? { keyBackup: () => keyBackupDialog(link, me) } : {}),
     threats: finished ? undefined : threatsFor(state, playerId(me)),
     showResult: finished, // the turn that ended the battle: who won (#78)
     onRematch: () => rematch(game),
-    notice: { kind: 'ok', html: `Turn complete. ${esc(t.text)}${link.ev && events.some((e) => e.type === 'deploy') ? ' This browser keeps what draws your event cards: to play this game on another phone or computer, press <b>📱 Other device</b> in the tools over the map (in the ⋯ menu on a phone) first.' : ''}` },
+    notice: { kind: 'ok', html: `Turn complete. ${esc(t.text)}` },
     actions: [{ id: 'send-again', label: 'Send the link again' }],
     afterRender: (root) => {
       const btn = root.querySelector<HTMLButtonElement>('[data-action-id="send-again"]');

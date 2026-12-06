@@ -1,13 +1,13 @@
-// Random events (#176, #199): each player holds a hand of cards from the era's deck, hidden until played (#204). A
+// Random events (#176, #199): each player holds a hand of cards from the deck, open for everyone to see (#275). A
 // player draws three on their first battle turn and one on each turn after, and plays one of their hand at any
 // point in the turn (#226): it acts on the whole turn, and the hand stays at three when they choose. Every card has a scope (the player's army, or the whole battlefield) and a
 // duration (instant, or a number of the player's turns). Once played, a card says exactly what it does, so the
-// preview stays exact: the chance is only in the draw, and the draw can't be foreseen or chosen (see keys.ts).
+// preview stays exact: the chance is only in the deal, from a deck shuffled from the game's seed (#275).
 import { ERAS, CENTRE, zoneOf } from './setup.js';
-import { checkCode, drawNumber, isCommitment, sha256hex, cardProof, checkProof } from './keys.js';
+import { createRng } from './rng.js';
 import { distance, facingToward, hexesWithin, weightedCentre } from './hex.js';
 import { terrainAt, terrainTypeAt, townTerrain, RAIN_MARSH_COST } from './terrain.js';
-import type { ActiveEvent, CardEvent, CardPlay, HandSlot, Datasheet, EventsState, GameEvent, GameState, HexKey, PlayerId, ReinforceEvent, Weather } from './types.js';
+import type { ActiveEvent, CardEvent, CardPlay, Datasheet, EventsState, GameEvent, GameState, HexKey, PlayerId, ReinforceEvent, Weather } from './types.js';
 
 export interface EventCard {
   id: string;
@@ -76,7 +76,23 @@ const deckList = (deck: EventsState['deck']) => Object.entries(DECKS[deck]).flat
 
 /** The events state a new game starts with. */
 export const newEvents = (deck: EventsState['deck'], players: number): EventsState =>
-  ({ deck, keys: Array.from({ length: players }, () => ''), roots: Array.from({ length: players }, () => ''), last: '', active: [], drawn: false, hands: Array.from({ length: players }, () => []), played: false, deferred: [] });
+  ({ deck, dealt: 0, active: [], drawn: false, hands: Array.from({ length: players }, () => []), played: false, deferred: [] });
+
+/**
+ * The deck in the order it is dealt (#275): shuffled from the game's seed, and shuffled again from it each time it
+ * runs out (`round` counts the shuffles). Every card turns up as often as the deck holds it.
+ */
+export function dealOrder(deck: EventsState['deck'], seed: number, round = 0): string[] {
+  const cards = deckList(deck);
+  const rng = createRng((seed ^ Math.imul(round + 1, 0x9e3779b9)) >>> 0);
+  for (let i = cards.length - 1; i > 0; i--) { const j = rng.int(i + 1); [cards[i], cards[j]] = [cards[j], cards[i]]; }
+  return cards;
+}
+/** The `n`th card dealt in a game (#275), counting from 0. */
+export function cardDealt(state: Pick<GameState, 'seed' | 'events'>, n: number): string {
+  const size = deckList(state.events!.deck).length;
+  return dealOrder(state.events!.deck, state.seed, Math.floor(n / size))[n % size];
+}
 
 /**
  * The first draw deals this many cards (#199); each later turn, one (#226). A player draws and plays one card every
@@ -134,64 +150,29 @@ export function inLastPlace(state: GameState, player: PlayerId): boolean {
   return live.every((id) => (state.scores[id] ?? 0) >= mine) && live.some((id) => (state.scores[id] ?? 0) > mine);
 }
 
-/** The card a hand slot holds (#204), from its secret: only its player knows the secret until they play it. */
-export function cardAt(state: GameState, player: number, slot: HandSlot, s: string): string {
-  const deck = deckFor(state.events!, slot.u ?? 0);
-  return deck[drawNumber(slot.r, s, slot.t, player, slot.i) % deck.length];
+/** A player's hand (#275): open to everyone, each card with its place in the hand. */
+export function handOf(state: GameState, player: number): CardPlay[] {
+  return (state.events?.hands[player] ?? []).map((card, j) => ({ j, card }));
 }
 
-/**
- * The deck a card is drawn from (#273): the full deck less the cards played (seen by everyone) before it was drawn,
- * the first `used` of them. A card played with every copy already out reshuffles the deck whole, as does emptying it.
- * Discards stay unseen, so they don't leave the deck.
- */
-export function deckFor(ev: Pick<EventsState, 'deck' | 'used'>, used: number): string[] {
-  const full = deckList(ev.deck);
-  let left = [...full];
-  for (const card of (ev.used ?? []).slice(0, used)) {
-    let i = left.indexOf(card);
-    if (i < 0) { left = [...full]; i = left.indexOf(card); }
-    if (i >= 0) left.splice(i, 1);
-    if (!left.length) left = [...full];
-  }
-  return left;
-}
-
-/** A player's hand as they see it (#204): each card with the proof that plays it, worked out from their secret. */
-export function handOf(state: GameState, player: number, secret: string): CardPlay[] {
-  return (state.events?.hands[player] ?? []).map((slot, j) => {
-    const proof = cardProof(secret, slot.t, slot.i);
-    return { j, card: cardAt(state, player, slot, proof.s), ...proof };
-  });
-}
-
-/**
- * Draw the current player's cards (#176, #199, #204) with the code their browser reveals for this round: three on
- * their first draw, one after that. The link records only where each card was drawn; what it is stays hidden
- * until it is played. Throws if the code isn't the player's (it must fit the commitment they made when they deployed).
- */
-export function drawEvent(prev: GameState, code: string): { state: GameState; events: GameEvent[] } {
+/** Deal the current player's cards (#176, #199, #275) from the top of the deck: three on their first draw, one after that. */
+export function drawEvent(prev: GameState): { state: GameState; events: GameEvent[] } {
   if (!mustDraw(prev)) throw new Error('No card to draw now.');
   const state = structuredClone(prev);
   const ev = state.events!;
   const p = state.current;
-  const commitment = ev.keys[p];
-  if (!isCommitment(commitment) || !checkCode(commitment, state.turn, code)) throw new Error('That key isn\'t this player\'s.');
-  // Drawn against the code revealed before, which nobody knew when the player's card secrets were bound (#204).
-  const r = sha256hex(ev.last || ev.keys.join('')).slice(0, 16);
   const hand = ev.hands[p];
   const count = hand.length ? 1 : FIRST_DRAW;
-  const u = ev.used?.length ?? 0; // #273: the cards played so far are out of the deck for this draw
-  for (let i = 0; i < count; i++) hand.push({ t: state.turn, i, r, ...(u ? { u } : {}) });
-  ev.last = code;
+  const cards: string[] = [];
+  for (let i = 0; i < count; i++) cards.push(cardDealt(state, ev.dealt++));
+  hand.push(...cards);
   ev.drawn = true;
   ev.played = false;
-  return { state, events: [{ type: 'draw', player: state.players[p].id, count, round: state.turn }] };
+  return { state, events: [{ type: 'draw', player: state.players[p].id, count, round: state.turn, cards }] };
 }
 
 /**
- * Play a card from the current player's hand (#199, #204): they reveal which card it is, with the proof that it was
- * drawn there. What it does happens now, or lasts its turns. Hold back (#191) ends the player's part of the round for
+ * Play a card from the current player's hand (#199, #275): `j` is its place in the hand, and `card` must be the card there. What it does happens now, or lasts its turns. Hold back (#191) ends the player's part of the round for
  * now: the next player moves, and their turn comes at the end.
  */
 export function playEvent(prev: GameState, play: CardPlay): { state: GameState; events: GameEvent[] } {
@@ -200,24 +181,22 @@ export function playEvent(prev: GameState, play: CardPlay): { state: GameState; 
   const ev = state.events!;
   const p = state.current;
   const me = state.players[p].id;
-  const slot = ev.hands[p][play.j];
+  const held = ev.hands[p][play.j];
+  if (!held || (play.card && play.card !== held)) throw new Error('That card isn\'t in this player\'s hand.');
   if (play.x) {
-    // A discard (#242): the card goes unseen and does nothing, but counts as the turn's card.
-    if (!slot) throw new Error('That card isn\'t in this player\'s hand.');
+    // A discard (#242): the card does nothing, but counts as the turn's card. Seen by everyone, like the hand (#275).
     ev.hands[p].splice(play.j, 1);
     ev.played = true;
     ev.drawn = true;
-    const events: GameEvent[] = [{ type: 'card', player: me, card: '', round: state.turn, discard: true } satisfies CardEvent];
+    const events: GameEvent[] = [{ type: 'card', player: me, card: held, round: state.turn, discard: true } satisfies CardEvent];
     // #249: a discard cashes the card in for the cheapest unit of the army, in the middle of the starting zone.
     const arrived = reinforceAtZone(state, me);
     if (arrived) events.push(arrived);
     return { state, events };
   }
-  const root = ev.roots?.[p] ?? '';
-  if (!slot || !CARDS[play.card] || !checkProof(root, slot.t, slot.i, play) || cardAt(state, p, slot, play.s) !== play.card) throw new Error('That card isn\'t in this player\'s hand.');
-  const card = play.card;
+  const card = held;
+  if (!CARDS[card]) throw new Error('That card isn\'t in this player\'s hand.');
   ev.hands[p].splice(play.j, 1);
-  (ev.used ??= []).push(card); // #273: seen by everyone, so out of the deck for later draws
   ev.played = true;
   // The turn's draw is past once a card is played (#223): a hand that was full, now short, draws next turn.
   ev.drawn = true;

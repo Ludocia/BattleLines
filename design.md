@@ -73,12 +73,11 @@ Everything is after `#`, which browsers never send to the web server, so the hos
 - **Contents:** link version, game id, name, era, map size, point limit, map seed, scenario, rounds,
   number of objectives (where chosen), player names in turn order,
   the changing state (phase; each player's army; each unit's type, owner, position, facing and strength;
-  scores; round and whose turn it is; with random events, the players' key commitments, the code revealed
-  last, the players' hand roots (`q`, #204), the cards in force, each player's hidden hand (`h`: where each
-  card was drawn, as round, place in the draw and the code drawn against, #199, #204), whether the player to
+  scores; round and whose turn it is; with random events, how many cards have been dealt (`n`, #275), the cards
+  in force, each player's open hand (`h`: the cards, #199, #275), whether the player to
   move has drawn and played, and the players held back this round; the turn order `r` and the players who conceded `x`, when there are any),
-  and the player-turns back to the oldest of each player's latest turn (orders, the event code revealed, the
-  card played with its proof, and what happened),
+  and the player-turns back to the oldest of each player's latest turn (orders, the
+  card played or discarded, and what happened),
   used for reports and replay checks. The deck travels as `ev` (left out for none). A turn held back by
   Hold back has a card and no orders; the same player's orders come in a later record of the round.
 - **Not in the link:** the map, datasheets and unit names. They are rebuilt from the era, map size, seed, number of players and the map draw (`mt`).
@@ -89,13 +88,13 @@ Everything is after `#`, which browsers never send to the web server, so the hos
 - There are no dice. Every attack's result is fixed by a tally of modifiers, so the same position and the
   same orders always give the same result. (The seed in the link only generates the map.)
 - **Random events (#176)** are the only chance, and it comes before orders, never in an attack. Each player
-  holds a hand (#199), hidden from the others (#204): at the start of a battle turn they draw (`drawEvent` in
+  holds a hand (#199), open to everyone (#275): at the start of a battle turn they draw (`drawEvent` in
   `src/shared/events.ts`: `FIRST_DRAW` cards the first time, then one: `mustDraw`) and, at any point in
   the turn, play one card of their choice (`playEvent`; `mustPlay`, #226: one every turn, so they choose from
   `HAND_MAX` and keep `HAND_SIZE`; #217 had made it optional, which let dead cards clog the hand). The card acts on the whole turn: the page previews
   the orders on the position after it (or, before one is chosen, `asIfPlayed`), and the player can change it
   until they end the turn, keeping their orders. Or they discard a card instead (#242): a `CardPlay` with
-  `x: 1`, recorded in the link as `{ j, x: 1 }` with no card, secret or proof, so it stays hidden and does nothing. Hold back (#191) moves the player to the end of the turn order for that round and passes the turn
+  `x: 1`, recorded in the link as `{ j, card, x: 1 }`; it does nothing. Hold back (#191) moves the player to the end of the turn order for that round and passes the turn
   on; their orders come at the end of the round, without another card. The deck (`DECKS`: mild by default,
   full, or none) and the cards (`CARDS`, each with a scope and a duration in the drawing player's turns) are in
   the rules' generated table. Every card does something (#188: no Calm). A card's effects go through the rules
@@ -103,24 +102,12 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   them at `FOG_MAX_RANGE`), defence (Dig in) and morale (Rousing drums) to datasheets; `stepCost`/`stepProblem`
   take the weather (Rain: no ford, marsh +1); Supply wagons and Reinforcements (in the free towns nearest the
   player's army, `arrivalTown`, #259) act in `playEvent`. Weather is an ordinary card; a new one replaces the old.
-- **Nobody can foresee or choose a card** (`src/shared/keys.ts`). When a player deploys, their browser makes a
-  32-byte secret (kept in `localStorage` as `battlelines:key:<game>|<player>`) and the deployment carries its
-  commitment: the secret hashed `CHAIN` (40) times with SHA-256. Their code for round t is the secret hashed
-  40 − t times; anyone can check it by hashing it t times back to the commitment, and nobody can work out a
-  later code from an earlier one. A card is drawn from `sha256(last code revealed | this code | round | player | card)` (the card's number in the draw),
-  so the drawing player can't foresee it (they don't know the code revealed before them until the link
-  arrives) and the player before can't either (they don't know the next player's code). Each turn record
-  carries its code and the card played, so replays (`verifyReplay`) re-check every draw. The SHA-256 is written out in TypeScript,
-  as the engine is synchronous. A backup (`BLKEY1.<game>.<player>.<secret>`, shown by the 📱 Other device button) moves a
-  key to another browser; without it, the page asks for it when the player opens their turn.
-- **Hidden hands (#204).** Each card a player could ever draw has its own secret, `cardSecret(secret, t, i)`
-  (128 bits). The deployment carries `handRoot`: the root of a Merkle tree over those secrets' hashes (128
-  leaves), binding them before any draw. A draw puts a slot in the hand (round, place, and the first 16 hex
-  digits of the code revealed before, `r`); the card is `drawNumber(r, cardSecret, t, player, i)` on the deck, so
-  only its player can work it out (`handOf`). Playing it reveals that card's secret and its 7-hash path
-  (`cardProof`); `playEvent` checks the path to the root (`checkProof`) and that the secret gives the card
-  named. The other secrets stay hidden: each card has its own. Grinding a key for good cards is no use, as
-  every card also depends on a code nobody knew when the root was made.
+- **The deck is shuffled from the game's seed and dealt in order (#275).** `dealOrder(deck, seed, round)` shuffles
+  the deck's cards with the seeded generator (`rng.ts`); `cardDealt` gives the nth card dealt, starting a fresh
+  shuffle each time the deck is dealt through. The link counts the cards dealt (`n`), and hands are open, so every
+  player can see every hand and, knowing the seed, the cards to come. There are no keys: anyone can open any
+  link on any device, and `verifyReplay` re-deals every draw. (Version 26 to 35 had hidden hands drawn with a
+  key each player's browser held, #204; #275 took them out, as moving between devices disrupted play.)
 - While a player plans, the page runs their orders through the rules engine and shows exactly what ending
   the turn would do: each attack and each morale check as a tally sheet listing every modifier, the units
   destroyed or disbanded, units that
@@ -172,8 +159,8 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   - **Bridges** are where a road crosses a river.
   - A `GridMap` stores both as pairs of adjacent hexes (`roads`, `rivers`); a pair in both lists is a bridge.
 
-- Event cards (#273, version 35): each card is drawn from `deckFor`, the deck less the cards played (public, in
-  `events.used`) before it was drawn; its hand slot records that count (`u`), so a held card never changes.
+- Event cards (#273, #275, version 35): dealt in order from a deck shuffled from the seed, so a card dealt
+  leaves the deck until it is dealt through and shuffled again.
 - Every unit faces one of the six hexsides. A unit that moves with no ordered facing faces the way it moved,
   or, where an enemy could attack it (`threatsTo`), the facing that keeps the hardest single blow, then all of
   them together (`threatHits`), lowest (`autoFacing`, #268, version 34); ties keep the way it moved, then face

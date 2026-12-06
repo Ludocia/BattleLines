@@ -766,6 +766,7 @@ export function boardView(state: GameState, viewer: PlayerId | null): PlayerView
     conceded: state.conceded ?? [],
     order: turnOrder(state).map((i) => state.players[i].id),
     handSizes: Object.fromEntries(state.players.map((p, i) => [p.id, state.events?.hands[i]?.length ?? 0])),
+    hands: Object.fromEntries(state.players.map((p, i) => [p.id, [...(state.events?.hands[i] ?? [])]])), // open hands (#275)
     modified: Object.fromEntries(alive(state).flatMap((u) => {
       const ds = state.datasheets[u.type];
       const x = stats(state, u);

@@ -136,44 +136,30 @@ export interface GameState {
   conceded?: PlayerId[];
 }
 
-/** Random events (#176): the deck, the players' key commitments and codes, and the cards in force. */
+/** Random events (#176): the deck, how far it has been dealt, the cards in force and the players' open hands (#275). */
 export interface EventsState {
   deck: 'mild' | 'full';
-  /** Each player's key commitment (see keys.ts), made when they deploy; '' until then. */
-  keys: string[];
-  /** The code revealed last, by anyone; a card is drawn from it and the drawing player's own code. */
-  last: string;
+  /** How many cards have been dealt (#275): the deck is shuffled from the game's seed and dealt in order. */
+  dealt: number;
   /** Cards in force. */
   active: ActiveEvent[];
   /** Whether the player whose turn it is has drawn their card. */
   drawn: boolean;
   /**
-   * Each player's hand (#199): the first draw deals three cards, each later draw one while the hand holds
-   * fewer than three (#217), and a player may play one card a turn. Hidden (#204): the link holds only where each card was drawn (its
-   * round, its place in the draw, and the code it was drawn against); what it is, only its player can work out
-   * until they play it.
+   * Each player's hand (#199), as card ids, open to everyone (#275): the first draw deals three cards, each later draw
+   * one while the hand holds fewer than three (#217), and a player plays or discards one card a turn.
    */
-  hands: HandSlot[][];
-  /** Each player's hand root (#204, see keys.ts), made when they deploy: binds every card they can draw. */
-  roots?: string[];
+  hands: string[][];
   /** Whether the player whose turn it is has played their card (#199). */
   played: boolean;
   /** Players who played Hold back this round (#191): their turn comes at the end of the round, without another card. */
   deferred: number[];
-  /** #273: every card played so far, in order (discards aren't seen, so aren't here): out of the deck for later draws. */
-  used?: string[];
 }
 
-/** A card in a hand (#204): drawn in round `t`, the `i`th of that draw, against the code `r` (16 hex digits). */
-export interface HandSlot { t: number; i: number; r: string; /** #273: how many played cards were out of the deck when it was drawn. */ u?: number }
-
-/** What playing a hidden card reveals (#204): which card of the hand, what it is, and the proof that it was drawn. */
+/** Playing a card (#199, #275): its place in the hand, and the card (checked against the hand). */
 export interface CardPlay {
-  j: number; card: string; s: string; path: string[];
-  /**
-   * A discard (#242): the card leaves the hand with no effect, in place of the turn's play. It stays hidden: the link
-   * records only which card of the hand went, `{ j, x: 1 }`, with no card, secret or proof.
-   */
+  j: number; card: string;
+  /** A discard (#242): the card leaves the hand with no effect but a new unit (#249), in place of the turn's play. */
   x?: 1;
 }
 
@@ -338,13 +324,13 @@ export interface AdvanceEvent { type: 'advance'; unit: UnitId; owner: PlayerId; 
 /** After combat (#173): a unit that lost more than PUSHBACK_SHARE of its strength in one turn's attacks falls back a hex. */
 export interface PushbackEvent { type: 'pushback'; unit: UnitId; owner: PlayerId; unitType: string; from: HexKey; to: HexKey; lost: number; of: number }
 /** Cards drawn into a player's hand at the start of their turn (#199). */
-export interface DrawEvent { type: 'draw'; player: PlayerId; count: number; round: number }
+export interface DrawEvent { type: 'draw'; player: PlayerId; count: number; round: number; /** The cards dealt, open to all (#275). */ cards?: string[] }
 /** A player's last unit is gone (#190, #191): they are out of the battle, and keep the points they have. */
 export interface OutEvent { type: 'out'; player: PlayerId; points: number }
 /** An event card played from a player's hand at the start of their turn (#176, #199). */
 export interface CardEvent {
   type: 'card'; player: PlayerId; card: string; round: number; note?: string; /** The note says what it did, not why nothing happened. */ effect?: boolean;
-  /** A card discarded unseen (#242): `card` is empty, and nothing happens. */
+  /** A card discarded (#242): it does nothing but bring a unit (#249). Seen by everyone (#275). */
   discard?: true;
 }
 /** A unit that arrives with a Reinforcements card (#176). */
@@ -383,6 +369,8 @@ export interface PlayerView {
   order: PlayerId[];
   /** How many event cards each player holds (#199); what they are is hidden (#204). */
   handSizes: Record<PlayerId, number>;
+  /** Every player's hand, open to all (#275). */
+  hands: Record<PlayerId, string[]>;
   /** Each unit's move, fire range, defence and morale with the event cards in force (#193), where they differ from its datasheet. */
   modified: Record<UnitId, Pick<Datasheet, 'move' | 'range' | 'defence' | 'morale' | 'fire'>>;
   /** Random events (#176): whether the game has them, the cards in force, and the weather they make; the era, for the cards' names. */
