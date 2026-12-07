@@ -329,7 +329,7 @@ table.result td .swatch { vertical-align: middle; }
 .placebar .chip.on .small { color: var(--accent-ink); }
 /* #272: a unit too dear for the points left looks disabled but still shows its info box. */
 .placebar .chip.off { opacity: .5; cursor: not-allowed; }
-.chip-info { width: 300px; pointer-events: none; }
+.chip-info { width: 300px; pointer-events: none; z-index: 35; } /* #280: over the map toolbar (20) and the header (30) */
 .chip-info table.brief { border-collapse: collapse; margin-top: 6px; width: 100%; }
 .chip-info table.brief td { padding: 2px 6px 2px 0; vertical-align: top; }
 .placebar .left { flex-basis: 100%; margin-left: 2px; }

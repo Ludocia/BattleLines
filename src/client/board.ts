@@ -2430,9 +2430,13 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const w = chipInfo.offsetWidth;
     const h = chipInfo.offsetHeight;
     const left = Math.max(8, Math.min(r.left, innerWidth - w - 8));
+    // #280: never under the pinned header; below the button when it fits, else above it, else as high as it can go.
+    const head = (document.querySelector('header.top')?.getBoundingClientRect().bottom ?? 0) + 6;
     const below = r.bottom + 6 + h <= innerHeight;
+    const above = r.top - h - 6 >= head;
+    const top = below ? r.bottom + 6 : above ? r.top - h - 6 : Math.max(head, Math.min(r.bottom + 6, innerHeight - h - 8));
     chipInfo.style.left = `${left + scrollX}px`;
-    chipInfo.style.top = `${(below ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + scrollY}px`;
+    chipInfo.style.top = `${top + scrollY}px`;
   }
 
   /**
