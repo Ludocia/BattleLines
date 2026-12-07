@@ -83,17 +83,18 @@ named on the map, and in games of three or more the bar numbers the players in t
    their morale. In Hold the Field, a unit that ends its move on an objective plants your flag there, and each
    flag scores for its army at the end of that army's turns, 1 at first, then 2, then 3 in the last third of the battle; in King of the Hill and Capture the Flags, each player scores for what they hold
    at the end of their own turn. Every close-combat attack does at least 1 hit; fire must beat the defence to do any. A player can **Concede** on their turn instead: their army leaves the
-   field and they can't win; with one other army left, the battle ends. **End turn** opens a box, **Review and send your
+   field and they can't win; with one other army left, the battle ends. **End turn** opens a page, **Review and send your
    turn**, showing first which of your units the enemy could strike, then what each unit was ordered to do (warning of
-   one that would be isolated), exactly what your turn will do, and the link for the next player, with buttons to copy, email or share it. It also
+   one that would be isolated), exactly what your turn will do, and the link for the next player, with buttons to copy, email or share it; or **Back to orders**, the only button in the header, to change your moves. It also
    shows an **email card**: one of several battle pictures with a call to action ("Click here for your next
    turn"), and a short message you can edit, which starts as "Player 2, it's your turn." **Copy card** copies
    both: paste into an email (Gmail and others) and the picture opens the game. **Share…** and **Email…** send
    your message with the link. Nothing is final until the link is sent: **Back to orders**
    takes you back to change them; once you've sent the link, **Done** shows the result. Shared links show a
    Battle Lines preview card in chat apps and social media.
-5. **Pass it on.** The next player opens the link, sees a report of every turn since they last moved,
-   and plays their turn. Each link starts with whose turn it is, for example `…/#Deploy-Cara/…` or `…/#Round3-Bob/…`.
+5. **Pass it on.** The next player opens the link and lands on a page for their turn: how to win, a report of
+   every turn since they last moved, the cards in force and every hand. **Play {name}'s turn**, the only button
+   in the header, opens the map to give orders. Each link starts with whose turn it is, for example `…/#Deploy-Cara/…` or `…/#Round3-Bob/…`.
 6. **Win.** The scenario decides how points are scored: **Hold the Field**, **King of the Hill**,
    **Annihilation**, **Capture the Flags** or **Decisive Ground** (see the [rules](https://ludocia.github.io/BattleLines/rules.html#9-scenarios-scoring-and-the-end-of-the-battle)).
    Bringing down an enemy unit scores too: in most scenarios, more the bigger the unit is beside your own army on the field, so an underdog picking off a dear unit scores most.
@@ -106,8 +107,8 @@ named on the map, and in games of three or more the bar numbers the players in t
    in red dashes when it's contested (a unit is on it, but an enemy is next to it); in Hold the Field it shows
    whose flag is on it.
    When the last round begins, a **Final round!** notice says so, and the bar says which round is the last.
-   In the last round the End turn box gives the final score if the players still to move give no orders, and
-   whenever a turn scores, the score after it. The last player's End turn box names the
+   In the last round the End turn page gives the final score if the players still to move give no orders, and
+   whenever a turn scores, the score after it. The last player's End turn page names the
    winner and the final score, and the final link opens a result: who won and why, and each player's points,
    units left and losses (the **Result** button shows it again). **Rematch** opens the setup form with the same
    settings and players, for a new battlefield and a new turn order.

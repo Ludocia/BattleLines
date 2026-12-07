@@ -1389,7 +1389,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   async function endTurn(): Promise<void> {
     if (!ctx.onEndTurn || busy) return;
     if (needCard()) return; // #204
-    // The page opens a dialog with the link (#44); cancelling it comes straight back here.
+    // The page opens the review-and-send page (#44, #283); going back from it comes straight back here.
     await ctx.onEndTurn(toOrders(), previewHtml());
   }
 
@@ -2352,14 +2352,29 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   }
 
   /** The reports (#44), in a dialog: what has happened, with the arrows on the map. */
-  function openReports(intro?: BoardContext['intro']): void {
-    // A turn with no orders still gets a line (#121), so an empty report never reads as still loading.
-    const reports = ctx.reports;
+  function openReports(): void {
+    const body = `${reportsHtml()}
+      ${ctx.reports.length ? `<label class="small replay-toggle"><input type="checkbox" data-replay ${showReplay ? 'checked' : ''}> Show these moves on the map</label>` : ''}
+      <div class="row dlg-buttons"><button class="secondary" data-dialog-close>Close</button></div>`;
+    const dlg = openDialog('Reports', body);
+    dlg.querySelector<HTMLInputElement>('[data-replay]')?.addEventListener('change', (ev) => { showReplay = (ev.target as HTMLInputElement).checked; renderMap(); });
+  }
+
+  /** Whose turn it is and how to win (#44, #76), with a tip in the first rounds (#128): the top of the turn-start page. */
+  function introHtml(intro: NonNullable<BoardContext['intro']>): string {
     // A tip for newcomers in each of the first rounds (#128), from the rules' "How to fight".
-    const tip = intro && !view.finished && ctx.round >= 1 && ctx.round <= TIPS.length
+    const tip = !view.finished && ctx.round >= 1 && ctx.round <= TIPS.length
       ? `<p class="tip small"><b>Tip:</b> ${TIPS[ctx.round - 1]} <a href="rules.html#how-to-fight" target="_blank" rel="noopener">How to fight</a></p>` : '';
-    const body = `${intro ? `${finalRound() ? `<p class="final-round"><b>Final round!</b> The battle ends when round ${ctx.turnLimit} does.</p>` : ''}${ctx.round <= 1 ? `<div class="howto">${howToWinHtml()}</div>` : `<details class="howto"><summary>How to win</summary>${howToWinHtml()}</details>`}<p>${esc(intro.text)}</p>${tip}` : ''}
-      ${reports.length ? reports.map((r) => {
+    return `${finalRound() ? `<p class="final-round"><b>Final round!</b> The battle ends when round ${ctx.turnLimit} does.</p>` : ''}${ctx.round <= 1 ? `<div class="howto">${howToWinHtml()}</div>` : `<details class="howto"><summary>How to win</summary>${howToWinHtml()}</details>`}<p>${esc(intro.text)}</p>${tip}`;
+  }
+
+  /**
+   * What has happened (#44): each turn's events, attacks and morale checks opening their tally (#155). A turn with no
+   * orders still gets a line (#121), so an empty report never reads as still loading.
+   */
+  function reportsHtml(): string {
+    const reports = ctx.reports;
+    return `${reports.length ? reports.map((r) => {
         // Attacks and morale checks open their tally (#155), as in the End turn box.
         const items = r.events.map((e) => {
           const text = describe(e);
@@ -2369,12 +2384,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
           return `<li>${describeHtml(e)}</li>`;
         }).filter(Boolean);
         return `<h3>${esc(r.title)}</h3>${items.length ? `<ol class="log">${items.join('')}</ol>` : '<p class="small">No orders: no unit moved, turned or attacked.</p>'}`; }).join('')
-        : `<p class="small">${ctx.round > 1 ? 'Nothing: no other player has moved since your last turn.' : 'No turns have been played yet.'}</p>`}
-      ${reports.length ? `<label class="small replay-toggle"><input type="checkbox" data-replay ${showReplay ? 'checked' : ''}> Show these moves on the map</label>` : ''}
-      <div class="row dlg-buttons">${intro?.play ? `<button data-dialog-play>${esc(intro.play)}</button>` : ''}<button class="secondary" data-dialog-close>Close</button></div>`;
-    const dlg = openDialog(intro?.title ?? 'Reports', body);
-    dlg.querySelector<HTMLInputElement>('[data-replay]')?.addEventListener('change', (ev) => { showReplay = (ev.target as HTMLInputElement).checked; renderMap(); });
-    dlg.querySelector('[data-dialog-play]')?.addEventListener('click', () => { dlg.close(); app.querySelector<HTMLButtonElement>('[data-play]')?.click(); });
+        : `<p class="small">${ctx.round > 1 ? 'Nothing: no other player has moved since your last turn.' : 'No turns have been played yet.'}</p>`}`;
   }
 
   /**
@@ -2987,6 +2997,24 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   // arrows. The screen before a turn starts (review with an intro) keeps them: orders are about to be given.
   const viewOnly = view.finished || (ctx.mode === 'review' && !ctx.intro);
 
+  // #282: the start of a turn is a page of its own, not a dialog over the map: whose turn it is, how to win, the cards
+  // and what has happened since. The header holds only the button to play the turn; the map comes with the turn.
+  if (ctx.intro && ctx.mode === 'review' && !view.finished) {
+    const intro = ctx.intro;
+    screenMapTop = null; // the next screen has no map to keep in place: it opens where this player left it (#170)
+    lastView = null;
+    document.onkeydown = null; // the last screen's keys go with it
+    const cards = view.events && ctx.round > 0
+      ? `<p>${view.active.length ? eventsInForce() : '<b>In force:</b> no cards.'}</p>
+        <p class="small"><b>Hands</b> (every hand is open):</p><ul class="hand">${inOrder().map((p) => `<li><span class="swatch" style="background:${SIDE_COLORS[p.side]}"></span> ${esc(p.name)}${esc(outMark(p.id))}: ${view.hands?.[p.id]?.length ? view.hands[p.id].map((c) => `<b title="${esc(CARDS[c]?.text ?? '')}">${esc(cardName(c, view.era))}</b>`).join(', ') : 'no cards yet'}</li>`).join('')}</ul>` : '';
+    app.innerHTML = `<div class="gamebar">${renderGameBar()}</div>
+      <section class="card turn-start"><h2>${esc(intro.title)}</h2>${introHtml(intro)}${reportsHtml()}${cards}</section>`;
+    app.querySelector('[data-howto]')?.addEventListener('click', () => openHowToWin());
+    window.scrollTo(0, 0);
+    ctx.afterRender?.(app);
+    return;
+  }
+
   // #278: the notices and the events line (with the cards button) go in the header, which stays in view.
   const notices = document.getElementById('header-notices');
   // #279: and the warnings that used to sit in a box over the map.
@@ -3450,7 +3478,7 @@ ${notices ? '' : '<div id="banner"></div>'}
       return render();
     }
     if (action === 'finish-deploy' && army && placements.length && !busy) {
-      // The page opens a dialog with the link (#44); cancelling it comes straight back here.
+      // The page opens the review-and-send page (#44, #283); going back from it comes straight back here.
       const pts = spent();
       const counts = Object.entries(army.units).map(([type, u]) => [u.name, placements.filter((pl) => pl.type === type).length] as const).filter(([, n]) => n);
       return void ctx.deploy!.onFinish({ army: army.id, units: placements },
@@ -3503,7 +3531,7 @@ ${notices ? '' : '<div id="banner"></div>'}
   };
   // Escape (#74) puts the selected unit down, unless a dialog is open (Escape closes that instead).
   document.onkeydown = (ev) => {
-    if (ev.key !== 'Escape' || document.querySelector('dialog[open]') || !selected) return;
+    if (ev.key !== 'Escape' || document.querySelector('dialog[open]') || document.body.classList.contains('sending') || !selected) return; // #283: not under the send page
     const u = ownUnit(selected);
     selected = pinned = null;
     render();
@@ -3621,7 +3649,6 @@ ${notices ? '' : '<div id="banner"></div>'}
     const top = app.querySelector('.mapcol')?.getBoundingClientRect().top ?? 0;
     if (Math.abs(top) > 0.5) { window.scrollBy(0, top); screenMapTop = document.getElementById('mapwrap')?.getBoundingClientRect().top ?? null; }
   }
-  if (ctx.intro) openReports(ctx.intro); // opening a link: what has happened, and whose turn it is (#44)
   if (ctx.message) say(ctx.message, true);
   else if (ctx.showResult && view.finished) openResult(); // the battle is over: who won (#78)
   openingView();
@@ -3642,8 +3669,9 @@ ${notices ? '' : '<div id="banner"></div>'}
     const cy = pts.reduce((a, p) => a + p.y, 0) / pts.length;
     const centre = () => { wrap.scrollLeft = cx * zoom - wrap.clientWidth / 2; wrap.scrollTop = cy * zoom - viewH(wrap) / 2; };
     // The screen before's view (keepView); or, opening a game again, where this player last left it (#170).
+    // #282: the turn-start page has no map, so the turn opens where the player left it.
     const kept = ctx.keepView && lastView?.game === ctx.gameName ? lastView
-      : !ctx.keepView && (ctx.me ?? ctx.current) && ctx.round > 0 && !view.finished ? storedView(viewKey()) : null;
+      : (!ctx.keepView || !lastView) && (ctx.me ?? ctx.current) && ctx.round > 0 && !view.finished ? storedView(viewKey()) : null;
     if (kept) {
       setZoom(kept.zoom);
       const d = toDrawn(kept.x, kept.y);

@@ -31,7 +31,8 @@ const landingHtml = app.innerHTML;
 const headerActions = document.getElementById('header-actions');
 function syncHeaderActions(): void {
   if (!headerActions) return;
-  const majors = [...app.querySelectorAll<HTMLButtonElement>('button[data-major]')];
+  // #283: not the buttons of a screen covered by the review-and-send page.
+  const majors = [...app.querySelectorAll<HTMLButtonElement>('button[data-major]')].filter((b) => !b.closest('[data-covered]'));
   headerActions.replaceChildren(...majors.map((orig) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -46,7 +47,11 @@ function syncHeaderActions(): void {
 new MutationObserver(syncHeaderActions).observe(app, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['disabled', 'class'] });
 // #278: the board puts its notices in the header; any other screen clears them.
 const headerNotices = document.getElementById('header-notices');
-new MutationObserver(() => { if (headerNotices && !app.querySelector('.mapcol')) headerNotices.replaceChildren(); }).observe(app, { childList: true });
+new MutationObserver(() => {
+  if (headerNotices && !app.querySelector('.mapcol')) headerNotices.replaceChildren();
+  // #283: while the review-and-send page covers the board, the board's notices (its cards button) are hidden too.
+  document.body.classList.toggle('sending', !!app.querySelector(':scope > .send-page'));
+}).observe(app, { childList: true });
 
 // ---------------------------------------------------------------- remembered games (this browser only)
 
@@ -206,9 +211,9 @@ function wireShare(root: HTMLElement, hash: string, s: Sending, onShared?: () =>
 }
 
 /**
- * The end-turn dialog (#44): what the turn does, then the card and link for the next player (#50). Nothing
- * is saved or sent until a share button is used (onShared, once); then Done shows the result. Cancel or ×
- * goes back to giving orders.
+ * A dialog to send a link with no turn to review (to players watching, or a link sent again). Ending a turn opens
+ * the review-and-send page instead (#283). Nothing is saved or sent until a share button is used (onShared, once);
+ * then Done shows the result.
  */
 function sendDialog(title: string, summaryHtml: string, hash: string, sending: Sending, onShared: () => void, onDone: () => void, back = 'Cancel'): void {
   let shared = false;
@@ -227,6 +232,48 @@ function sendDialog(title: string, summaryHtml: string, hash: string, sending: S
     if (note) note.textContent = 'Your turn is final: the link is copied or sent. Press Done once the next player has it.';
   });
   dlg.querySelector('[data-done]')!.addEventListener('click', () => { dlg.close(); onDone(); });
+}
+
+/**
+ * Review and send (#283): a full page in place of the board, not a dialog over it. What the turn does, then a clear
+ * choice: send it on (the card and link for the next player, #50) or go back and change the orders. The board stays
+ * underneath, hidden, so going back finds the orders as they were. Nothing is saved or sent until a share button is
+ * used (onShared, once); then the turn is final, the way back goes (#241) and Done shows the result.
+ */
+function sendPage(title: string, summaryHtml: string, hash: string, sending: Sending, onShared: () => void, onDone: () => void, back = 'Back to orders', onBack?: () => void): void {
+  let shared = false;
+  const card = sending.pending ? { ...sending, text: sending.pending } : sending;
+  const scrollY = window.scrollY;
+  const covered = [...app.children] as HTMLElement[];
+  covered.forEach((el) => { el.dataset.covered = '1'; });
+  const sheet = document.createElement('div');
+  sheet.className = 'send-page';
+  sheet.innerHTML = `<section class="card send-review"><h2>${esc(title)}</h2>${summaryHtml ? `<div class="send-summary">${summaryHtml}</div>` : ''}</section>
+    <div class="send-choice">
+      ${shareCard(hash, card)}
+      <section class="card go-back"><h3>${sending.pending ? 'Or change your moves' : 'Or go back'}</h3>
+        <p class="small not-sent">Nothing is sent yet: your turn is final once you copy, email or share the link.</p>
+        <button class="secondary" data-back>${esc(back)}</button><button class="secondary" data-back data-major>${esc(back)}</button></section>
+    </div>`;
+  app.append(sheet);
+  window.scrollTo(0, 0);
+  const goBack = () => {
+    sheet.remove();
+    covered.forEach((el) => { delete el.dataset.covered; });
+    window.scrollTo(0, scrollY);
+    onBack?.();
+  };
+  // Each button twice: one on the page, one (data-major, hidden there) copied to the header.
+  sheet.querySelectorAll<HTMLButtonElement>('[data-back]').forEach((b) => { b.onclick = goBack; });
+  wireShare(sheet, hash, sending, () => {
+    if (shared) return;
+    shared = true;
+    onShared();
+    // #241: once the link is copied or sent, the turn is final: no way back to change it (that would fork the game).
+    const box = sheet.querySelector<HTMLElement>('.go-back')!;
+    box.innerHTML = '<h3>Your turn is final</h3><p class="small">The link is copied or sent. Press Done once the next player has it.</p><button data-done>Done</button><button data-done data-major>Done</button>';
+    box.querySelectorAll<HTMLButtonElement>('[data-done]').forEach((b) => { b.onclick = () => onDone(); });
+  });
 }
 
 /** Who gets the link next, and what to tell them. */
@@ -631,7 +678,7 @@ function deployScreen(game: Game): void {
         const ended = deploy(game, d);
         const hash = await encodeGame(ended.link);
         const t = sendText(ended.state, ended.link, ended.events);
-        sendDialog('Review and send your deployment', summaryHtml, hash, t, () => commitTurn(ended, hash, me), () => sentScreen(ended, hash, me, ended.events), 'Back to deployment');
+        sendPage('Review and send your deployment', summaryHtml, hash, t, () => commitTurn(ended, hash, me), () => sentScreen(ended, hash, me, ended.events), 'Back to deployment');
       },
     },
   });
@@ -830,13 +877,13 @@ function playScreen(game: Game, turn?: Turn, kept?: PlayerOrders): void {
       // #228: the next turn is this player's own (a held-back turn, then the first of the next round): nothing to
       // send but to watchers; they play on at once.
       if (!ended.state.finished && ended.state.current === me) return nextTurnDialog(ended, hash, me, summaryHtml, t);
-      sendDialog('Review and send your turn', summaryHtml, hash, t, () => commitTurn(ended, hash, me), () => sentScreen(ended, hash, me, ended.events), 'Back to orders');
+      sendPage('Review and send your turn', summaryHtml, hash, t, () => commitTurn(ended, hash, me), () => sentScreen(ended, hash, me, ended.events), 'Back to orders');
     },
     onConcede: async (summaryHtml) => {
       const ended = concedeTurn(game);
       const hash = await encodeGame(ended.link);
       const t = sendText(ended.state, ended.link, ended.events);
-      sendDialog('Send your concession', summaryHtml, hash, t, () => commitTurn(ended, hash, me), () => sentScreen(ended, hash, me, ended.events), 'Back to orders');
+      sendPage('Send your concession', summaryHtml, hash, t, () => commitTurn(ended, hash, me), () => sentScreen(ended, hash, me, ended.events), 'Back to orders');
     },
   });
 }
@@ -849,12 +896,10 @@ function holdBack(game: Game, turn: Turn, play: CardPlay, kept: PlayerOrders): v
     const hash = await encodeGame(ended.link);
     const t = sendText(ended.state, ended.link, ended.events);
     const after = turnOrder(ended.state).map((i) => game.link.players[i]);
-    sendDialog('Hold back: send the link on', `<p>You play <b>${esc(cardName('last', game.state.era))}</b>: ${esc(game.link.players[ended.state.current])} moves now, and your turn comes at the end of the round, without another card.
+    sendPage('Hold back: send the link on', `<p>You play <b>${esc(cardName('last', game.state.era))}</b>: ${esc(game.link.players[ended.state.current])} moves now, and your turn comes at the end of the round, without another card.
       ${Object.keys(kept).length ? 'The orders you have given are set aside: you give your orders then. ' : ''}For this round the order is ${esc(after.join(', '))}.${esc(holdBackNote(game.state, game.link.players))}</p>`,
-    hash, t, () => commitTurn(ended, hash, p), () => sentScreen(ended, hash, p, ended.events), 'Back to orders');
-    document.querySelector('dialog.bl-dialog')?.addEventListener('close', () => {
-      if (location.hash.slice(1) !== hash) playScreen(game, { ...turn, play: undefined }, kept);
-    }, { once: true });
+    hash, t, () => commitTurn(ended, hash, p), () => sentScreen(ended, hash, p, ended.events), 'Back to orders',
+    () => playScreen(game, { ...turn, play: undefined }, kept));
   })();
 }
 

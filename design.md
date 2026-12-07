@@ -182,8 +182,7 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   are gone); the choice is remembered for the game, choosing an entry frames it (the list is cleared as it opens,
   so choosing the same entry again frames it again), and the view glides there over about 0.6 s (at once with reduced motion). The focus is framed
   within the part of the map box that's on screen (#163). Each player's view (zoom and centre, in map units from
-  hex 0,0) is kept by the browser per game (`battlelines:view:<game>|<player>`), so their next turn, and its
-  turn-start screen, open where they left it (#170). Screens that continue one another (pressing Play, ending a turn) keep the zoom and
+  hex 0,0) is kept by the browser per game (`battlelines:view:<game>|<player>`), so their next turn opens where they left it (#170; the turn-start page before it has no map, #282). Screens that continue one another (pressing Play, ending a turn) keep the zoom and
   the part of the map in view, so the map doesn't move under the player's finger. On narrow screens the info box
   spans the map at the top or bottom, away from the hex it describes, and while units are being placed a message
   over the map says which. Hovering over a unit (a long press, or tapping an enemy, on a touch screen, #43) shows an info box with its
@@ -312,7 +311,7 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   remembers. It is plain HTML in `public/index.html`, so it shows before the script loads and link previews
   and search engines can read it; `main.ts` keeps a copy to show again whenever there is no game link. The
   setup form is at `#new`; any other `#…` is a game link, so game links are unchanged.
-- How to win is on the game screen (#76): the scenario's name in the game bar opens it, and the turn-start box
+- How to win is on the game screen (#76): the scenario's name in the game bar opens it, and the turn-start page
   repeats it. The board view carries who holds each objective and which are contested (`objectiveHolders`,
   `objectiveContested`, from the engine's `holderOf`), and the map rings each objective in its holder's colour,
   or red dashes when contested. Unit stats are written out in words, with a one-line role worked out from the
@@ -344,10 +343,13 @@ engine (`resolvePlayerTurn` in `src/shared/engine.ts`) resolves the active playe
 rules give: movement, facing, combat (close combat and fire land together), morale, scoring. How it does so:
 
 - No side panels (#44), except the army and unit picker during deployment. The game, round, scenario and
-  scores are in a bar above the map; reports open in a dialog (the **Report** button, and by themselves
-  when a link is opened). **End turn** and **Finish deployment** open a dialog with the turn's preview
-  and the link: nothing is saved (replay-check state, address bar, recent games) until a share button is
-  used, so **Cancel** simply goes back to giving orders.
+  scores are in a bar above the map; reports open in a dialog (the **Report** button). Opening a link at the start of a
+  turn shows a page of its own, not a dialog over the map (#282): whose turn it is, how to win, a tip in the first
+  rounds, what has happened since the player last moved, the cards in force and every hand; the header holds only
+  **Play {name}'s turn** (or **Deploy {name}'s army**), and the map comes with the turn. **End turn** and **Finish deployment** open a full page in place of the board (#283),
+  with the turn's preview and a clear choice: send the link on, or go back (the only button in the header) to
+  change the orders, which the board, kept underneath, still holds: nothing is saved (replay-check state, address bar, recent games) until a share button is
+  used, so going back simply returns to giving orders.
 - **Email cards and previews** (#45, #50). Mail programs such as Gmail show only pictures that are on the web,
   and the site can host fixed pictures but not one per turn (that would need a server). So the end-turn
   dialog offers a card: one of the generic graphics in `public/cards/` (battle scenes with a call to action;
