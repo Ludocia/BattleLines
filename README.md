@@ -62,8 +62,8 @@ named on the map, and in games of three or more the bar numbers the players in t
    **Reach** outlines every hex any of your units could move to this turn, so a river or a hill that cuts one off
    shows at a glance. A move hex next to an enemy has a red bar on the side it shares with it, and the attacks you
    order on an enemy are added up on it as you give them (the hits, or ✕ when together they destroy it).
-   **Key** (in the ⋯ menu on a phone or tablet, with Clear all, Coach and Concede, which stands apart at the end)
-   explains every mark on the map and lists every army in the battle, unit by unit. **⚠ Threats** pressed again shows
+   The key under the map explains every mark on it. Clear all, Coach and Concede (which stands apart at the end) are
+   in the ⋯ menu on a phone or tablet. **⚠ Threats** pressed again shows
    one enemy player's threats at a time, to judge a truce; the button names what it shows, and ✕ beside it turns
    the outlines off. On a touch screen two fingers zoom the map. On a phone held sideways the controls stand in a
    column beside the map, which takes the screen's full height (less the pinned header, which keeps End turn and the line of cards);

@@ -275,7 +275,7 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   without a ford or a cliff) and its ford-bound hexes (`fordBound`: the way to the nearest objective must ford,
   worked out backwards from the objectives) against a draw. Existing links rebuild the same draw (`mt`), so games
   in progress keep their maps. Deployment marks those hexes ≋.
-- #237: the Threats button cycles all, each enemy player, off (`threatsFrom`); the Key lists every army's units;
+- #237: the Threats button cycles all, each enemy player, off (`threatsFrom`); the Key listed every army's units (gone with the Key button, #286);
   the threats data carries the viewer's isolated units (`isolated`, from `moraleTally` on the position after the
   orders), ringed on the map; a player moving again at once sees their own last turn in the intro.
 - No two turns in a row (#249, version 31): Hold back moves a player's turn to the end of the round; played by the
