@@ -89,8 +89,9 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   same orders always give the same result. (The seed in the link only generates the map.)
 - **Random events (#176)** are the only chance, and it comes before orders, never in an attack. Each player
   holds a hand (#199), open to everyone (#275): at the start of a battle turn they draw (`drawEvent` in
-  `src/shared/events.ts`: `FIRST_DRAW` cards the first time, then one: `mustDraw`) and, at any point in
-  the turn, play one card of their choice (`playEvent`; `mustPlay`, #226: one every turn, so they choose from
+  `src/shared/events.ts`: `FIRST_DRAW` cards the first time, then one: `mustDraw`) and, before
+  giving any orders (#285: the page's header has only **Play event card** until one is played or discarded, and no
+  unit takes orders before; there is no draw dialog, the hand says what was drawn), play one card of their choice (`playEvent`; `mustPlay`, #226: one every turn, so they choose from
   `HAND_MAX` and keep `HAND_SIZE`; #217 had made it optional, which let dead cards clog the hand). The card acts on the whole turn: the page previews
   the orders on the position after it (or, before one is chosen, `asIfPlayed`), and the player can change it
   until they end the turn, keeping their orders. Or they discard a card instead (#242): a `CardPlay` with

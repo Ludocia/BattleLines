@@ -129,7 +129,7 @@ named on the map, and in games of three or more the bar numbers the players in t
   troops must stop at a river before crossing, and attacking across it is hard. Where a road crosses a
   river there is a bridge.
 - **Random events**: each player holds a hand of event cards, open for every player to see. You start
-  with three; each battle turn you draw one and, at any point in the turn, play one of your hand, whichever you
+  with three; each battle turn you draw one and, before giving any orders (the **Play event card** button in the header), play one of your hand, whichever you
   choose (it acts on the whole turn, and you can change it until you end the turn), or discard one
   instead, which brings the cheapest unit of your army into the free town nearest your army's centre (so keep your army round a town):
   Fresh orders or Weary troops (move further or less), Steady aim, Dig in, Rousing drums, Supply wagons (a

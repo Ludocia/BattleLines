@@ -105,7 +105,7 @@ Point limits: 100, 150, 200, 250, 300. Rounds: 6, 8, 10, 12, 15 (at least 8 in a
 The battle is fought in **rounds**. In each round every player with units left takes one turn, in turn
 order: the order players were seated in when the game was set up, except that a **Hold back** card moves a player
 to the end of the order, from then on, until another player holds back (section 10). If the game has random events, your turn starts with a draw, and you
-play one card at any point in the turn (section 10). You give
+play (or discard) one card before you give any orders (section 10). You give
 orders to your units, and end the turn. Ending the turn
 resolves it in this order:
 
@@ -347,12 +347,12 @@ brown high ground.
 ## 10. Random events
 
 Most games have **random events** (the setup's choice: a mild deck by default, a full deck, or none). Each
-player holds a **hand of event cards**, open for every player to see. On your first battle turn you draw three cards; on each turn after, you **draw** one. **At any point in
-the turn** you **play** one card from your hand, whichever you choose: one every turn, so you always choose from
+player holds a **hand of event cards**, open for every player to see. On your first battle turn you draw three cards; on each turn after, you **draw** one. **Before you give
+any orders** you **play** one card from your hand, whichever you choose: one every turn, so you always choose from
 three and keep two. Or you **discard** a card you don't want instead: it leaves your hand, and **the cheapest unit of your army arrives** in the free town (a
 village, or ruins where there are no villages, with no unit on it) nearest your army's **main body**, the centre of your
-army weighted by unit points (section 8); it counts as your card for the turn. The card played acts on all of that turn's moves and attacks, and you can change it until you
-end the turn. Some
+army weighted by unit points (section 8); it counts as your card for the turn. The card played acts on all of that turn's moves and attacks: your units take orders only once you
+have played or discarded one (the page's **Play event card** button), and you can change it until you end the turn. Some
 cards are good and some are bad: the skill is in when you play them. Every card does something, some a little
 and some a lot:
 

@@ -57,7 +57,7 @@ export interface BoardContext {
   arrivals?: GameEvent[];
   /**
    * The player's own hand (#204), hidden from the others: each card's id. With `onPlayCard`, the player can play
-   * one (or change the one played) at any point in the turn; it acts on the whole turn, and orders are kept.
+   * one first (#285; or changes the one played later in the turn); it acts on the whole turn, and orders are kept.
    */
   hand?: string[];
   /** A held-back turn (#218): no card is drawn or played; the events line says so. */
@@ -116,6 +116,8 @@ export interface BoardContext {
   /** Opening a link (#44): a dialog with whose turn it is and the reports, with a button to start. */
   /** The play button's label; empty for a player out of the battle watching (#247), who has no button. */
   intro?: { title: string; text: string; play: string };
+  /** #285: the cards just drawn (HTML), said at the top of the hand until a card is played or discarded. */
+  drawNote?: string;
   /** Main buttons the page adds to the header (#40), each pressed through `afterRender` wiring by id. */
   actions?: { id: string; label: string }[];
   /** End turn (#44): the page shows the link and sharing options, with this summary of what the turn does. */
@@ -259,7 +261,9 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
   const units = (): VisibleUnit[] => (ctx.mode === 'deploy' ? [...view.units, ...pendingUnits()] : view.units);
   const myUnits = (): OwnUnit[] => units().filter((u): u is OwnUnit => u.own);
   const others = (): EnemyUnit[] => units().filter((u): u is EnemyUnit => !u.own);
-  const canOrder = () => ctx.mode === 'orders' && myUnits().length > 0;
+  /** #285: a turn with cards starts with one to play or discard; the units take orders only once that is done. */
+  const cardDue = () => ctx.mode === 'orders' && !!ctx.onPlayCard && ctx.playedIndex === undefined && (ctx.hand ?? []).length > 0;
+  const canOrder = () => ctx.mode === 'orders' && myUnits().length > 0 && !cardDue();
   const ownUnit = (id: UnitId | null) => (id ? myUnits().find((u) => u.id === id) : undefined);
   const dsName = (type: string) => view.datasheets[type]?.name ?? type;
   const pathOf = (id: UnitId): HexKey[] => orders[id]?.path ?? [];
@@ -644,6 +648,12 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (!here && !unit && !wasPinned && canOrder() && ctx.mode === 'orders') {
       selected = pinned = hovered = hoverBlock = null;
       say('No unit is selected, so that click gives no order: click one of your units first, then where it goes.');
+      return render();
+    }
+    if (cardDue() && here?.own) { // #285: no orders before the card
+      selected = null;
+      pinned = here.id; // its info box, as a look
+      say(`⚠ Play an event card first: press Play event card in the header. Your units take orders once you have played or discarded one.`, true);
       return render();
     }
     selected = here && here.own && here.id !== selected ? here.id : null;
@@ -2341,7 +2351,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const majors = [
       ...(ctx.intro?.play ? [`<button data-play data-major>${esc(ctx.intro.play)}</button>`] : []),
       // Playtest 18: a player with no units still ends their turn (to pass), as in a battle with no event cards.
-      ...(ctx.mode === 'orders' ? ['<button data-action="end-turn" data-major>End turn</button>'] : []),
+      // #285: the card comes first: until one is played or discarded, the header's button opens the hand.
+      ...(ctx.mode === 'orders' ? [cardDue() ? '<button data-action="play-card" data-major title="Play or discard one of your event cards: your units take orders once you have">🂠 Play event card</button>' : '<button data-action="end-turn" data-major>End turn</button>'] : []),
       ...(ctx.actions ?? []).map((a) => `<button data-action-id="${esc(a.id)}" data-major>${esc(a.label)}</button>`),
       ...(view.finished ? ['<button class="secondary" data-result data-major>Result</button>'] : []), // #78
     ];
@@ -2921,7 +2932,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
 
   /**
    * The hands (#199, #204): the player's own cards, each with what it does and a button to play it (or change the card
-   * played) at any point in the turn; the other players' hands too, as every hand is open (#275).
+   * played) until the turn ends, one first of all (#285); the other players' hands too, as every hand is open (#275).
    */
   function openHands(lead = ''): void {
     const mine = ctx.hand ?? [];
@@ -2938,8 +2949,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       ? `<p class="small">You hold ${plural(view.handSizes[ctx.me], 'card')}, kept for your next turn: they show when it starts.</p>`
       : '<p class="small">You hold no cards yet.</p>';
     const others = inOrder().filter((p) => p.id !== ctx.me).map((p) => `<li><span class="swatch" style="background:${SIDE_COLORS[p.side]}"></span> ${esc(p.name)}${esc(outMark(p.id))}: ${view.hands?.[p.id]?.length ? view.hands[p.id].map((c) => `<b title="${esc(CARDS[c]?.text ?? '')}">${esc(cardName(c, view.era))}</b>`).join(', ') : 'no cards yet'}</li>`).join('');
-    const dlg = openDialog(ctx.me ? 'Your event cards' : 'Event cards', `${lead ? `<p class="warn">${esc(lead)}</p>` : ''}${ctx.me ? `<p class="small">${canPlay ? (ctx.playedIndex === undefined
-      ? `Play one card this turn, at any point before you end it: it acts on all of this turn\'s moves and attacks, and the preview takes it into account. Or discard one you don't want: the cheapest unit of your army arrives in the free town nearest your main body (the ✚ at the centre of your army, weighted by points): keep your army round a town to have new units close. You keep the others.`
+    const dlg = openDialog(ctx.me ? 'Your event cards' : 'Event cards', `${lead ? `<p class="warn">${esc(lead)}</p>` : ''}${ctx.drawNote && cardDue() ? `<div class="draw-note">${ctx.drawNote}</div>` : ''}${ctx.me ? `<p class="small">${canPlay ? (ctx.playedIndex === undefined
+      ? `Play one card now, before you give your orders: it acts on all of this turn\'s moves and attacks, and the preview takes it into account; you can change it until you end the turn. Or discard one you don't want: the cheapest unit of your army arrives in the free town nearest your main body (the ✚ at the centre of your army, weighted by points): keep your army round a town to have new units close. You keep the others.`
       : 'You can change the card you play until you end your turn. Your orders stay as they are.') : 'Your cards. Every player can see every hand.'}</p>${own}` : ''}
       <p class="small"><b>The other players' hands:</b></p><ul class="hand">${others}</ul>
       <div class="row dlg-buttons"><button class="secondary" data-dialog-close>Close</button></div>`);
@@ -2983,7 +2994,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
       const note = p && (p.card !== 'last' || p.discard) ? cardNote(p) : ''; // #246: a discarded Hold back says so
       const mine = held + (p ? `<span class="event-card played" title="${esc(`${CARDS[p.card]?.text ?? ''}${note ? ` (${note})` : ''}`)}"><b>${compact && smallScreen() ? '🂠' : 'Your card:'}</b> ${esc(cardName(p.card, view.era))}${note && !compact ? ` (${esc(note)})` : p.discard ? ' (discarded: +1 unit)' : ''}</span> ${ctx.onPlayCard ? '<button class="link small" data-hands>Change</button> ' : ''}`
         // #263: a card must be played or discarded every turn: said beside the button from the start of the turn.
-        : ctx.onPlayCard && n ? `<button class="small-btn hand-btn" data-hands title="Every turn, play or discard one card before you end it">🂠 Your cards (${n})</button> <span class="small card-due">Play or discard one every turn, before you end it.</span> ` : '');
+        : ctx.onPlayCard && n ? `<span class="small card-due">Play a card first, then give orders.</span> ` : ''); // #285
       parts.push(`<div class="banner events">${mine}${view.active.length ? eventsInForce(compact) : '<b>In force:</b> no cards.'}${p || (ctx.onPlayCard && n) ? '' : ' <button class="link small" data-hands>Hands</button>'}</div>`); // #176
     }
     return parts.join('');
@@ -3442,6 +3453,7 @@ ${notices ? '' : '<div id="banner"></div>'}
     const target = ev.target as Element;
     const action = target.closest<HTMLElement>('[data-action]')?.dataset.action;
     if (action === 'end-turn') return void endTurn();
+    if (action === 'play-card') return openHands();
     if (target.closest('[data-howto]')) return openHowToWin();
     if (target.closest('[data-result]')) return openResult();
     if (action === 'auto-deploy' && !busy) return autoDeploy();

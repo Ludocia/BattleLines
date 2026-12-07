@@ -365,7 +365,7 @@ function setupScreen(): void {
         <label>Rounds <select name="rounds"></select><span class="small hint rounds-note" hidden></span></label>
         <label>Point limit (per player) <select name="points">${pointOptions}</select></label>
         <label>Random events <select name="events">${(['mild', 'full', 'none'] as const).map((d) => `<option value="${d}">${DECK_NAMES[d]}${d === 'mild' ? ' (smaller effects)' : d === 'full' ? ' (more weather and reinforcements)' : ''}</option>`).join('')}</select></label>
-        <p class="hint">Each player holds a hand of event cards, open for all to see: every turn they draw one and play one, at any point in the turn, such as rain, fresh orders, two units of reinforcements (a stronger one for whoever is last), or Hold back to move last from then on. A card you don't want can be discarded instead, for a new unit. A card says exactly what it does before you give orders. <a href="rules.html#10-random-events" target="_blank" rel="noopener">The cards</a></p>
+        <p class="hint">Each player holds a hand of event cards, open for all to see: every turn they draw one and play one, before giving orders, such as rain, fresh orders, two units of reinforcements (a stronger one for whoever is last), or Hold back to move last from then on. A card you don't want can be discarded instead, for a new unit. A card says exactly what it does before you give orders. <a href="rules.html#10-random-events" target="_blank" rel="noopener">The cards</a></p>
         <p class="hint">The battlefield has no edges: the players start spaced evenly round the objectives, the first
           in the west (two players: west and east; three: a third of the way round from each other; four: west, north, east
           and south), and the game puts them in a random order. On turn 0, each player in turn picks a different army
@@ -679,7 +679,7 @@ function deployScreen(game: Game): void {
 
 /**
  * Start a battle turn (#176, #199, #275): deal into the player's open hand from the deck, then give orders; the
- * player plays a card from their hand at any point before ending the turn. A held-back turn (#191) has no card.
+ * player plays a card from their hand before giving orders (#285). A held-back turn (#191) has no card.
  */
 /** #248: Weary troops on the player whose turn it is, said when the turn opens (it was easy to miss). */
 function wearyLine(state: GameState, who?: string): string {
@@ -699,17 +699,12 @@ function startTurn(game: Game): void {
   // A draw only while the hand isn't full (#217); otherwise the turn starts with the hand as it is.
   let drawn: EndedTurn = { ...game, events: [] };
   if (mustDraw(game.state)) drawn = drawCard(game);
-  const turn: Turn = { drawn: drawn.state };
-  playScreen(game, turn);
+  // #285: no dialog: the map opens at once, and the hand, opened by Play event card in the header, says what was drawn.
   const hand = handOf(drawn.state, p);
   const count = (drawn.events.find((e) => e.type === 'draw') as { count: number } | undefined)?.count ?? 0;
   const fresh = hand.slice(hand.length - count).map((h) => `<b>${esc(cardName(h.card, game.state.era))}</b>`);
-  openDialog(count > 1 ? 'Your first event cards' : 'You drew an event card', `<p>${count > 1 ? `Your first hand: ${fresh.join(', ')}.` : `You drew ${fresh[0] ?? 'a card'}.`}
-      You hold ${hand.length} cards; every player can see every hand. <b>Every turn you play one or discard one</b> (a discarded card
-      brings the cheapest unit of your army, in the free town nearest your army's centre, so keep your army round a town), at any point in the turn, from the line above the map: a card played acts on all of this turn's moves and attacks, and
-      you can change it until you end the turn. You keep the other ${HAND_MAX - 1}, and draw one at the start of each turn.</p>${wearyLine(drawn.state)}
-    <p class="small">The deck was shuffled when the game began and is dealt in order, the same for everyone who opens the link.</p>
-    <div class="row dlg-buttons"><button data-dialog-close>Look at the map</button></div>`);
+  const note = `${count ? `<p>${count > 1 ? `Your first hand: ${fresh.join(', ')}.` : `You drew ${fresh[0]}.`} You keep ${HAND_MAX - 1} cards from turn to turn and draw one at the start of each turn; the deck was shuffled when the game began and is dealt in order.</p>` : ''}${wearyLine(drawn.state)}`;
+  playScreen(game, { drawn: drawn.state, ...(note ? { note } : {}) });
 }
 
 /** What a card does, with how long it lasts. */
@@ -720,7 +715,7 @@ function cardText(id: string): string {
 }
 
 /** A battle turn under way (#204): the position once drawn, and the card chosen. */
-interface Turn { drawn: GameState; play?: CardPlay }
+interface Turn { drawn: GameState; play?: CardPlay; note?: string /* #285: what was drawn, for the hand */ }
 
 /** When playing a card now would do nothing (#204, #209), a warning to show beside it. */
 function cardHint(state: GameState, card: string, names: string[] = []): string {
@@ -844,6 +839,7 @@ function playScreen(game: Game, turn?: Turn, kept?: PlayerOrders): void {
     ...(ev ? { played: ev } : {}),
     ...(base.events?.deferred.includes(me) && base.phase === 'battle' ? { heldBack: true } : {}),
     ...(turn ? {
+      ...(turn.note ? { drawNote: turn.note } : {}),
       hand: hand.map((h) => h.card),
       handHints: hand.map((h) => cardHint(base, h.card, link.players)),
       arrivals: played?.events.filter((e) => e.type === 'reinforce'),
