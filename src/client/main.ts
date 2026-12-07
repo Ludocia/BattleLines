@@ -346,8 +346,7 @@ function setupScreen(): void {
   const pointOptions = POINT_LIMITS.map((n) => `<option value="${n}" ${n === 150 ? 'selected' : ''}>${n} points</option>`).join('');
   page(`
     <section class="hero"><h1>Start a new game</h1>
-      <p>Choose the battle and name the players, then create the game and send the link to the first player.
-      <a href="./">What is Battle Lines?</a></p></section>
+      <p>Choose the battle and name the players, then create the game and send the link to the first player.</p></section>
     <section class="card">
       <form id="create" class="form">
         <label>Game name <span class="name-row"><input name="gameName" maxlength="60" value="${esc(randomBattleName(Object.values(ERAS)[0].id))}">
