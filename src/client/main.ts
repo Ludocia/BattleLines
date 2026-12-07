@@ -1,6 +1,6 @@
 // Battle Lines in the browser, no server: the whole game travels in the link's #fragment.
 //
-//   (no link)   the landing page (#68), written in index.html: what the game is, how it goes, recent games
+//   (no link)   the landing page (#68), written in index.html: what the game is, how it goes
 //   #new        set up a new game (era, map size, points, players)
 //   game link   see the battlefield; on turn 0 the player whose turn it is picks an army and
 //               places units; after that they give orders. Either way, finishing produces the
@@ -331,20 +331,11 @@ function reportSections(link: GameLink, turns: TurnRecord[]): BoardContext['repo
 
 const recentGames = (): SavedGame[] => Object.values(store.get<Record<string, SavedGame>>(GAMES_KEY) ?? {}).sort((a, b) => b.updated - a.updated);
 
-/** The landing page (#68), with the games this browser remembers. */
+/** The landing page (#68). The games this browser remembers are no longer listed on it (#284). */
 function landingScreen(): void {
   window.onbeforeunload = null;
   document.querySelectorAll('dialog.bl-dialog').forEach((d) => d.remove());
   app.innerHTML = landingHtml;
-  const games = recentGames();
-  const recent = document.getElementById('recent-games');
-  if (!recent || !games.length) return;
-  recent.className = 'card';
-  recent.innerHTML = `<h2>Your recent games</h2><p class="hint">Remembered by this browser only.</p>
-    <table class="roster"><tr><th>Game</th><th>Status</th><th>Last opened</th></tr>
-    ${games.map((g) => `<tr><td><a href="#${esc(g.hash)}">${esc(g.name)}</a></td><td>${esc(g.status)}</td>
-      <td>${esc(new Date(g.updated).toLocaleDateString())}</td></tr>`).join('')}</table>`;
-  recent.hidden = false;
 }
 
 /** The setup form for a new game, at #new. */
@@ -903,7 +894,7 @@ function holdBack(game: Game, turn: Turn, play: CardPlay, kept: PlayerOrders): v
   })();
 }
 
-/** The turn is sent (a share button was used): remember it, for the replay check and the recent-games list. */
+/** The turn is sent (a share button was used): remember it, for the replay check and the first-game coach. */
 /**
  * Ending a turn when the next one is the same player's (#228): they held back, so their turn ended the round, and
  * they move first in the next. No link to send (except to players out of the battle, who watch): play on now.

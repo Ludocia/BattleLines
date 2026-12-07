@@ -378,5 +378,5 @@ current version of the site should be kept available (for example under `/v2/`) 
   Options include an honour system, selling printed or premium era and army packs, or a small licence check later.
 - **Rules:** what turning costs, what front/flank/rear do in combat, and whether facing limits sight or fire
   (see [Ludocia/BattleLines#4](https://github.com/Ludocia/BattleLines/issues/4)).
-- **Recovering lost links:** the browser remembers recent games, but only on the device that played them.
+- **Recovering lost links:** the browser remembers the games it played (for the replay check), but no longer lists them (#284).
 - **Player-chosen deployment** and **in-game messages:** both fit in the link if wanted.

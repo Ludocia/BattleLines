@@ -156,7 +156,7 @@ named on the map, and in games of three or more the bar numbers the players in t
   comes back to you, your browser replays the other players' moves from the position you sent and
   tells you if anything doesn't match.
 - **No sign-up, no tracking**: the game lives in the link, after the `#`, which browsers never send to
-  the web server. Your browser remembers your recent games so you can reopen them.
+  the web server. Keep the latest link of each game: it is the only copy.
 
 The full rules are in [rules.md](rules.md), also published as the
 [Rules page](https://ludocia.github.io/BattleLines/rules.html) of the live site. Their numbers, and the eras' armies
