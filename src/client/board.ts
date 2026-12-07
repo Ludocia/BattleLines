@@ -2414,14 +2414,18 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (ctx.mode !== 'deploy' || !army) return '';
     const d = ctx.deploy!;
     const used = spent();
-    return `<span class="small">Place:</span>${Object.entries(army.units).map(([type, u]) => {
+    // #291: the army, change army, the points and the hint, here rather than in a side panel, so the map is full width.
+    const armyHead = `<span class="army-name"><b>${esc(army.name)}</b> <button class="link small" data-action="army-change">change army</button></span>`;
+    // The main buttons, copied to the header (the originals are hidden).
+    const majors = `<button data-action="finish-deploy" data-major ${placements.length && !busy ? '' : 'disabled'}>${busy ? 'Finishing…' : 'Finish deployment'}</button><button class="secondary" data-action="auto-deploy" data-major title="${placements.length && !autoPlaced ? `Replace the units you have placed with a random set of ${esc(army.name)} units (it asks first)` : `Draw a random set of ${esc(army.name)} units (mostly cheaper ones) and place them in your zone; press again for another`}">🎲 Deploy for me</button>`;
+    return `${armyHead}<span class="small">Place:</span>${Object.entries(army.units).map(([type, u]) => {
       const n = placements.filter((pl) => pl.type === type).length;
       // #272: not disabled but marked so, so a hover still shows what the unit is.
       return `<button class="chip${placing === type ? ' on' : ''}${used + u.points <= d.pointLimit ? '' : ' off'}" data-action="place" data-type="${esc(type)}" ${used + u.points <= d.pointLimit ? '' : 'aria-disabled="true"'}>`
         + `<b>${esc(u.code)}</b> ${esc(u.name)} <span class="small">${u.points}</span><span class="small count">${n ? `×${n}` : ''}</span></button>`;
       // Nothing here changes width as units are placed (#129): the count has a fixed slot and the points left
       // a line of their own, so the bar never re-wraps and pushes the map down under the player's finger.
-    }).join('')}<span class="small left">${smallScreen() ? (placing ? `<b>Placing ${esc(view.datasheets[placing].name)}:</b> tap your starting zone. ` : '<b>Pick a unit</b>, then tap your starting zone. ') : ''}${d.pointLimit - used} points left</span>`;
+    }).join('')}<span class="small left"><b>${used}</b> of ${d.pointLimit} points · ${plural(placements.length, 'unit')}. ${placing ? `<b>Placing ${esc(view.datasheets[placing].name)}:</b> ${tapOrClick.toLowerCase()} a hex in your starting zone; ${tapOrClick.toLowerCase()} a placed unit to take it off.` : `<b>Pick a unit</b>, then ${tapOrClick.toLowerCase()} your starting zone.`}</span>${majors}`;
   }
 
   /** Turn 0: pick an army, then choose units and place them in the starting zone. */
@@ -2433,14 +2437,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
           <div class="small">${Object.values(a.units).map((u) => `${esc(u.name)} (${u.points})`).join(' · ')}</div></div>
           ${d.taken[a.id] ? `<span class="small">Taken by ${esc(d.taken[a.id])}</span>` : `<button data-action="army" data-army="${esc(a.id)}">Choose</button>`}</div>`).join('')}</div>`;
     }
-    const used = spent();
-    // #287: no table of the army's units: the Place bar's info box (#272) shows each one's stats.
-    return `<div class="card deploy"><h3>${esc(army.name)} <button class="link" data-action="army-change">change army</button></h3>
-      <div class="points"><span class="bar"><span style="width:${Math.min(100, (used / d.pointLimit) * 100)}%"></span></span>
-        <b>${used}</b> of ${d.pointLimit} points · ${plural(placements.length, 'unit')}</div>
-      <p class="small">${placing ? `${tapOrClick} a highlighted hex in your starting zone to place a ${esc(view.datasheets[placing].name)}. ${tapOrClick} a placed unit to remove it.` : `Pick a unit in the Place bar above the map, then ${tapOrClick.toLowerCase()} hexes in your starting zone (highlighted on it).`}</p>
-      <div class="row"><button data-action="finish-deploy" data-major ${placements.length && !busy ? '' : 'disabled'}>${busy ? 'Finishing…' : 'Finish deployment'}</button>
-        <button class="secondary" data-action="auto-deploy" data-major title="${placements.length && !autoPlaced ? `Replace the units you have placed with a random set of ${esc(army.name)} units (it asks first)` : `Draw a random set of ${esc(army.name)} units (mostly cheaper ones) and place them in your zone; press again for another`}">🎲 Deploy for me</button></div></div>`;
+    return ''; // #291: once an army is chosen, no side panel: the Place bar above the map holds the rest
   }
 
   /** Weight for drawing a unit type: cheap units far more often than expensive ones (#35). */
@@ -3513,6 +3510,7 @@ ${notices ? '' : '<div id="banner"></div>'}
     const scrolls = new Map([...side.querySelectorAll<HTMLElement>('[data-scroll]')].map((el) => [el.dataset.scroll!, el.scrollTop]));
     // #271: choosing an army is a page of its own; the placement map shows once an army is chosen.
     app.querySelector('.game')?.classList.toggle('choosing', ctx.mode === 'deploy' && !army);
+    app.querySelector('.game')?.classList.toggle('no-side', ctx.mode !== 'deploy' || !!army); // #291
 
     pv = ctx.mode === 'orders' && ctx.preview ? ctx.preview(toOrders()) : null;
     pvFor = pv ? JSON.stringify(toOrders()) : '';

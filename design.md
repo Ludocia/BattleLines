@@ -343,7 +343,8 @@ The rules of play, with every number, are in [rules.md](rules.md), published as 
 engine (`resolvePlayerTurn` in `src/shared/engine.ts`) resolves the active player's turn in the order the
 rules give: movement, facing, combat (close combat and fire land together), morale, scoring. How it does so:
 
-- No side panels (#44), except the army and unit picker during deployment. The game, round, scenario and
+- No side panels (#44): choosing an army is a page of its own (#271), and once one is chosen the army's name, the
+  points and the placing hint sit in the Place bar above a full-width map (#291). The game, round, scenario and
   scores are in a bar above the map; reports open in a dialog (the **Report** button). Opening a link at the start of a
   turn shows a page of its own, not a dialog over the map (#282): whose turn it is, how to win, a tip in the first
   rounds, what has happened since the player last moved, the cards in force and every hand; the header holds only

@@ -522,3 +522,5 @@ body.sending #header-notices { display: none; }
 .send-choice > .card { margin-top: 0; }
 .go-back .not-sent { margin-bottom: 12px; }
 @media (max-width: 760px) { .send-choice { grid-template-columns: 1fr; } }
+/* #291: the army's name and change army head the Place bar, on a line of their own. */
+.placebar .army-name { flex-basis: 100%; font-size: 14px; }
