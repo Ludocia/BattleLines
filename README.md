@@ -69,8 +69,8 @@ named on the map, and in games of three or more the bar numbers the players in t
    column beside the map, which takes the screen's full height (less the pinned header, which keeps End turn and the line of cards);
    choosing the next unit with ◀ ▶ frames it with the enemy it is ordered to attack. A unit of yours
    isolated from its main body has an amber dashed ring. Starting zone hexes a river or a cliff cuts off from the
-   objectives are marked ≋ while you deploy, and new battlefields avoid them. **⇥ Face** turns the selected unit toward the
-   nearest enemy, **Then: advance / hold** chooses whether an attacker moves into the hex its target leaves, and each move order says which way the unit will end facing. The line over the map names the
+   objectives are marked ≋ while you deploy, and new battlefields avoid them. Dragging on a unit turns it (its facing arrow shows
+   which way it faces), **Then: advance / hold** chooses whether an attacker moves into the hex its target leaves, and each move order says which way the unit will end facing. The line over the map names the
    cards in force (briefly when space is short, with **details**), and warns when an enemy will move twice before
    your next turn after a Hold back.
    **⚠ Threats** outlines every hex an enemy could attack or fire into on its next turn (dotted where one enemy

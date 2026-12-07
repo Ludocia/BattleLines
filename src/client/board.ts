@@ -527,7 +527,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
         routeTo(unit, hex, routes);
         // Playtest 12: say which way it will end facing (#268: the way it moved, or its best stance near an enemy).
         const endFace = plannedEnd(unit).facing;
-        const faces = ` It ends facing ${FACING_NAMES[endFace]} ${FACING_ARROWS[endFace]} (⟲ ⟳ or a drag on it turns it).`;
+        const faces = ` It ends facing ${FACING_NAMES[endFace]} ${FACING_ARROWS[endFace]} (a drag on it turns it).`;
         const kept = faces + disengageNote(unit) + keepTarget(unit, prev) + dangerNote(unit) + isolationNote(unit) + coachMove(unit);
         blockTerrainBox(hex);
         // A detour (#95): say why the route is longer than the hex is far.
@@ -1074,44 +1074,6 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     if (text && !sticky) msgTimer = window.setTimeout(() => { box.hidden = true; }, brief ? 3000 : smallScreen() ? 8000 : 5000);
   }
 
-  /** Turn the selected unit one hexside (#195): +1 clockwise, −1 anticlockwise; its attack is kept if it still can be. */
-  function turnSelected(dir: 1 | -1): void {
-    const u = ownUnit(selected);
-    if (!u || !canOrder()) return;
-    saveForUndo();
-    const prev = orders[u.id]?.target;
-    // #239: from the facing shown on the map (the preview's, which differs from the plan when a move is cut short).
-    const facing = ((shownFacing(u) - dir + 6) % 6) as Facing;
-    orders[u.id] = { ...orders[u.id], path: pathOf(u.id), facing, target: undefined };
-    attackMoves.delete(u.id);
-    const note = keepTarget(u, prev);
-    dirty = true;
-    say(`${u.name} will face ${FACING_NAMES[facing]} ${FACING_ARROWS[facing]}.${note}`, note.includes('dropped'));
-    render();
-  }
-
-  /**
-   * Face the nearest enemy (playtest 12): one tap instead of several drags. From where the unit will end its move,
-   * the nearest enemy unit by hexes (ties by id), as the enemy would come at it from there.
-   */
-  function faceEnemy(): void {
-    const u = ownUnit(selected);
-    if (!u || !canOrder()) return;
-    const end = plannedEnd(u).hex;
-    const foe = [...others()].sort((a, b) => distance(end, shownHex(a)) - distance(end, shownHex(b)) || a.id.localeCompare(b.id))[0];
-    if (!foe) return;
-    const facing = facingToward(end, shownHex(foe));
-    if (facing === plannedEnd(u).facing) { say(`${u.name} already faces ${sideOf(foe.owner)} ${foe.name}, the nearest enemy.`); return; }
-    saveForUndo();
-    const prev = orders[u.id]?.target;
-    orders[u.id] = { ...orders[u.id], path: pathOf(u.id), facing, target: undefined };
-    attackMoves.delete(u.id);
-    const note = keepTarget(u, prev);
-    dirty = true;
-    say(`${u.name} will face ${FACING_NAMES[facing]} ${FACING_ARROWS[facing]}, toward ${sideOf(foe.owner)} ${foe.name}, the nearest enemy.${note}${dangerNote(u)}`, note.includes('dropped'));
-    render();
-  }
-
   /**
    * Advance or hold after combat (#235): an attacker that would advance into the hex its target leaves (destroyed,
    * broken or pushed back) can be ordered to hold its own hex instead.
@@ -1412,7 +1374,8 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     const r = SIZE * 0.6;
     const at = (dist: number, side: number) =>
       `${(p.x + Math.cos(a) * dist - Math.sin(a) * side).toFixed(1)},${(p.y + Math.sin(a) * dist + Math.cos(a) * side).toFixed(1)}`;
-    return `<polygon class="${cls}" points="${at(r + 8, 0)} ${at(r - 2, -6)} ${at(r - 2, 6)}" fill="${color}"/>`;
+    // #288: bigger, to be seen at a glance (it was 10 long and 12 wide).
+    return `<polygon class="${cls}" points="${at(r + 12, 0)} ${at(r - 3, -9)} ${at(r - 3, 9)}" fill="${color}"/>`;
   }
 
   function renderMap(): void {
@@ -3012,7 +2975,7 @@ ${notices ? '' : '<div id="banner"></div>'}
       ${ctx.reports.some((r) => r.events.length) ? '<button class="secondary small-btn" data-reports>Report</button>' : '' /* nothing to report yet (#63) */}
       <label class="focus-label small">Show: <select class="focus-pick small-btn" data-focus aria-label="What the map shows" title="Frame a player's units, the objectives, or fit the map to the whole battle">${focusOptions()}</select></label>
       ${ctx.mode === 'orders' ? `<button class="secondary small-btn" data-reach-all aria-pressed="${reachAllOn}" title="Outline every hex your units could move to this turn">Reach: ${reachAllOn ? 'on' : 'off'}</button>` : ''}${ctx.threats && !view.finished ? `<span class="threat-group"><button class="secondary small-btn threat-toggle" data-threats aria-pressed="${threatsOn}" title="${esc(threatTitle())}">⚠ Threats: ${esc(threatLabel())}</button><button class="secondary small-btn threat-off" data-threats-off title="Turn the threat outlines off" aria-label="Turn threats off" ${threatsOn ? '' : 'hidden'}>✕</button></span>` : ''}
-      ${ctx.mode === 'orders' ? /* #195 */ `<span class="turn-btns"><button class="secondary small-btn" data-turn="left" title="Turn the selected unit one hexside anticlockwise" ${ownUnit(selected) ? '' : 'disabled'}>⟲</button><button class="secondary small-btn" data-turn="right" title="Turn the selected unit one hexside clockwise" ${ownUnit(selected) ? '' : 'disabled'}>⟳</button><button class="secondary small-btn" data-face-enemy title="Turn the selected unit to face the nearest enemy" ${ownUnit(selected) ? '' : 'disabled'}>⇥ Face</button><button class="secondary small-btn" data-deselect title="Put the unit down (deselect it): its orders stay. To clear them, Undo, or click its starting hex to keep it there" ${ownUnit(selected) ? '' : 'disabled'}>✕</button><button class="secondary small-btn" data-hold title="After its attack: advance into the hex the enemy leaves, or hold this one. Tap to switch." hidden>Then: <b>✓ advance</b> · hold</button></span>` : ''}${ctx.mode === 'orders' ? /* #74 */ '<span class="undo"><button class="secondary small-btn" data-undo title="Undo the last change to your orders">↶ Undo</button><button class="secondary small-btn" data-redo title="Redo: put back what Undo took back" hidden>↷</button></span>' : ''}<button class="secondary small-btn more-toggle" data-more aria-expanded="false" title="More controls">⋯</button><span class="extra">${ctx.mode === 'orders' ? '<button class="secondary small-btn" data-clear title="Clear all your orders this turn (a card you played stays played)">Clear all</button>' : ''}${ctx.mode === 'orders' ? `<button class="secondary small-btn coach-toggle" data-coach aria-pressed="${coachOn}" title="Tips for a first battle, at the moment they matter">Coach: ${coachOn ? 'on' : 'off'}</button>` : ''}${ctx.onConcede ? '<button class="secondary small-btn concede" data-concede title="Give up the battle">Concede</button>' : ''}</span>
+      ${ctx.mode === 'orders' ? /* #195; #288: no turn buttons, a drag on the unit turns it */ `<span class="turn-btns"><button class="secondary small-btn" data-deselect title="Put the unit down (deselect it): its orders stay. To clear them, Undo, or click its starting hex to keep it there" ${ownUnit(selected) ? '' : 'disabled'}>✕</button><button class="secondary small-btn" data-hold title="After its attack: advance into the hex the enemy leaves, or hold this one. Tap to switch." hidden>Then: <b>✓ advance</b> · hold</button></span>` : ''}${ctx.mode === 'orders' ? /* #74 */ '<span class="undo"><button class="secondary small-btn" data-undo title="Undo the last change to your orders">↶ Undo</button><button class="secondary small-btn" data-redo title="Redo: put back what Undo took back" hidden>↷</button></span>' : ''}<button class="secondary small-btn more-toggle" data-more aria-expanded="false" title="More controls">⋯</button><span class="extra">${ctx.mode === 'orders' ? '<button class="secondary small-btn" data-clear title="Clear all your orders this turn (a card you played stays played)">Clear all</button>' : ''}${ctx.mode === 'orders' ? `<button class="secondary small-btn coach-toggle" data-coach aria-pressed="${coachOn}" title="Tips for a first battle, at the moment they matter">Coach: ${coachOn ? 'on' : 'off'}</button>` : ''}${ctx.onConcede ? '<button class="secondary small-btn concede" data-concede title="Give up the battle">Concede</button>' : ''}</span>
       ${!setup && !viewOnly ? /* no use during deployment (#62), once the battle is over (#82) or the turn is sent (#83) */ `<span class="cycle"><button class="secondary small-btn" data-cycle="-1" aria-label="Previous unit" title="Previous unit">◀</button><span class="small">your units</span><button class="secondary small-btn" data-cycle="1" aria-label="Next unit" title="Next unit">▶</button></span>` : ''}
       ${setup /* deployment has its own hint (#63) */ ? `<span class="small hint-inline hint-hover">Hover over a unit or terrain for details${ctx.mode === 'deploy' ? ' · press Place, then click a hex in your starting zone · click a placed unit to take it off' : ''}</span>
       <span class="small hint-inline hint-touch">Tap a unit for its details, hold on terrain for its effects${ctx.mode === 'deploy' ? ' · tap Place, then a hex in your starting zone · tap a placed unit to take it off' : ''}</span>`
@@ -3362,7 +3325,6 @@ ${notices ? '' : '<div id="banner"></div>'}
     if ((ev.target as Element).closest('[data-reports]')) return openReports();
     if ((ev.target as Element).closest('[data-undo]')) return undo();
     if ((ev.target as Element).closest('[data-redo]')) return redo();
-    if ((ev.target as Element).closest('[data-face-enemy]')) return faceEnemy();
     if ((ev.target as Element).closest('[data-hold]')) return toggleHold();
     // #286: no Key button: the key is under the map.
     const ra = (ev.target as Element).closest<HTMLButtonElement>('[data-reach-all]');
@@ -3389,8 +3351,6 @@ ${notices ? '' : '<div id="banner"></div>'}
     if ((ev.target as Element).closest('[data-concede]')) return askConcede();
     const more = (ev.target as Element).closest<HTMLElement>('[data-more]');
     if (more) { const open = more.getAttribute('aria-expanded') !== 'true'; more.setAttribute('aria-expanded', String(open)); app.querySelector('.maptools')!.classList.toggle('show-extra', open); return; } // #207
-    const turnBtn = (ev.target as Element).closest<HTMLElement>('[data-turn]');
-    if (turnBtn) return turnSelected(turnBtn.dataset.turn === 'right' ? 1 : -1);
     // #241: a plain way to deselect, on a phone as on a desktop.
     if ((ev.target as Element).closest('[data-deselect]')) { // #258: ✕ only puts the unit down; say its orders stay
       const was = ownUnit(selected);
@@ -3573,7 +3533,6 @@ ${notices ? '' : '<div id="banner"></div>'}
     side.querySelectorAll<HTMLElement>('[data-scroll]').forEach((el) => { el.scrollTop = scrolls.get(el.dataset.scroll!) ?? 0; });
     side.scrollTop = sideTop;
     if (pinned && !units().some((u) => u.id === pinned)) pinned = null;
-    app.querySelectorAll<HTMLButtonElement>('[data-turn], [data-face-enemy]').forEach((b) => { b.disabled = !ownUnit(selected) || !canOrder(); });
     app.querySelectorAll<HTMLButtonElement>('[data-deselect]').forEach((b) => { b.disabled = !ownUnit(selected); });
     const holdBtn = app.querySelector<HTMLButtonElement>('[data-hold]');
     if (holdBtn) { const o = ownUnit(selected) ? orders[selected!] : undefined; holdBtn.hidden = !o?.target || !canOrder(); holdBtn.innerHTML = o?.hold ? 'Then: advance · <b>✓ hold</b>' : 'Then: <b>✓ advance</b> · hold'; /* #254: show which is on */ holdBtn.setAttribute('aria-pressed', String(!!o?.hold)); }

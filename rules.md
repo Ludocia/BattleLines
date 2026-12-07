@@ -17,7 +17,7 @@ The numbers in these rules are placeholders while the game is being playtested, 
 2. **Play or discard a card.** You hold up to three event cards; every turn you play one (it acts on the
    whole turn) or discard one (a new unit, the cheapest of your army, arrives in the free town nearest the centre of
    your army, so keep your army round a town if you want new units close by).
-3. **Move.** Click one of your units, then a hex it can reach. Turn it with ⟲ ⟳ so it faces the enemy.
+3. **Move.** Click one of your units, then a hex it can reach. Drag on it to turn it so it faces the enemy.
 4. **Attack.** With a unit selected, click an enemy: the page moves your unit to a good hex for it (ringed on
    the map) and says how many hits it will do. Hits from the side or behind do more. Keep your units
    near each other: one that strays from the main body (the centre of your army, weighted by points, marked
