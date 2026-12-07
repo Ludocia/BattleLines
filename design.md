@@ -178,8 +178,9 @@ Everything is after `#`, which browsers never send to the web server, so the hos
 - The map scrolls and zooms. It opens fitted to the screen, unless hexes would get too small to tap (80% on
   touch screens, 65% with a mouse), centred on the forces of the player whose turn it is, or their starting
   zone while deploying (#75). A **focus** picker in the map tools (#145) frames any player's units (their zone
-  while they deploy), the objectives or the whole battle; the choice is remembered for the game, Fit map
-  frames it, and the view glides there over about 0.6 s (at once with reduced motion). Fit map frames the focus
+  while they deploy), the objectives or the whole battle (its entry is **Fit map**, #281: the separate Fit map, + and − buttons
+  are gone); the choice is remembered for the game, choosing an entry frames it (the list is cleared as it opens,
+  so choosing the same entry again frames it again), and the view glides there over about 0.6 s (at once with reduced motion). The focus is framed
   within the part of the map box that's on screen (#163). Each player's view (zoom and centre, in map units from
   hex 0,0) is kept by the browser per game (`battlelines:view:<game>|<player>`), so their next turn, and its
   turn-start screen, open where they left it (#170). Screens that continue one another (pressing Play, ending a turn) keep the zoom and
@@ -249,8 +250,9 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   front attack with a flank or rear hex in reach, a lone attack a friend could support) and adds one tip,
   each at most once a turn. It starts on until the browser remembers a finished game; the Coach button's
   choice is kept in localStorage (`battlelines:coach`).
-- On a touch or narrow screen (#120), Fit map never goes below the opening zoom's tappable size: it fits the
-  map's height and scrolls sideways, and below that size a tap zooms in around the point instead of acting.
+- On a touch or narrow screen (#120), framing a player's units or the objectives never goes below the opening
+  zoom's tappable size: it fits the map's height and scrolls sideways. Fit map (#281) shows the whole battle at
+  any size, and below the tappable size a tap zooms in around the point instead of acting.
 - Publishing (#227): the build stamps every script URL and the stylesheet with a hash of their contents
   (`?v=…`, also on each relative import), and writes it to `build.txt`. A tab kept open runs the code it loaded,
   as a new game link changes only the part after `#`; so before opening a link the page fetches `build.txt`,
@@ -326,8 +328,8 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   support +1) vs defence 3 (defence 3)") in reports, the End turn box and order messages (#93); joining an
   attack says it adds support to the others (#94); moves are confirmed over the map, and a detour says why
   (#95, #97); every hex has an info box, with a one-line summary first (#96, #97); a tap that gives an order
-  doesn't open a terrain box (#97); a click off the map, or Escape, puts the selected unit down (#98); + and −
-  zoom about the selected unit (#100); while deploying, the army's units are buttons above the map (#101).
+  doesn't open a terrain box (#97); a click off the map, or Escape, puts the selected unit down (#98); Ctrl + wheel
+  (or a trackpad pinch) zooms a step about the selected unit (#100; the + and − buttons gave way to it in #281); while deploying, the army's units are buttons above the map (#101).
 - The header stays at the top of the screen and carries each screen's main buttons (#40). A screen marks
   its main buttons with `data-major`; `main.ts` shows a copy of each in the header, and pressing a copy
   presses the original, so the screens keep their own logic. It stays pinned on phones too (#278). The board puts

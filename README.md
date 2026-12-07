@@ -15,8 +15,9 @@ which stays at the top of the page on every screen, phones included. During a ba
 the line of event cards, with the **Your cards** button. The map has the whole screen: the game,
 round, scenario and scores are in a slim bar above it, and the **Report** button shows what has happened.
 The map opens on the forces of the player whose turn it is (their starting zone while deploying), fitted to the
-screen where the hexes stay big enough to tap. The **focus** picker beside the zoom buttons frames any
-player's units, the objectives or the whole battle, and the view glides there so you keep your bearings.
+screen where the hexes stay big enough to tap. The **Show** list over the map frames any
+player's units or the objectives, or **Fit map** shows the whole battle, and the view glides there so you keep your
+bearings. Zoom with Ctrl and the mouse wheel (or a trackpad pinch), or two fingers on a touch screen.
 Your browser remembers where you left the map in each game, so your next turn opens there. Objectives are
 named on the map, and in games of three or more the bar numbers the players in turn order.
 
@@ -50,8 +51,8 @@ named on the map, and in games of three or more the bar numbers the players in t
    move another unit in. **Undo** takes back the last change and says
    what it was (several re-plans of one unit's move count as one change), and **↷** (Redo) puts it back;
    playing a card mid-turn keeps both. **Clear all** clears every order, and
-   Escape puts the selected unit down. On a phone, **Fit map** frames the chosen focus while keeping the hexes big enough
-   to tap; pressed again it shows all of it, and the first tap then zooms back in. Each move order says whether the unit keeps its attack and what could strike it there next turn;
+   Escape puts the selected unit down. On a phone, choosing a player's units or the objectives in **Show** keeps the hexes big
+   enough to tap; **Fit map** shows all of the battle, and the first tap then zooms back in. Each move order says whether the unit keeps its attack and what could strike it there next turn;
    selecting a unit that can't attack anyone says why, and so does a river that cuts its move short. The hexes
    a selected unit can move to carry a dot: green where no enemy can strike next turn, amber where some can,
    red where one enemy alone could destroy it. Threats are given as a range, from the strongest enemy alone to all

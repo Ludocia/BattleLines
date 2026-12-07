@@ -1342,32 +1342,18 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     };
     requestAnimationFrame(step);
   }
-  /** What Fit map will do next (#156): on a phone it alternates, so it says which. */
-  function fitLabel(): string {
-    const { tappable } = fitZooms();
-    if (tappable === null) return 'Fit map';
-    return Math.abs(zoom - tappable) < 0.01 ? 'Show all' : 'Fit to tap';
-  }
+  /**
+   * Frame the focus chosen in Show (#145). #281: Fit map (the whole battle) shows all of it, even where the hexes are
+   * then too small to tap (a tap zooms in first, #120); a player's units or the objectives frame at a tappable size.
+   */
   function zoomToFit(): void {
     const { both, tappable } = fitZooms();
     const b = boxOf(focusHexes());
-    // On a phone (#120), framing everything may make the hexes too small to tap: it frames at a tappable
-    // size first, and pressed again (#137) shows it all; a tap then zooms back in (#120).
-    if (tappable !== null) {
-      if (Math.abs(zoom - tappable) < 0.01) {
-        glideTo(both, b.cx, b.cy);
-        say(ctx.mode === 'deploy' && placing ? 'All of it. Press Fit to tap to zoom back in.' : 'All of it. Tap the map to zoom in there.', false, true);
-      } else {
-        glideTo(tappable, b.cx, b.cy);
-        say('Big enough to tap: scroll for the rest, or press Show all.', false, true);
-      }
-      return;
-    }
-    glideTo(both, b.cx, b.cy);
+    glideTo(focusOn === 'all' || tappable === null ? both : tappable, b.cx, b.cy);
   }
   function focusOptions(): string {
     const opts = [...ctx.players.map((p) => [p.id, p.id === ctx.me ? `Your units` : `${p.name}'s units`] as const),
-      ...(view.objectives.length ? [['objectives', 'Objectives'] as const] : []), ['all', 'Whole battle'] as const];
+      ...(view.objectives.length ? [['objectives', 'Objectives'] as const] : []), ['all', 'Fit map'] as const]; // #281: Fit map is the whole battle
     return opts.map(([v, label]) => `<option value="${esc(v)}"${v === focusOn ? ' selected' : ''}>${esc(label)}</option>`).join('');
   }
   /** A touch screen, or a narrow one: hexes must stay big enough to tap (#120). */
@@ -1683,9 +1669,6 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
     out.push('</svg>');
     wrap.innerHTML = out.join('');
     if (dx || dy) { wrap.scrollLeft += dx * zoom; wrap.scrollTop += dy * zoom; }
-    const fitBtn = app.querySelector<HTMLButtonElement>('[data-zoom="fit"]');
-    if (fitBtn) fitBtn.textContent = fitLabel(); // #156
-    document.getElementById('zoomlevel')!.textContent = `${Math.round(zoom * 100)}%`;
   }
 
   // ---------------------------------------------------------------- side panel
@@ -3015,11 +2998,7 @@ ${notices ? '' : '<div id="banner"></div>'}
   <div class="mapcol">
     <div class="maptools">
       ${ctx.reports.some((r) => r.events.length) ? '<button class="secondary small-btn" data-reports>Report</button>' : '' /* nothing to report yet (#63) */}
-      <button class="secondary small-btn" data-zoom="out" aria-label="Zoom out">−</button>
-      <span id="zoomlevel" class="small"></span>
-      <button class="secondary small-btn" data-zoom="in" aria-label="Zoom in">+</button>
-      <button class="secondary small-btn" data-zoom="fit">Fit map</button>
-      <label class="focus-label small">Show: <select class="focus-pick small-btn" data-focus aria-label="What Fit map frames" title="What Fit map frames: a player's units, the objectives or the whole battle">${focusOptions()}</select></label>
+      <label class="focus-label small">Show: <select class="focus-pick small-btn" data-focus aria-label="What the map shows" title="Frame a player's units, the objectives, or fit the map to the whole battle">${focusOptions()}</select></label>
       ${ctx.mode === 'orders' ? `<button class="secondary small-btn" data-reach-all aria-pressed="${reachAllOn}" title="Outline every hex your units could move to this turn">Reach: ${reachAllOn ? 'on' : 'off'}</button>` : ''}${ctx.threats && !view.finished ? `<span class="threat-group"><button class="secondary small-btn threat-toggle" data-threats aria-pressed="${threatsOn}" title="${esc(threatTitle())}">⚠ Threats: ${esc(threatLabel())}</button><button class="secondary small-btn threat-off" data-threats-off title="Turn the threat outlines off" aria-label="Turn threats off" ${threatsOn ? '' : 'hidden'}>✕</button></span>` : ''}
       ${ctx.mode === 'orders' ? /* #195 */ `<span class="turn-btns"><button class="secondary small-btn" data-turn="left" title="Turn the selected unit one hexside anticlockwise" ${ownUnit(selected) ? '' : 'disabled'}>⟲</button><button class="secondary small-btn" data-turn="right" title="Turn the selected unit one hexside clockwise" ${ownUnit(selected) ? '' : 'disabled'}>⟳</button><button class="secondary small-btn" data-face-enemy title="Turn the selected unit to face the nearest enemy" ${ownUnit(selected) ? '' : 'disabled'}>⇥ Face</button><button class="secondary small-btn" data-deselect title="Put the unit down (deselect it): its orders stay. To clear them, Undo, or click its starting hex to keep it there" ${ownUnit(selected) ? '' : 'disabled'}>✕</button><button class="secondary small-btn" data-hold title="After its attack: advance into the hex the enemy leaves, or hold this one. Tap to switch." hidden>Then: <b>✓ advance</b> · hold</button></span>` : ''}${ctx.mode === 'orders' ? /* #74 */ '<span class="undo"><button class="secondary small-btn" data-undo title="Undo the last change to your orders">↶ Undo</button><button class="secondary small-btn" data-redo title="Redo: put back what Undo took back" hidden>↷</button></span>' : ''}<button class="secondary small-btn more-toggle" data-more aria-expanded="false" title="More controls">⋯</button><span class="extra">${ctx.mode === 'orders' ? '<button class="secondary small-btn" data-clear title="Clear all your orders this turn (a card you played stays played)">Clear all</button>' : ''}<button class="secondary small-btn" data-legend title="What the marks on the map mean">Key</button>${ctx.mode === 'orders' ? `<button class="secondary small-btn coach-toggle" data-coach aria-pressed="${coachOn}" title="Tips for a first battle, at the moment they matter">Coach: ${coachOn ? 'on' : 'off'}</button>` : ''}${ctx.onConcede ? '<button class="secondary small-btn concede" data-concede title="Give up the battle">Concede</button>' : ''}</span>
       ${!setup && !viewOnly ? /* no use during deployment (#62), once the battle is over (#82) or the turn is sent (#83) */ `<span class="cycle"><button class="secondary small-btn" data-cycle="-1" aria-label="Previous unit" title="Previous unit">◀</button><span class="small">your units</span><button class="secondary small-btn" data-cycle="1" aria-label="Next unit" title="Next unit">▶</button></span>` : ''}
@@ -3211,6 +3190,16 @@ ${notices ? '' : '<div id="banner"></div>'}
     if (swallowClick) setTimeout(() => { swallowClick = false; }, 400);
   });
   wrap.addEventListener('pointercancel', cancelPress);
+  // #281: with no + and − buttons, Ctrl + wheel (and a trackpad pinch, which sends the same) zooms the map a step,
+  // about the selected unit as the buttons did; the plain wheel still scrolls it.
+  let wheelAt = 0;
+  wrap.addEventListener('wheel', (ev) => {
+    if (!ev.ctrlKey) return;
+    ev.preventDefault();
+    if (Date.now() - wheelAt < 120 || !ev.deltaY) return; // one step per flick, not one per event
+    wheelAt = Date.now();
+    zoomStep(ev.deltaY < 0 ? 1 : -1);
+  }, { passive: false });
   // Pinch to zoom (#263): two fingers on the map zoom it about the point between them (the page itself keeps its
   // size: the map box takes the gesture, style.css). While the fingers move only the drawing's size changes, as in
   // glideTo; the map is drawn again at the new zoom when they lift.
@@ -3310,7 +3299,7 @@ ${notices ? '' : '<div id="banner"></div>'}
     // for the hex it is in by geometry, not for a counter or an outline drawn over the edge.
     if (ctx.mode === 'deploy' && hex) hex = hexNearest(ev, hex);
     // Too small to tap (#120): the first tap zooms in around that point, so it can't hit the wrong hex.
-    // Any small screen (#178), not only a touch one: "Show all" and its tip appear on both.
+    // Any small screen (#178), not only a touch one.
     if (hex && smallScreen() && zoom < MIN_OPEN_ZOOM.touch - 0.01) {
       const r = wrap.getBoundingClientRect();
       // A unit's counter is big enough to hit (#198): a tap on one selects it as well as zooming in.
@@ -3336,7 +3325,13 @@ ${notices ? '' : '<div id="banner"></div>'}
   });
 
   // The focus picker (#145): frame another player's units, the objectives or the whole battle, gliding there.
-  app.querySelector<HTMLSelectElement>('[data-focus]')?.addEventListener('change', (ev) => {
+  // #281: with no Fit map button, picking the entry already chosen must frame it again: the choice is cleared as the
+  // list opens (so any pick is a change) and put back if nothing is picked.
+  const focusPick = app.querySelector<HTMLSelectElement>('[data-focus]');
+  focusPick?.addEventListener('pointerdown', () => { if (focusPick.value) focusPick.value = ''; });
+  focusPick?.addEventListener('blur', () => { if (!focusPick.value) focusPick.value = focusOn; });
+  focusPick?.addEventListener('keydown', () => { if (!focusPick.value) focusPick.value = focusOn; });
+  focusPick?.addEventListener('change', (ev) => {
     focusOn = (ev.target as HTMLSelectElement).value;
     lastFocus.set(ctx.gameName, focusOn);
     say('');
@@ -3352,7 +3347,6 @@ ${notices ? '' : '<div id="banner"></div>'}
     }
   });
   app.querySelector('.maptools')!.addEventListener('click', (ev) => {
-    const z = (ev.target as Element).closest<HTMLElement>('[data-zoom]')?.dataset.zoom;
     if ((ev.target as Element).closest('[data-reports]')) return openReports();
     if ((ev.target as Element).closest('[data-undo]')) return undo();
     if ((ev.target as Element).closest('[data-redo]')) return redo();
@@ -3414,10 +3408,6 @@ ${notices ? '' : '<div id="banner"></div>'}
       const at = mine.findIndex((u) => u.id === selected);
       return focusUnit(mine[(at + Number(cycle) + mine.length) % mine.length].id);
     }
-    if (z === 'in' || z === 'out') say('');
-    if (z === 'in') zoomStep(1);
-    else if (z === 'out') zoomStep(-1);
-    else if (z === 'fit') zoomToFit();
   });
 
   const onPanelClick = (ev: Event) => {
