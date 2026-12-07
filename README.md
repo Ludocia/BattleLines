@@ -26,7 +26,7 @@ named on the map, and in games of three or more the bar numbers the players in t
    number of rounds, the random events (a mild deck by default, a full deck, or none) and the number of players, and name the players. Every choice starts with a sensible default, including random names that suit the era: battles such as "Combat of Beaumont-le-Val" or "Assault on Hill 213", and commanders such as "Colonel Ashby" or "Captain Sokolov" (🎲 draws another), so you can press Create game straight away. The game puts the players in a random order.
 2. **Deploy (turn 0).** Each player in turn picks one of the era's armies (no two players can pick the
    same one), then chooses units from it and places them in their starting zone, up to the point limit,
-   and passes the link on. A row of buttons above the map picks the unit to place; the list beside (or below) the map gives each unit's full stats and what it's good at. Once they have picked an army, **Deploy army for me** draws a random set of its
+   and passes the link on. A row of buttons above the map picks the unit to place; each button's info box (on hover, or on a tap) gives the unit's stats and what it's good at. Once they have picked an army, **Deploy army for me** draws a random set of its
    units (mostly cheaper ones) and places them; each press draws a new deployment to keep or adjust. Units can be turned to face a new
    direction once the battle begins. Later players can see where earlier players deployed. The battle
    begins once everyone has deployed.

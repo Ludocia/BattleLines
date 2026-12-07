@@ -2445,7 +2445,7 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
 
   /**
    * Deploying (#101): the army's units as a row of buttons right by the map, so choosing the next unit to
-   * place doesn't mean scrolling down to the list on a phone. The list below keeps the full stats.
+   * place doesn't mean scrolling down to a list on a phone. Each one's info box has its stats (#272, #287).
    */
   function renderPlacebar(): string {
     if (ctx.mode !== 'deploy' || !army) return '';
@@ -2471,22 +2471,11 @@ export function mountBoard(app: HTMLElement, ctx: BoardContext): void {
           ${d.taken[a.id] ? `<span class="small">Taken by ${esc(d.taken[a.id])}</span>` : `<button data-action="army" data-army="${esc(a.id)}">Choose</button>`}</div>`).join('')}</div>`;
     }
     const used = spent();
-    const rows = Object.entries(army.units).map(([type, u]) => {
-      const affordable = used + u.points <= d.pointLimit;
-      const n = placements.filter((pl) => pl.type === type).length;
-      return `<tr class="${placing === type ? 'sel' : ''}"><td><span class="counter mini">${esc(u.code)}</span></td><td>${esc(u.name)}<div class="small">${u.points} points</div></td>
-        <td>${u.move}</td><td>${u.climb}</td><td>${u.strength}</td><td>${u.defence}</td><td>${u.range ? `${u.fire}<span class="small">, ${u.range} hex${u.range === 1 ? '' : 'es'}</span>` : '<span class="small">close only</span>'}</td><td>${u.morale}${u.rally ? '★' : ''}</td>
-        <td><button class="small-btn${placing === type ? '' : ' secondary'}" data-action="place" data-type="${esc(type)}" ${affordable ? '' : 'disabled'} title="${placing === type ? 'Placing: click hexes in your zone' : 'Place this unit'}">${placing === type ? 'Placing' : 'Place'}${n ? ` · ${n}` : ''}</button></td></tr>
-        <tr class="role-row${placing === type ? ' sel' : ''}"><td></td><td colspan="8" class="small">${esc(roleOf(u))}</td></tr>`;
-    }).join('');
+    // #287: no table of the army's units: the Place bar's info box (#272) shows each one's stats.
     return `<div class="card deploy"><h3>${esc(army.name)} <button class="link" data-action="army-change">change army</button></h3>
       <div class="points"><span class="bar"><span style="width:${Math.min(100, (used / d.pointLimit) * 100)}%"></span></span>
         <b>${used}</b> of ${d.pointLimit} points · ${plural(placements.length, 'unit')}</div>
-      <div class="tablewrap"><table class="unittable roster">
-        <thead><tr><th></th><th>Unit</th><th>Move</th><th title="Levels of height it can climb in one step">Climb</th><th title="Its attack, and the hits it can take">Strength</th><th title="How hard it is to hurt, before cover (one less against fire)">Defence</th><th title="Ranged fire and how far it reaches">Fire</th><th title="Steadiness when badly damaged (★ also steadies nearby units)">Morale</th><th></th></tr></thead>
-        <tbody>${rows}</tbody></table></div>
-      <p class="small">Move: movement points a turn (a clear hex costs 1; rough ground, rivers and climbing cost more) · Climb: levels of height a step · Strength: its attack, and the hits it can take · Defence: how hard it is to hurt, before cover (one less against fire) · Fire: ranged attack, and how far · Morale: steadiness when badly damaged; ★ also steadies nearby units.</p>
-      <p class="small">${placing ? `${tapOrClick} a highlighted hex in your starting zone to place a ${esc(view.datasheets[placing].name)}. ${tapOrClick} a placed unit to remove it.` : `Press Place, then ${tapOrClick.toLowerCase()} hexes in your starting zone (highlighted on the map).`}</p>
+      <p class="small">${placing ? `${tapOrClick} a highlighted hex in your starting zone to place a ${esc(view.datasheets[placing].name)}. ${tapOrClick} a placed unit to remove it.` : `Pick a unit in the Place bar above the map, then ${tapOrClick.toLowerCase()} hexes in your starting zone (highlighted on it).`}</p>
       <div class="row"><button data-action="finish-deploy" data-major ${placements.length && !busy ? '' : 'disabled'}>${busy ? 'Finishing…' : 'Finish deployment'}</button>
         <button class="secondary" data-action="auto-deploy" data-major title="${placements.length && !autoPlaced ? `Replace the units you have placed with a random set of ${esc(army.name)} units (it asks first)` : `Draw a random set of ${esc(army.name)} units (mostly cheaper ones) and place them in your zone; press again for another`}">🎲 Deploy for me</button></div></div>`;
   }

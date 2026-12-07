@@ -232,8 +232,8 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   orders (#172).
 - After playtest 7: a tap zooms in on any small screen below the tappable zoom, not only a touch one (#178).
   Reasons name the real cause: Fog (`fogged`), a river limiting a unit with or without orders, and movement cost
-  before "blocked" (`unreachableWhy`, #180). Nothing moves under the next click: the deploy table's Place
-  buttons carry the placed count, the phone place hint keeps two lines, and an event game always has its one-line
+  before "blocked" (`unreachableWhy`, #180). Nothing moves under the next click: the Place
+  buttons carry the placed count (the deploy table they were once in is gone, #287), the phone place hint keeps two lines, and an event game always has its one-line
   events banner (#181). A tapped hex partly off the edge is panned into view, and messages stay 8 s on a phone
   (#182). A move that leaves an enemy's front warns of the free attacks as it is ordered (`disengageNote`, from
   the preview), and picking up an engaged unit says so (#183). With a unit selected, an enemy's box shows that
