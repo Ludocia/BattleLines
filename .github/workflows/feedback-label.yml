@@ -1,0 +1,21 @@
+# Label the issues sent from the game's Feedback page (#293). A new-issue link can set labels only for people with
+# write access to the repository, so the page ends the issue's text with a marker line and this adds the label.
+name: Label feedback issues
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  label:
+    if: contains(github.event.issue.body, 'Sent from the Battle Lines Feedback page')
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh issue edit "$NUMBER" --add-label feedback
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}

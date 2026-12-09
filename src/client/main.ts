@@ -1011,8 +1011,9 @@ const FEEDBACK_KINDS = ['Something went wrong', 'An idea or change', 'A rules qu
 const MAX_ISSUE_URL = 8000;
 
 /**
- * Feedback (#292): a form that opens a new GitHub issue, filled in through the issue form's fields
- * (.github/ISSUE_TEMPLATE/feedback.yml). The player posts it on GitHub: no server, no keys.
+ * Feedback (#292): a form that opens a new GitHub issue, its title and text filled in through the link (#293: GitHub
+ * fills in an issue form's fields from a link no more, only the title and the text). The player posts it on GitHub:
+ * no server, no keys. The text ends with a marker line, by which a workflow adds the feedback label.
  */
 function feedbackScreen(): void {
   const gameUrl = lastGameHash ? urlFor(lastGameHash) : '';
@@ -1036,7 +1037,10 @@ function feedbackScreen(): void {
     const data = new FormData(form);
     const kind = String(data.get('kind'));
     const details = data.get('device') ? `Build: ${BUILD ?? 'unknown'}\nBrowser: ${navigator.userAgent}\nScreen: ${innerWidth}×${innerHeight}, pixel ratio ${devicePixelRatio}, ${matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse'}` : `Build: ${BUILD ?? 'unknown'}`;
-    const fields = (game: string) => new URLSearchParams({ template: 'feedback.yml', title: `[${kind}] ${String(data.get('title')).trim()}`, kind, what: String(data.get('what')).trim(), ...(game ? { game } : {}), details });
+    const body = (game: string) => [`**What kind?** ${kind}`, `**Tell us more**\n\n${String(data.get('what')).trim()}`,
+      ...(game ? [`**Game link**\n\n${game}`] : []), `**Browser and build**\n\n\`\`\`\n${details}\n\`\`\``,
+      '_Sent from the Battle Lines Feedback page._'].join('\n\n');
+    const fields = (game: string) => new URLSearchParams({ title: `[${kind}] ${String(data.get('title')).trim()}`, body: body(game) });
     const base = 'https://github.com/Ludocia/BattleLines/issues/new?';
     let url = base + fields(data.get('game') ? gameUrl : '');
     const error = form.querySelector<HTMLElement>('.error')!;

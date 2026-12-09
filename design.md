@@ -312,9 +312,11 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   remembers. It is plain HTML in `public/index.html`, so it shows before the script loads and link previews
   and search engines can read it; `main.ts` keeps a copy to show again whenever there is no game link. The
   setup form is at `#new` and the Feedback page at `#feedback` (#292); any other `#…` is a game link, so game links
-  are unchanged. The Feedback page builds an `issues/new?template=feedback.yml&…` link that fills in the issue form
-  `.github/ISSUE_TEMPLATE/feedback.yml` (label `feedback`) by its field ids (`kind`, `what`, `game`, `details`); the
-  player posts it on GitHub, so the site keeps no server and no keys. The game link offered is the last one opened
+  are unchanged. The Feedback page builds an `issues/new?title=…&body=…` link: GitHub fills in a
+  new issue's title and text from a link, but not an issue form's fields (#293). The text has headed sections and
+  ends with "Sent from the Battle Lines Feedback page", by which the workflow `feedback-label.yml` adds the
+  `feedback` label (a link can set labels only for people with write access). The player posts it on GitHub, so the
+  site keeps no server and no keys. The game link offered is the last one opened
   in the tab; past 8,000 characters the link is left out.
 - How to win is on the game screen (#76): the scenario's name in the game bar opens it, and the turn-start page
   repeats it. The board view carries who holds each objective and which are contested (`objectiveHolders`,
