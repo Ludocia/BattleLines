@@ -175,7 +175,9 @@ and [One Page Rules](https://onepagerules.com/).
 
 ## Contributing
 
-Bug reports, rule ideas and code are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Work on the project
+Bug reports, rule ideas and code are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Players can also press
+**Feedback** in the site's header: a short form opens a GitHub issue filled in with what they wrote and, if they
+choose, the game link and their browser and screen size, for them to post (it needs a free GitHub account). Work on the project
 follows the standard operating procedures in [Procedures/](Procedures/README.md); [CLAUDE.md](CLAUDE.md) is
 the short version that AI sessions read first.
 

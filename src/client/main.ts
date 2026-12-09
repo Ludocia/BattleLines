@@ -1002,6 +1002,55 @@ async function reloadIfStale(): Promise<boolean> {
   }
 }
 
+// ---------------------------------------------------------------- feedback (#292)
+
+/** The game link last opened in this tab, offered to the Feedback page. */
+let lastGameHash = '';
+const FEEDBACK_KINDS = ['Something went wrong', 'An idea or change', 'A rules question', 'Other'];
+/** GitHub refuses very long links; past this the game link is left out, and the page says so. */
+const MAX_ISSUE_URL = 8000;
+
+/**
+ * Feedback (#292): a form that opens a new GitHub issue, filled in through the issue form's fields
+ * (.github/ISSUE_TEMPLATE/feedback.yml). The player posts it on GitHub: no server, no keys.
+ */
+function feedbackScreen(): void {
+  const gameUrl = lastGameHash ? urlFor(lastGameHash) : '';
+  page(`<section class="hero"><h1>Send feedback</h1>
+      <p>Tell us about a bug, an idea, or a rule that puzzled you. It goes to the project's
+      <a href="https://github.com/Ludocia/BattleLines/issues" target="_blank" rel="noopener">GitHub issues</a>, where anyone can read it.
+      You need a free GitHub account to post it.</p></section>
+    <section class="card"><form id="feedback" class="form">
+      <label>What kind? <select name="kind">${FEEDBACK_KINDS.map((k) => `<option>${esc(k)}</option>`).join('')}</select></label>
+      <label>Summary <input name="title" maxlength="100" required placeholder="In a few words"></label>
+      <label>Tell us more <textarea name="what" rows="6" required placeholder="What happened and what you expected, or what you would change and why"></textarea></label>
+      ${gameUrl ? `<label class="check"><input type="checkbox" name="game" checked> Include the link of the game I was playing. It holds the whole game, the players' names included, and the issue is public.</label>` : ''}
+      <label class="check"><input type="checkbox" name="device" checked> Include my browser and screen size</label>
+      <p class="error" hidden></p>
+      <div class="row"><button type="submit">Open on GitHub to post</button></div>
+      <p class="small">GitHub opens in a new tab with this filled in: check it and press <b>Create</b> there. Nothing is posted until you do.</p>
+    </form></section>`);
+  const form = document.getElementById('feedback') as HTMLFormElement;
+  form.onsubmit = (ev) => {
+    ev.preventDefault();
+    const data = new FormData(form);
+    const kind = String(data.get('kind'));
+    const details = data.get('device') ? `Build: ${BUILD ?? 'unknown'}\nBrowser: ${navigator.userAgent}\nScreen: ${innerWidth}×${innerHeight}, pixel ratio ${devicePixelRatio}, ${matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse'}` : `Build: ${BUILD ?? 'unknown'}`;
+    const fields = (game: string) => new URLSearchParams({ template: 'feedback.yml', title: `[${kind}] ${String(data.get('title')).trim()}`, kind, what: String(data.get('what')).trim(), ...(game ? { game } : {}), details });
+    const base = 'https://github.com/Ludocia/BattleLines/issues/new?';
+    let url = base + fields(data.get('game') ? gameUrl : '');
+    const error = form.querySelector<HTMLElement>('.error')!;
+    error.hidden = true;
+    if (url.length > MAX_ISSUE_URL) {
+      url = base + fields('');
+      error.textContent = 'The game link is too long to send this way, so it is left out: paste it into the issue on GitHub if you can.';
+      error.hidden = false;
+    }
+    if (url.length > MAX_ISSUE_URL) { error.textContent = 'That is too long to send this way: shorten it, or post the rest on GitHub.'; error.hidden = false; return; }
+    window.open(url, '_blank', 'noopener');
+  };
+}
+
 async function route(first = false): Promise<void> {
   // A new link replaces whatever was showing, even an open dialog from the last turn (#224), without its close action.
   document.querySelectorAll('dialog').forEach((d) => { d.dataset.dropped = '1'; if (d.open) d.close(); d.remove(); });
@@ -1009,8 +1058,10 @@ async function route(first = false): Promise<void> {
   const hash = location.hash.slice(1);
   if (!hash) return landingScreen();
   if (hash === 'new') return setupScreen();
+  if (hash === 'feedback') return feedbackScreen();
   try {
     gameScreen(await readGame(hash), hash);
+    lastGameHash = hash; // #292: offered to the Feedback page
   } catch (err) {
     page(`<section class="card"><h2>This link can't be opened</h2>
       <p>${esc(err instanceof LinkError ? err.message : 'It may be damaged or incomplete.')}</p>

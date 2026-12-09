@@ -524,3 +524,7 @@ body.sending #header-notices { display: none; }
 @media (max-width: 760px) { .send-choice { grid-template-columns: 1fr; } }
 /* #291: the army's name and change army head the Place bar, on a line of their own. */
 .placebar .army-name { flex-basis: 100%; font-size: 14px; }
+/* #292: the Feedback page's checkboxes sit beside their words. */
+.form label.check { display: flex; gap: 8px; align-items: flex-start; font-weight: normal; }
+.form label.check input { display: inline-block; width: auto; margin: 3px 0 0; flex: none; }
+#feedback textarea { resize: vertical; }
