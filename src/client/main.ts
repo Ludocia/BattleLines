@@ -1020,7 +1020,7 @@ const MAX_ISSUE_URL = 8000;
 function feedbackForm(gameUrl: string): string {
   return `<p>Tell us about a bug, an idea, or a rule that puzzled you. It goes to the project's
       <a href="https://github.com/Ludocia/BattleLines/issues" target="_blank" rel="noopener">GitHub issues</a>, where anyone can read it.
-      You need a free GitHub account to post it.</p>
+      <b>You need a free GitHub account to post it.</b></p>
     <form id="feedback" class="form">
       <label>What kind? <select name="kind">${FEEDBACK_KINDS.map((k) => `<option>${esc(k)}</option>`).join('')}</select></label>
       <label>Summary <input name="title" maxlength="100" required placeholder="In a few words"></label>
