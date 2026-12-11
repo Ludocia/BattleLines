@@ -1014,14 +1014,14 @@ const MAX_ISSUE_URL = 8000;
  * Feedback (#292): a form that opens a new GitHub issue, its title and text filled in through the link (#293: GitHub
  * fills in an issue form's fields from a link no more, only the title and the text). The player posts it on GitHub:
  * no server, no keys. The text ends with a marker line, by which a workflow adds the feedback label.
+ * #294: the header's Feedback opens it in a dialog over the page, so a turn under way is kept; the #feedback page
+ * stays for the Rules page's link.
  */
-function feedbackScreen(): void {
-  const gameUrl = lastGameHash ? urlFor(lastGameHash) : '';
-  page(`<section class="hero"><h1>Send feedback</h1>
-      <p>Tell us about a bug, an idea, or a rule that puzzled you. It goes to the project's
+function feedbackForm(gameUrl: string): string {
+  return `<p>Tell us about a bug, an idea, or a rule that puzzled you. It goes to the project's
       <a href="https://github.com/Ludocia/BattleLines/issues" target="_blank" rel="noopener">GitHub issues</a>, where anyone can read it.
-      You need a free GitHub account to post it.</p></section>
-    <section class="card"><form id="feedback" class="form">
+      You need a free GitHub account to post it.</p>
+    <form id="feedback" class="form">
       <label>What kind? <select name="kind">${FEEDBACK_KINDS.map((k) => `<option>${esc(k)}</option>`).join('')}</select></label>
       <label>Summary <input name="title" maxlength="100" required placeholder="In a few words"></label>
       <label>Tell us more <textarea name="what" rows="6" required placeholder="What happened and what you expected, or what you would change and why"></textarea></label>
@@ -1030,8 +1030,11 @@ function feedbackScreen(): void {
       <p class="error" hidden></p>
       <div class="row"><button type="submit">Open on GitHub to post</button></div>
       <p class="small">GitHub opens in a new tab with this filled in: check it and press <b>Create</b> there. Nothing is posted until you do.</p>
-    </form></section>`);
-  const form = document.getElementById('feedback') as HTMLFormElement;
+    </form>`;
+}
+
+/** Wires the form: sending opens GitHub in a new tab and calls sent(), or shows on the form why it can't. */
+function wireFeedback(form: HTMLFormElement, gameUrl: string, sent: () => void): void {
   form.onsubmit = (ev) => {
     ev.preventDefault();
     const data = new FormData(form);
@@ -1045,15 +1048,42 @@ function feedbackScreen(): void {
     let url = base + fields(data.get('game') ? gameUrl : '');
     const error = form.querySelector<HTMLElement>('.error')!;
     error.hidden = true;
+    let warned = false;
     if (url.length > MAX_ISSUE_URL) {
       url = base + fields('');
       error.textContent = 'The game link is too long to send this way, so it is left out: paste it into the issue on GitHub if you can.';
       error.hidden = false;
+      warned = true;
     }
     if (url.length > MAX_ISSUE_URL) { error.textContent = 'That is too long to send this way: shorten it, or post the rest on GitHub.'; error.hidden = false; return; }
     window.open(url, '_blank', 'noopener');
+    if (!warned) sent();
   };
 }
+
+function feedbackScreen(): void {
+  const gameUrl = lastGameHash ? urlFor(lastGameHash) : '';
+  page(`<section class="hero"><h1>Send feedback</h1></section>
+    <section class="card">${feedbackForm(gameUrl)}</section>`);
+  wireFeedback(document.getElementById('feedback') as HTMLFormElement, gameUrl, () => {});
+}
+
+/** #294: the header's Feedback link opens the form in a dialog, before the board's leave-the-turn check sees the click. */
+function feedbackDialog(): void {
+  const hash = location.hash.slice(1);
+  const gameUrl = hash && hash !== 'new' && hash !== 'feedback' && hash === lastGameHash ? urlFor(hash) : '';
+  const dlg = openDialog('Send feedback', feedbackForm(gameUrl));
+  dlg.classList.add('feedback-dialog');
+  wireFeedback(dlg.querySelector('form')!, gameUrl, () => dlg.close());
+  dlg.querySelector<HTMLInputElement>('input[name="title"]')?.focus();
+}
+document.addEventListener('click', (ev) => {
+  const a = (ev.target as Element | null)?.closest?.<HTMLAnchorElement>('a[href$="#feedback"]');
+  if (!a || ev.ctrlKey || ev.metaKey || ev.shiftKey || location.hash === '#feedback') return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  feedbackDialog();
+}, true);
 
 async function route(first = false): Promise<void> {
   // A new link replaces whatever was showing, even an open dialog from the last turn (#224), without its close action.

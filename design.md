@@ -316,8 +316,10 @@ Everything is after `#`, which browsers never send to the web server, so the hos
   new issue's title and text from a link, but not an issue form's fields (#293). The text has headed sections and
   ends with "Sent from the Battle Lines Feedback page", by which the workflow `feedback-label.yml` adds the
   `feedback` label (a link can set labels only for people with write access). The player posts it on GitHub, so the
-  site keeps no server and no keys. The game link offered is the last one opened
-  in the tab; past 8,000 characters the link is left out.
+  site keeps no server and no keys. Within the site, the header's **Feedback** opens the same form in a dialog
+  over the page (#294), so a turn under way keeps its orders; a capturing click handler takes the click before the
+  board's leave-the-turn check. The `#feedback` page stays for the Rules page's link. The game link offered is the
+  one open, or on the page the last one opened in the tab; past 8,000 characters the link is left out.
 - How to win is on the game screen (#76): the scenario's name in the game bar opens it, and the turn-start page
   repeats it. The board view carries who holds each objective and which are contested (`objectiveHolders`,
   `objectiveContested`, from the engine's `holderOf`), and the map rings each objective in its holder's colour,
